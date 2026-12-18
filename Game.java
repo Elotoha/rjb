@@ -78,7 +78,7 @@ public class Game extends Activity {
             splash.setVisibility(View.GONE);
             if (view == null) createGame();
             view.setVisibility(View.VISIBLE);
-            view.onResume();
+            resumeView();
             return;
         }
         prefs.edit().putString("required", required.code + "\n" + required.name).apply();
@@ -107,6 +107,7 @@ public class Game extends Activity {
         WebSettings settings = view.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
+        settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setBlockNetworkLoads(true);
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
@@ -139,13 +140,21 @@ public class Game extends Activity {
 
     @Override protected void onPause() {
         pauseMission();
-        if (view != null) view.onPause();
+        if (view != null) {
+            view.evaluateJavascript("window.audioBackground && window.audioBackground(true)", null);
+            view.onPause();
+        }
         super.onPause();
+    }
+
+    private void resumeView() {
+        view.onResume();
+        view.evaluateJavascript("window.audioBackground && window.audioBackground(false)", null);
     }
 
     @Override protected void onResume() {
         super.onResume();
-        if (view != null && view.isShown() && prompt == null) view.onResume();
+        if (view != null && view.isShown() && prompt == null) resumeView();
     }
 
     @Override public void onBackPressed() {

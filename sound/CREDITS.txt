@@ -1,0 +1,13 @@
+VEILLE — Crédits sonores
+
+Musiques fournies pour Veille
+The Glass Corridor
+La règle du silence
+
+Les effets et les ambiances de la banque sonore ont été créés pour le jeu par synthèse et traitement numérique.
+
+Les annonces françaises sont des voix de synthèse générées avec sherpa-onnx et le modèle Piper fr_FR-siwis-medium. Les répliques ont été filtrées et mixées pour simuler une liaison radio.
+Source du modèle https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models
+Corpus The SIWIS French Speech Synthesis Database, projet SIWIS. Attribution et métadonnées du corpus disponibles sur la page ci-dessous.
+https://datashare.is.ed.ac.uk/handle/10283/2353
+Licence du corpus CC BY 4.0 https://creativecommons.org/licenses/by/4.0/

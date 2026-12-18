@@ -7,8 +7,10 @@ jar=${ANDROID_JAR:-$sdk/android-35/android.jar}
 key=${KEYSTORE:-$sdk/veille.keystore}
 mkdir -p build/{assets,classes,dex}
 cp index.html build/assets/
+cp sound/CREDITS.txt build/assets/
+cp sound/the_glass_corridor.mp3 sound/la_regle_du_silence.mp3 build/assets/
 cp node_modules/three/LICENSE build/assets/THREE-LICENSE.txt
-node_modules/.bin/esbuild game.js --bundle --target=chrome80 --minify --outfile=build/assets/game.js
+node_modules/.bin/esbuild game.js --bundle --loader:.ogg=binary --target=chrome80 --minify --outfile=build/assets/game.js
 java -jar "$sdk/ecj.jar" -proc:none -1.8 -classpath "$jar" -d build/classes Game.java UpdateInfo.java
 "$bt/d8" --min-api 26 --lib "$jar" --output build/dex build/classes/fr/elotoha/veille/*.class
 "$bt/aapt" package -f -M AndroidManifest.xml -I "$jar" -S res -A build/assets -F build/raw.apk

@@ -1,0 +1,415 @@
+import bytes from "./bank.ogg";
+import cues from "./cues.json";
+
+const $ = (id) => document.getElementById(id);
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const pick = (key) => key + Math.floor(Math.random() * 4);
+const playlist = [
+  ["The Glass Corridor", "the_glass_corridor.mp3", 1],
+  ["La règle du silence", "la_regle_du_silence.mp3", 0.91],
+];
+let current = -1,
+  next = 0,
+  freshMission = true;
+try {
+  next = localStorage.getItem("nextTrack") === "1" ? 1 : 0;
+} catch {}
+const music = new Audio();
+function selectTrack() {
+  current = next;
+  next = 1 - current;
+  freshMission = false;
+  try {
+    localStorage.setItem("nextTrack", next);
+  } catch {}
+  music.volume = 0;
+  music.src = playlist[current][1];
+  $("track").textContent = playlist[current][0];
+}
+music.onended = () => {
+  if (playing && !hidden) {
+    selectTrack();
+    fadeMusic();
+  } else freshMission = true;
+};
+$("track").textContent = playlist[next][0];
+music.preload = "auto";
+music.loop = false;
+music.volume = 0;
+const levels = { music: 55, weather: 68, fx: 86, voice: 87 };
+const buses = {};
+const loops = {};
+let ctx,
+  bank,
+  master,
+  echo,
+  playing = false,
+  hidden = false,
+  mission,
+  listener,
+  sight,
+  angle = 0;
+let indoors = false,
+  nextThunder = 0,
+  nextCall = 0,
+  nextCheck = 0,
+  nextPulse = 0,
+  duckUntil = 0,
+  danger = false;
+let stride = 0,
+  foot = 1,
+  fade;
+const inside = (p) => Math.abs(p.x) < 9 && p.z < 1 && p.z > -11;
+function floor(p) {
+  if (inside(p)) {
+    const x = Math.abs(p.x - 6 * Math.round(p.x / 6));
+    return x < 1.95 && Math.min(Math.abs(p.z + 2), Math.abs(p.z + 8)) < 1.6
+      ? "rug"
+      : "wood";
+  }
+  return p.z > 1 && Math.abs(p.x - mission.entry) > 1.24 ? "grass" : "stone";
+}
+function ramp(node, value, seconds = 0.1) {
+  node.gain.setTargetAtTime(value, ctx.currentTime, seconds);
+}
+function getVolume() {
+  return playing && !hidden
+    ? levels.music *
+        0.004 *
+        playlist[current][2] *
+        (ctx?.currentTime < duckUntil ? 0.35 : danger ? 0.6 : 1)
+    : 0;
+}
+function fadeMusic() {
+  clearInterval(fade);
+  if (!playing || hidden) {
+    music.pause();
+    music.volume = 0;
+    return;
+  }
+  if (freshMission) selectTrack();
+  if (music.paused) music.play().catch(() => {});
+  fade = setInterval(() => {
+    const goal = getVolume();
+    music.volume = clamp(music.volume + (goal - music.volume) * 0.18, 0, 1);
+    if (Math.abs(music.volume - goal) < 0.002) {
+      music.volume = goal;
+      clearInterval(fade);
+    }
+  }, 40);
+}
+function mixWeather() {
+  if (!bank) return;
+  const rain = [0.165, 0.008, 0.036][mission.id];
+  const wind = [0.085, 0.06, 0.12][mission.id];
+  for (const [name, value] of Object.entries({ rain, wind, inside: 0.13 })) {
+    const gain =
+      name === "inside" ? (indoors ? value : 0) : value * (indoors ? 0.16 : 1);
+    ramp(loops[name], playing ? gain : 0, 0.32);
+  }
+  ramp(echo, indoors ? 0.24 : 0.08);
+}
+function startBeds() {
+  for (const key of ["rain", "wind", "inside"]) {
+    const level = (loops[key] = ctx.createGain());
+    level.gain.value = 0;
+    level.connect(buses.weather);
+    for (const side of [-1, 1]) {
+      const src = ctx.createBufferSource(),
+        pan = ctx.createStereoPanner();
+      src.buffer = bank;
+      src.loop = true;
+      src.loopStart = cues[key][0];
+      src.loopEnd = src.loopStart + cues[key][1];
+      pan.pan.value = side * 0.82;
+      src.connect(pan).connect(level);
+      src.start(0, src.loopStart + (side > 0 ? 3.72 : 0));
+    }
+  }
+  mixWeather();
+}
+function unlock() {
+  if (hidden) return;
+  if (playing && music.paused) fadeMusic();
+  if (!ctx) {
+    if (!window.AudioContext) return;
+    ctx = new AudioContext({ latencyHint: "interactive" });
+    master = ctx.createDynamicsCompressor();
+    master.threshold.value = -14;
+    master.ratio.value = 5;
+    master.attack.value = 0.004;
+    master.release.value = 0.24;
+    master.connect(ctx.destination);
+    for (const name of ["fx", "weather", "voice"]) {
+      const bus = (buses[name] = ctx.createGain());
+      bus.gain.value = levels[name] / 100;
+      bus.connect(master);
+    }
+    // Réflexions courtes de la pièce, avec une atténuation des aigus.
+    echo = ctx.createGain();
+    const delay = ctx.createDelay(0.3),
+      wall = ctx.createBiquadFilter(),
+      feedback = ctx.createGain();
+    delay.delayTime.value = 0.089;
+    wall.frequency.value = 3100;
+    feedback.gain.value = 0.29;
+    echo.connect(delay).connect(wall).connect(buses.fx);
+    wall.connect(feedback).connect(delay);
+    ctx
+      .decodeAudioData(bytes.buffer.slice(0))
+      .then((buffer) => {
+        bank = buffer;
+        startBeds();
+        if (playing) play("go", 0.24);
+      })
+      .catch(() => {
+        $("soundError").hidden = false;
+      });
+  }
+  if (ctx.state !== "running") ctx.resume().catch(() => {});
+}
+function locate(p) {
+  const x = p.x - listener.x,
+    z = p.z - listener.z;
+  const distance = Math.max(0.01, Math.hypot(x, p.y || 0, z));
+  const pan = clamp(
+    (x * Math.cos(angle) + z * Math.sin(angle)) / distance,
+    -0.94,
+    0.94,
+  );
+  const behind = x * Math.sin(angle) - z * Math.cos(angle) < 0;
+  const wall = sight(listener.x, listener.z, x, z, 1) < 1;
+  return { pan, distance, wall, behind };
+}
+function play(
+  name,
+  volume = 1,
+  p = null,
+  rate = 1,
+  wait = 0,
+  channel = "fx",
+  side = 0,
+) {
+  if (!bank || hidden || !levels[channel]) return;
+  const [start, duration] = cues[name];
+  const src = ctx.createBufferSource(),
+    gain = ctx.createGain(),
+    pan = ctx.createStereoPanner();
+  src.buffer = bank;
+  src.playbackRate.value = rate;
+  let node = src;
+  if (p) {
+    const info = locate(p);
+    volume *= 1 / (1 + info.distance * (channel === "voice" ? 0.038 : 0.126));
+    side = info.pan;
+    if (info.wall || info.behind || info.distance > 7) {
+      const filter = ctx.createBiquadFilter();
+      filter.frequency.value = info.wall ? 960 : info.behind ? 3200 : 6200;
+      volume *= info.wall ? 0.46 : 1;
+      node = node.connect(filter);
+    }
+    wait += info.distance / 335;
+  }
+  gain.gain.value = volume;
+  pan.pan.value = side;
+  node.connect(gain).connect(pan).connect(buses[channel]);
+  if (channel === "fx") pan.connect(echo);
+  src.start(ctx.currentTime + wait, start, duration);
+}
+function radio(i, p) {
+  if (!bank || !levels.voice || ctx.currentTime < nextCall) return;
+  nextCall = ctx.currentTime + 3.1;
+  duckUntil = ctx.currentTime + 1.65;
+  play("radio" + i, 0.78, p, 0.94 + Math.random() * 0.09, 0.11, "voice");
+  fadeMusic();
+}
+function step(p, quiet, actor) {
+  const kind = floor(p);
+  const self = !actor;
+  const at = self ? null : p;
+  const side = self ? foot * 0.19 : 0;
+  const rate =
+    (self ? 1 : actor.vip ? 1.13 : 0.9) * (0.93 + Math.random() * 0.14);
+  const amount = self ? (quiet ? 0.12 : 0.36) : actor.vip ? 0.36 : 0.68;
+  play(pick(kind), amount, at, rate, 0, "fx", side);
+  play(pick("cloth"), amount * 0.29, at, rate, 0.036, "fx", -side);
+  if (!self && !actor.vip && Math.random() < 0.36)
+    play("click0", 0.095, at, rate, 0.115);
+}
+export const sound = {
+  reset(level, id, pos, ray) {
+    mission = { entry: level.entry, id };
+    listener = pos;
+    sight = ray;
+    stride = 0;
+    angle = 0;
+    indoors = danger = false;
+    nextPulse = nextCall = duckUntil = 0;
+    nextCheck = (ctx?.currentTime || 0) + 6;
+    nextThunder = (ctx?.currentTime || 0) + 3;
+    freshMission = true;
+  },
+  state(state) {
+    playing = state === "play";
+    if (playing) {
+      if (!ctx || ctx.state !== "running") unlock();
+      play("go", 0.23);
+    } else if (state === "win" || state === "caught")
+      play(state === "win" ? "win" : "fail", 0.36);
+    mixWeather();
+    fadeMusic();
+  },
+  listen(yaw, distance, low) {
+    angle = yaw;
+    if (!bank) return;
+    if (indoors !== inside(listener)) {
+      indoors = !indoors;
+      mixWeather();
+    }
+    stride += distance;
+    const length = low ? 0.73 : 1.04;
+    if (stride >= length) {
+      stride %= length;
+      foot *= -1;
+      step(listener, low);
+    }
+  },
+  update(hp, seen, guards) {
+    if (!bank) return;
+    const now = ctx.currentTime;
+    if (seen !== danger || (duckUntil && now >= duckUntil)) {
+      if (now >= duckUntil) duckUntil = 0;
+      danger = seen;
+      fadeMusic();
+    }
+    if (now > nextCheck) {
+      nextCheck = now + 15 + Math.random() * 12;
+      const g = guards.find(
+        (g) => !g.down && !g.tower && g.root.position.distanceTo(listener) < 10,
+      );
+      if (!seen && g) radio(6 + Math.floor(Math.random() * 2), g.root.position);
+    }
+    if (now > nextThunder && mission.id !== 1) {
+      nextThunder = now + 19 + Math.random() * 18;
+      play(
+        "thunder",
+        indoors ? 0.1 : 0.26,
+        null,
+        0.88 + Math.random() * 0.18,
+        0,
+        "weather",
+        Math.random() - 0.5,
+      );
+    }
+    if (hp <= 2 && now > nextPulse) {
+      nextPulse = now + (hp === 1 ? 0.59 : 0.77);
+      play("pulse", hp === 1 ? 0.29 : 0.18);
+    }
+  },
+  actorStep(npc) {
+    step(npc.root.position, false, npc);
+  },
+  alert(npc, lost = false) {
+    radio(
+      lost ? 4 + Math.floor(Math.random() * 2) : Math.floor(Math.random() * 4),
+      npc.root.position,
+    );
+  },
+  stance() {
+    play(pick("cloth"), 0.27, null, 0.82);
+  },
+  shot(p) {
+    play(
+      pick("shot"),
+      p ? 1.12 : 0.9,
+      p,
+      p ? 0.83 + Math.random() * 0.11 : 1 + Math.random() * 0.065,
+    );
+    if (!p) {
+      play("click0", 0.24, null, 1, 0.051);
+      play(
+        pick("brass"),
+        floor(listener) === "grass" ? 0.04 : 0.17,
+        null,
+        1,
+        0.32,
+        "fx",
+        0.64,
+      );
+    }
+  },
+  impact(p) {
+    play(pick("chip"), 0.53, p, 1, 0.062);
+  },
+  fall(p) {
+    play("fall", 0.74, p, 0.91 + Math.random() * 0.15);
+    play(pick("cloth"), 0.32, p, 0.83, 0.03);
+  },
+  hit() {
+    play("hit", 0.75, null, 1, 0.06);
+  },
+  miss() {
+    play(
+      pick("whiz"),
+      0.26,
+      null,
+      1,
+      0.085,
+      "fx",
+      Math.random() < 0.5 ? -0.91 : 0.91,
+    );
+  },
+  reload(i) {
+    play("click" + i, 0.48, null, 1, 0, "fx", 0.21);
+  },
+  target() {
+    play("target", 0.31, null, 1, 0.12);
+  },
+  background(value) {
+    hidden = value;
+    if (hidden) {
+      music.pause();
+      ctx?.suspend().catch(() => {});
+    } else if (playing) {
+      unlock();
+      fadeMusic();
+    }
+  },
+};
+window.audioBackground = sound.background;
+document.addEventListener("visibilitychange", () =>
+  sound.background(document.hidden),
+);
+document.addEventListener("pointerdown", unlock, true);
+music.onerror = () => {
+  $("soundError").hidden = false;
+};
+for (const name of Object.keys(levels)) {
+  const input = $(name);
+  try {
+    const saved = localStorage.getItem("mix-" + name);
+    if (saved !== null) levels[name] = clamp(Number(saved) || 0, 0, 100);
+  } catch {}
+  input.value = levels[name];
+  const label = input.nextElementSibling;
+  label.textContent = input.value + " %";
+  input.oninput = () => {
+    levels[name] = Number(input.value);
+    label.textContent = input.value + " %";
+    try {
+      localStorage.setItem("mix-" + name, input.value);
+    } catch {}
+    if (buses[name]) ramp(buses[name], levels[name] / 100, 0.03);
+  };
+  input.onchange = () => {
+    if (name === "voice") play("radio6", 0.55, null, 1, 0, "voice");
+    if (name === "fx") play("stone0", 0.42);
+    if (name === "weather") play("thunder", 0.18, null, 1, 0, "weather");
+  };
+}
+$("mixToggle").onclick = () => {
+  $("mixer").hidden = false;
+};
+$("mixDone").onclick = () => {
+  $("mixer").hidden = true;
+};

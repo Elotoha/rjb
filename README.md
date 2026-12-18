@@ -2,11 +2,11 @@
 
 Jeu d’infiltration 3D jouable hors ligne en français pour Android 8 ou plus récent. Utiliser une version à jour d’Android System WebView avec WebGL accéléré.
 
-[Télécharger Veille 1.4 pour Android](https://github.com/Elotoha/rjb/raw/main/downloads/Veille-1.4.apk)
+[Télécharger Veille 1.5 pour Android](https://github.com/Elotoha/rjb/raw/main/downloads/Veille-1.5.apk)
 
 ## Mises à jour
 
-Installer la version 1.4 manuellement depuis la version 1.2 ou antérieure pour activer la vérification. À chaque ouverture, Veille consulte le numéro publié sur GitHub. Si une version plus récente est détectée, **Mettre à jour** ouvre le téléchargement dans le navigateur. Ouvrir ensuite l’APK téléchargé et confirmer la mise à jour dans Android. **Plus tard** ferme le jeu et la demande revient au prochain lancement.
+Installer la version 1.5 manuellement depuis la version 1.2 ou antérieure pour activer la vérification. À chaque ouverture, Veille consulte le numéro publié sur GitHub. Si une version plus récente est détectée, **Mettre à jour** ouvre le téléchargement dans le navigateur. Ouvrir ensuite l’APK téléchargé et confirmer la mise à jour dans Android. **Plus tard** ferme le jeu et la demande revient au prochain lancement.
 
 Sans réseau, le jeu démarre après un délai maximal de 4,5 secondes si aucune mise à jour obligatoire n’a déjà été détectée. Une version requise connue reste obligatoire même hors ligne.
 
@@ -20,7 +20,17 @@ Les haies et les murs coupent la ligne de vue des gardes. Accroupissez-vous pour
 
 Utilisez **Tenue** dans le menu ou en pause pour choisir les couleurs des gants, des manches et du pistolet. Le dernier secteur débloqué est sauvegardé localement.
 
-## Construire la version 1.4
+## Son et graphismes de la version 1.5
+
+Le menu **Son**, accessible depuis l’accueil et la pause, permet de régler séparément la musique, l’ambiance, les effets et les voix. Les réglages sont conservés sur l’appareil.
+
+**The Glass Corridor** et **La règle du silence** alternent uniquement en mission, à la fin de chaque morceau et au début d’une nouvelle tentative. La pause suspend la lecture. Les alertes radio en français atténuent la musique. Au casque, le déplacement des gardes est audible en stéréo. Les murs étouffent les sons. Les bruitages varient entre herbe, dalles, parquet et tapis.
+
+La Villa des Pins est sous la pluie, le Domaine du Lac est plus lumineux et la Résidence des Brumes est enveloppée de brouillard. La résolution, le nombre de particules et la fréquence de calcul des ombres s’adaptent à la cadence de rendu. Les gardes ralentissent, marquent des pauses et prennent le temps de faire demi-tour.
+
+Les deux MP3 et les 58 sons de la banque sont embarqués. Les crédits et les informations sur les voix de synthèse figurent dans [les crédits sonores](sound/CREDITS.txt).
+
+## Construire la version 1.5
 
 Installer Java 21, Node.js avec npm, zip, les outils Android Build Tools 35.0.0 et la plateforme Android 35. Placer le compilateur Eclipse ECJ 3.38.0 sous `$SDK/ecj.jar`. Exécuter depuis la racine du dépôt en adaptant les chemins.
 
