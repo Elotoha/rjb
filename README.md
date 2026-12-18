@@ -2,11 +2,11 @@
 
 Jeu d’infiltration 3D jouable hors ligne en français pour Android 8 ou plus récent. Utiliser une version à jour d’Android System WebView avec WebGL accéléré.
 
-[Télécharger Veille 1.3 pour Android](https://github.com/Elotoha/rjb/raw/main/downloads/Veille-1.3.apk)
+[Télécharger Veille 1.4 pour Android](https://github.com/Elotoha/rjb/raw/main/downloads/Veille-1.4.apk)
 
 ## Mises à jour
 
-Installer la version 1.3 manuellement pour activer la vérification. À chaque ouverture, Veille consulte le numéro publié sur GitHub. Si une version plus récente est détectée, **Mettre à jour** ouvre le téléchargement dans le navigateur. Ouvrir ensuite l’APK téléchargé et confirmer la mise à jour dans Android. **Plus tard** ferme le jeu et la demande revient au prochain lancement.
+Installer la version 1.4 manuellement depuis la version 1.2 ou antérieure pour activer la vérification. À chaque ouverture, Veille consulte le numéro publié sur GitHub. Si une version plus récente est détectée, **Mettre à jour** ouvre le téléchargement dans le navigateur. Ouvrir ensuite l’APK téléchargé et confirmer la mise à jour dans Android. **Plus tard** ferme le jeu et la demande revient au prochain lancement.
 
 Sans réseau, le jeu démarre après un délai maximal de 4,5 secondes si aucune mise à jour obligatoire n’a déjà été détectée. Une version requise connue reste obligatoire même hors ligne.
 
@@ -14,13 +14,13 @@ Sans réseau, le jeu démarre après un délai maximal de 4,5 secondes si aucune
 
 Vous êtes un agent secret en vue subjective. Explorez la Villa des Pins, le Domaine du Lac et la Résidence des Brumes. Chaque jardin mène à six pièces de plain-pied. La cible apparaît dans une pièce aléatoire et change de pièce au cours de la mission.
 
-En paysage, déplacez-vous avec le stick gauche et tournez la caméra avec le droit. La flèche blanche indique votre orientation. Le losange jaune repère la cible. Alignez le viseur sur la cible et appuyez sur **Tirer**, puis rejoignez la sortie verte. Chaque appui tire une balle. Le pistolet se recharge automatiquement après huit tirs.
+En paysage, déplacez-vous avec le stick gauche et glissez sur l’écran en dehors des commandes pour regarder autour de vous. Un glissement sur la moitié de la largeur tourne la vue de 60°. La sensibilité verticale est réduite de 28 %. La vue s’arrête dès que le doigt se lève. La flèche blanche indique votre orientation. Le losange jaune repère la cible. Alignez le viseur sur la cible et appuyez sur **Tirer**, puis rejoignez la sortie verte. Chaque appui tire une balle. Le pistolet se recharge automatiquement après huit tirs.
 
 Les haies et les murs coupent la ligne de vue des gardes. Accroupissez-vous pour réduire leur portée de détection. Les gardes au sol et dans les deux tours ouvrent le feu dès la détection. Les tirs peuvent manquer. Le cinquième impact termine la mission. Les personnages touchés chutent et restent au sol.
 
 Utilisez **Tenue** dans le menu ou en pause pour choisir les couleurs des gants, des manches et du pistolet. Le dernier secteur débloqué est sauvegardé localement.
 
-## Construire la version 1.3
+## Construire la version 1.4
 
 Installer Java 21, Node.js avec npm, zip, les outils Android Build Tools 35.0.0 et la plateforme Android 35. Placer le compilateur Eclipse ECJ 3.38.0 sous `$SDK/ecj.jar`. Exécuter depuis la racine du dépôt en adaptant les chemins.
 

@@ -610,7 +610,6 @@ try {
   unlocked = Number(localStorage.villas) || 0;
 } catch {}
 const move = { x: 0, y: 0 },
-  look = { x: 0, y: 0 },
   keys = {};
 function stick(id, control) {
   const el = $(id),
@@ -645,7 +644,31 @@ function stick(id, control) {
   };
 }
 stick("move", move);
-stick("look", look);
+// Le déplacement du doigt pilote directement l’angle, indépendamment du nombre d’images.
+const hud = $("hud");
+let swipe = null;
+hud.onpointerdown = (event) => {
+  if (!window.playing || swipe || event.target.closest("button, #move")) return;
+  swipe = { id: event.pointerId, x: event.clientX, y: event.clientY };
+  hud.setPointerCapture(event.pointerId);
+};
+hud.onpointermove = (event) => {
+  if (!swipe || swipe.id !== event.pointerId) return;
+  const dx = event.clientX - swipe.x;
+  const dy = event.clientY - swipe.y;
+  swipe.x = event.clientX;
+  swipe.y = event.clientY;
+  const radiansPerPixel = (2 * pi) / (3 * innerWidth);
+  yaw += dx * radiansPerPixel;
+  pitch = clamp(pitch + dy * radiansPerPixel * 0.72, -1.15, 1.15);
+};
+hud.onpointerup =
+  hud.onpointercancel =
+  hud.onlostpointercapture =
+    (event) => {
+      if (swipe && swipe.id === event.pointerId) swipe = null;
+    };
+
 function crouch(value) {
   low = value;
   $("sneak").classList.toggle("on", low);
@@ -984,7 +1007,7 @@ function panel(state) {
   $("menu").hidden = window.playing;
   $("hud").hidden = !window.playing;
   $("move").reset();
-  $("look").reset();
+  swipe = null;
   for (const key in keys) keys[key] = 0;
   if (window.playing) return;
   const last = index === 2;
@@ -996,7 +1019,7 @@ function panel(state) {
     ],
     pause: [
       "PAUSE",
-      "Stick gauche pour avancer, stick droit pour regarder.<br>Tir par appui, recharge automatique. Résiste à quatre impacts.",
+      "Stick gauche pour avancer. Glisse sur l’écran pour regarder.<br>Tir par appui, recharge automatique. Résiste à quatre impacts.",
       "REPRENDRE",
     ],
     caught: [
@@ -1108,12 +1131,8 @@ function patrol(dt) {
 function tick(dt) {
   const key = (k) => keys[k] || 0;
   const smooth = 1 - Math.exp(-22 * dt);
-  turn +=
-    (look.x * Math.abs(look.x) + key("ArrowRight") - key("ArrowLeft") - turn) *
-    smooth;
-  tilt +=
-    (look.y * Math.abs(look.y) + key("ArrowDown") - key("ArrowUp") - tilt) *
-    smooth;
+  turn += (key("ArrowRight") - key("ArrowLeft") - turn) * smooth;
+  tilt += (key("ArrowDown") - key("ArrowUp") - tilt) * smooth;
   eyeY += ((low ? 1.02 : 1.62) - eyeY) * (1 - Math.exp(-12 * dt));
   yaw += turn * dt * 2.55;
   pitch = clamp(pitch + tilt * dt * 1.32, -1.15, 1.15);
