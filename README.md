@@ -1,8 +1,14 @@
 # Veille
 
-Jeu d’infiltration 3D hors ligne en français pour Android 8 ou plus récent. Utiliser une version à jour d’Android System WebView avec WebGL accéléré.
+Jeu d’infiltration 3D jouable hors ligne en français pour Android 8 ou plus récent. Utiliser une version à jour d’Android System WebView avec WebGL accéléré.
 
-[Télécharger Veille 1.2 pour Android](https://github.com/Elotoha/rjb/raw/main/downloads/Veille-1.2.apk)
+[Télécharger Veille 1.3 pour Android](https://github.com/Elotoha/rjb/raw/main/downloads/Veille-1.3.apk)
+
+## Mises à jour
+
+Installer la version 1.3 manuellement pour activer la vérification. À chaque ouverture, Veille consulte le numéro publié sur GitHub. Si une version plus récente est détectée, **Mettre à jour** ouvre le téléchargement dans le navigateur. Ouvrir ensuite l’APK téléchargé et confirmer la mise à jour dans Android. **Plus tard** ferme le jeu et la demande revient au prochain lancement.
+
+Sans réseau, le jeu démarre après un délai maximal de 4,5 secondes si aucune mise à jour obligatoire n’a déjà été détectée. Une version requise connue reste obligatoire même hors ligne.
 
 ## Jouer
 
@@ -14,7 +20,7 @@ Les haies et les murs coupent la ligne de vue des gardes. Accroupissez-vous pour
 
 Utilisez **Tenue** dans le menu ou en pause pour choisir les couleurs des gants, des manches et du pistolet. Le dernier secteur débloqué est sauvegardé localement.
 
-## Construire la version 1.2
+## Construire la version 1.3
 
 Installer Java 21, Node.js avec npm, zip, les outils Android Build Tools 35.0.0 et la plateforme Android 35. Placer le compilateur Eclipse ECJ 3.38.0 sous `$SDK/ecj.jar`. Exécuter depuis la racine du dépôt en adaptant les chemins.
 
@@ -27,6 +33,8 @@ npm ci
 ```
 
 Le script produit `build/Veille.apk` signé avec une clé de développement locale générée au premier lancement. Conserver cette clé hors du dépôt pour installer les mises à jour par-dessus la version précédente. La génération n’est pas destinée à une publication Play Store.
+
+Pour chaque livraison, augmenter les attributs Android `versionCode` et `versionName`, puis exécuter `./build.sh --release` avec Python 3 disponible. La commande compare la signature à celle de la version 1.2 et prépare le nouvel APK et `downloads/latest.txt`. Publier ces deux fichiers ensemble avec le code sur la branche `main`. Vérifier ensuite que le lien de téléchargement de la nouvelle version retourne bien le fichier signé.
 
 La page de jeu compilée se trouve dans `build/assets`. Dans un navigateur, ZQSD ou WASD déplacent le personnage, les flèches orientent la caméra, E déclenche le tir, C bascule la posture et Échap met en pause.
 

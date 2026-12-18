@@ -3,3 +3,4 @@ build/
 *.apk
 *.keystore
 *.jks
+!downloads/Veille-*.apk
