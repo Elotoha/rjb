@@ -184,13 +184,37 @@
         font-size: 2.5vmin;
         position: absolute;
         bottom: 7%;
-        left: 68%;
+        left: 52%;
         transform: translateX(-50%);
         border-radius: 1vmin;
       }
       #sneak.on {
         color: #89f4d6;
         border-color: currentColor;
+      }
+      #action {
+        position: absolute;
+        bottom: 22%;
+        left: 62%;
+        transform: translateX(-50%);
+        padding: 3vmin;
+        color: #aaa;
+        font-size: 2.4vmin;
+        border-radius: 1vmin;
+      }
+      #action.ready {
+        color: #152128;
+        background: #ffce52;
+      }
+      #dot {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: 1vmin;
+        height: 1vmin;
+        border-radius: 50%;
+        background: #fff;
+        box-shadow: 0 0 3px black;
       }
     </style>
   </head>
@@ -210,6 +234,8 @@
       ><button id="pause" aria-label="Pause">II</button>
       <div class="stick" id="move"><i></i><b>MARCHER</b></div>
       <div class="stick" id="look"><i></i><b>REGARD</b></div>
+      <div id="dot"></div>
+      <button id="action">ÉLIMINER</button>
       <button id="sneak">S’ACCROUPIR</button>
     </div>
     <section id="menu">

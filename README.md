@@ -2,13 +2,17 @@
 
 Jeu d’infiltration 3D hors ligne en français pour Android 8 ou plus récent. Utiliser une version à jour d’Android System WebView avec WebGL accéléré.
 
+[Télécharger Veille 1.1 pour Android](https://github.com/Elotoha/rjb/raw/main/downloads/Veille-1.1.apk)
+
 ## Jouer
 
-En paysage, déplacez-vous avec le stick gauche et tournez la caméra avec le droit. La carte indique votre orientation en blanc. Récupérez le losange jaune en vous approchant, puis rejoignez la sortie verte. Les conteneurs coupent la ligne de vue des gardes. Accroupissez-vous pour réduire leur portée de détection. Si la jauge rouge se remplit, la mission recommence après un appui sur Réessayer.
+Vous êtes un agent secret en vue subjective. Explorez la Villa des Pins, le Domaine du Lac et la Résidence des Brumes. Chaque jardin mène à six pièces de plain-pied. La cible apparaît dans une pièce aléatoire et change de pièce au cours de la mission.
 
-Les quais, Le dépôt et Station Nord se débloquent dans l’ordre. Le dernier secteur atteint est sauvegardé localement.
+En paysage, déplacez-vous avec le stick gauche et tournez la caméra avec le droit. La flèche blanche indique votre orientation. Le losange jaune repère la cible. Approchez-vous et utilisez **Éliminer** lorsque le bouton s’allume, puis rejoignez la sortie verte.
 
-## Construire la version 1.0
+Les haies et les murs coupent la ligne de vue des gardes. Accroupissez-vous pour réduire leur portée de détection. Vous pouvez les éviter ou les éliminer à proximité. Si la jauge rouge se remplit, appuyez sur Réessayer. Le dernier secteur débloqué est sauvegardé localement.
+
+## Construire la version 1.1
 
 Installer Java 21, Node.js avec npm, zip, les outils Android Build Tools 35.0.0 et la plateforme Android 35. Placer le compilateur Eclipse ECJ 3.38.0 sous `$SDK/ecj.jar`. Exécuter depuis la racine du dépôt en adaptant les chemins.
 
@@ -22,6 +26,6 @@ npm ci
 
 Le script produit `build/Veille.apk` signé avec une clé de développement locale générée au premier lancement. Conserver cette clé hors du dépôt pour installer les mises à jour par-dessus la version précédente. La génération n’est pas destinée à une publication Play Store.
 
-La page de jeu compilée se trouve dans `build/assets`. Dans un navigateur, ZQSD ou WASD déplacent le personnage, les flèches gauche et droite tournent la caméra, C bascule la posture et Échap met en pause.
+La page de jeu compilée se trouve dans `build/assets`. Dans un navigateur, ZQSD ou WASD déplacent le personnage, les flèches gauche et droite tournent la caméra, E déclenche l’action, C bascule la posture et Échap met en pause.
 
 Le moteur Three.js est distribué sous licence MIT. Sa licence est incluse dans les ressources de l’APK.
