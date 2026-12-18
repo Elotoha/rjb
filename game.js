@@ -17,7 +17,7 @@ const scene = new T.Scene(),
 function resize() {
   renderer.setSize(innerWidth, innerHeight, false);
   renderer.setPixelRatio(
-    Math.min(devicePixelRatio, 1350 / innerWidth, 780 / innerHeight),
+    Math.min(devicePixelRatio, 1152 / innerWidth, 680 / innerHeight),
   );
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
@@ -170,6 +170,26 @@ floor.scale.set(24, 30, 1);
 scene.add(floor);
 const dome = new T.SphereGeometry(0.5, 12, 9);
 const padded = new T.CapsuleGeometry(0.5, 0.52, 4, 10).scale(1, 1 / 1.52, 1);
+// Regrouper les surfaces rigides en conservant les articulations animées.
+const combinedMaterial = new T.MeshLambertMaterial({ vertexColors: true });
+function batchRigid(node) {
+  const rigid = node.children.filter(
+    (m) => m.isMesh && m.material.isMeshLambertMaterial,
+  );
+  if (!rigid.length) return;
+  const parts = rigid.map((m) => {
+    m.updateMatrix();
+    const geometry = m.geometry.clone().applyMatrix4(m.matrix);
+    const colors = new Float32Array(geometry.attributes.position.count * 3);
+    for (let j = 0; j < colors.length; j += 3)
+      m.material.color.toArray(colors, j);
+    geometry.setAttribute("color", new T.BufferAttribute(colors, 3));
+    return geometry;
+  });
+  node.remove(...rigid);
+  node.add(new T.Mesh(mergeGeometries(parts), combinedMaterial));
+  parts.forEach((g) => g.dispose());
+}
 function agent(parent, guard = false) {
   const root = group(parent),
     body = group(root);
@@ -213,9 +233,17 @@ function agent(parent, guard = false) {
     }
   }
   if (guard) glow(body, 0, 1.7, -0.23, 0.56, 0.4, 0xff6034, 1);
-  return { root, pose };
+  if (guard) {
+    part(limbs[1].arm, 0, -0.7, -0.07, 0.096, 0.37, 0.11, 0x1a2026);
+  }
+  batchRigid(body);
+  for (const { arm, leg } of limbs) {
+    batchRigid(arm);
+    batchRigid(leg);
+  }
+  return { root, pose, body, limbs };
 }
-const player = agent(scene);
+
 let stage, guards, marker, mission, index, obstacles;
 function build() {
   if (stage) {
@@ -229,7 +257,11 @@ function build() {
         !o.isSprite
       )
         o.geometry.dispose();
-      if (o.material && !materials.has(o.material.color.getHex()))
+      if (
+        o.material &&
+        o.material !== combinedMaterial &&
+        !materials.has(o.material.color.getHex())
+      )
         o.material.dispose();
     });
     scene.remove(stage);
@@ -439,6 +471,69 @@ function build() {
     light.position.set(x, 2.6, z);
     stage.add(light);
   }
+  // Guérites surélevées et projecteurs du jardin.
+  const posts = [];
+  for (const s of [-1, 1]) {
+    const x = s * 10.48,
+      z = 2.05;
+    posts.push([x, z]);
+    for (const i of [-1, 1])
+      for (const j of [-1, 1]) {
+        box(x + i * 1.1, 2.7, z + j * 1.1, 0.13, 5.4, 0.13, 0x29353a);
+        obstacles.push([x + i * 1.1, z + j * 1.1, 0.13, 0.13]);
+      }
+    box(x, 2.88, z, 2.65, 0.24, 2.65, 0x454d50);
+    box(x, 5.35, z, 2.8, 0.22, 2.8, 0x1d282e);
+    box(x, 4.14, z - 1.11, 2.28, 2.24, 0.15, 0x273b4a);
+    box(x, 3.54, z + 1.12, 2.3, 0.065, 0.09, 0x869395);
+    lamp(x, 5.18, z + 1.2, 1.42, 0.09, 0xbdeeff);
+    glow(stage, x, 5.15, z + 1.28, 3.5, 2, 0x8dd4ff, 0.7);
+    lamp(x, 5.6, z, 0.13, 0.23, 0xff4433);
+    glow(stage, x, 5.6, z + 0.05, 1, 1, 0xff3020, 0.7);
+  }
+  // Salon en cuir, boiseries, dorures, suspensions et bureau.
+  for (const x of [-6, 0, 6])
+    for (const z of [-8, -2]) {
+      const gold = 0xb48c52,
+        leather = 0x3c2d2b;
+      const u = x + (z === -8 ? 1.93 : -1.93),
+        v = z + 2.01;
+      obstacles.push([u, v, 1.68, 1.21]);
+      if (z === -8 && x === 0) {
+        box(u, 0.79, v, 1.74, 0.11, 1.16, 0x86513b);
+        for (const s of [-1, 1])
+          box(u + s * 0.71, 0.4, v, 0.14, 0.8, 1, leather);
+        box(u, 1.19, v, 0.96, 0.58, 0.06, 0x101921);
+        lamp(u, 1.2, v + 0.045, 0.85, 0.48, 0x608faa);
+        box(u, 0.88, v + 0.37, 0.64, 0.035, 0.23, 0x2d3034);
+      } else {
+        box(u, 0.23, v, 1.65, 0.32, 1.12, leather);
+        box(u, 0.72, v + 0.43, 1.68, 0.78, 0.28, leather);
+        for (const s of [-1, 1]) {
+          box(u + s * 0.365, 0.48, v - 0.11, 0.69, 0.22, 0.77, 0x885844);
+          box(u + s * 0.78, 0.61, v, 0.15, 0.4, 1.08, 0x573b31);
+          box(u + s * 0.57, 0.79, v + 0.14, 0.29, 0.39, 0.2, gold);
+        }
+      }
+      for (const s of [-1, 1]) {
+        box(x, 2.96, z + s * 2.83, 5.86, 0.05, 0.06, gold);
+        box(x + s * 2.83, 2.96, z, 0.06, 0.05, 5.86, gold);
+        box(x, 0.071, z + s * 1.35, 3.52, 0.005, 0.028, gold);
+      }
+      box(x, 2.97, z, 0.04, 0.48, 0.04, gold);
+      box(x, 2.74, z, 1.46, 0.05, 0.06, gold);
+      for (let i = -2; i <= 2; i++) {
+        const y = 2.59 + 0.04 * Math.abs(i);
+        box(x + i * 0.33, y, z, 0.12, 0.22, 0.12, 0xffdfa8);
+        lamp(x + i * 0.33, y, z + 0.064, 0.11, 0.21, 0xffe6bc);
+      }
+    }
+  for (const s of [-1, 1]) {
+    const x = entry + s * 1.48;
+    box(x, 1.44, 2.2, 0.27, 2.9, 0.27, 0xd4c19b);
+    obstacles.push([x, 2.2, 0.27, 0.27]);
+    for (const y of [0.15, 2.73]) box(x, y, 2.2, 0.43, 0.28, 0.43, 0x97805b);
+  }
   mission.walls = obstacles;
   stage.add(
     new T.Mesh(
@@ -447,27 +542,46 @@ function build() {
     ),
   );
   pieces.forEach((p) => p.dispose());
-  guards = mission.routes.map(([x, z, b, d]) => {
-    const g = agent(stage, true);
-    g.root.position.set(x, 0, z);
-    const beam = new T.Mesh(
-      new T.BufferGeometry(),
-      new T.MeshBasicMaterial({
-        color: 0xffae5c,
-        transparent: true,
-        opacity: 0.22,
-        side: T.DoubleSide,
-        depthWrite: false,
-      }),
-    );
-    beam.geometry.setAttribute(
-      "position",
-      new T.BufferAttribute(new Float32Array(24 * 9), 3),
-    );
-    beam.frustumCulled = false;
-    stage.add(beam);
-    return { ...g, beam, x, z, b, d, t: 0, dir: 1 };
-  });
+  guards = [...mission.routes, ...posts.map(([x, z]) => [x, z, x, z])].map(
+    ([x, z, b, d]) => {
+      const tower = x === b && z === d;
+      const g = agent(stage, true);
+      g.root.position.set(x, tower ? 3 : 0, z);
+      const flare = glow(g.root, 0.33, 1.46, -1, 0.91, 0.91, 0xffae45, 1);
+      flare.visible = false;
+      const beam = new T.Mesh(
+        new T.BufferGeometry(),
+        new T.MeshBasicMaterial({
+          color: 0xffae5c,
+          transparent: true,
+          opacity: 0.22,
+          side: T.DoubleSide,
+          depthWrite: false,
+        }),
+      );
+      beam.geometry.setAttribute(
+        "position",
+        new T.BufferAttribute(new Float32Array(24 * 9), 3),
+      );
+      beam.frustumCulled = false;
+      stage.add(beam);
+      return {
+        ...g,
+        beam,
+        x,
+        z,
+        b,
+        d,
+        t: 0,
+        dir: 1,
+        tower,
+        flare,
+        pulse: 0,
+        cooldown: 0,
+        lock: 0,
+      };
+    },
+  );
 }
 // Distance au premier mur par intersection avec les rectangles du plan.
 function ray(x, z, dx, dz, max, pad = 0) {
@@ -483,12 +597,11 @@ function ray(x, z, dx, dz, max, pad = 0) {
   }
   return max;
 }
-const pos = player.root.position;
+const pos = new V();
 let yaw,
   pitch,
   low,
   taken,
-  risk,
   step,
   mode,
   seconds = 0,
@@ -543,6 +656,7 @@ onkeydown = (e) => {
   keys[e.code] = 1;
   if (e.repeat) return;
   if (e.code === "KeyE") act();
+  if (e.code === "ArrowUp" || e.code === "ArrowDown") e.preventDefault();
   if (e.code === "Escape") window.pauseMission();
   if (e.code === "KeyC" && window.playing) crouch(!low);
 };
@@ -601,30 +715,170 @@ function advance(dt) {
     chooseNext();
   }
 }
+const styles = [
+  ["Onyx", 0x29354a, 0x151d27, 0x526576],
+  ["Ivoire", 0x797267, 0x4c3425, 0xe2d6ae],
+  ["Carmin", 0x211c28, 0x85353a, 0xb13943],
+  ["Forêt", 0x54664a, 0x232e23, 0xb29661],
+];
+let styleIndex = 0;
+try {
+  styleIndex = clamp(Number(localStorage.tenue) | 0, 0, styles.length - 1);
+} catch {}
+const overlay = new T.Scene(),
+  eye = new T.PerspectiveCamera(60, 1, 0.01, 4);
+overlay.add(new T.HemisphereLight(0xd0eaff, 0x8d99a0, 1.8));
+const rim = new T.DirectionalLight(0xffe6c6, 2.4);
+rim.position.set(-2, 4, 1);
+overlay.add(rim);
+const hand = group(overlay);
+let flash;
+function dress() {
+  for (const child of hand.children) {
+    if (child.material === combinedMaterial) child.geometry.dispose();
+    if (child.isSprite) child.material.dispose();
+  }
+  hand.clear();
+  const [name, sleeve, glove, metal] = styles[styleIndex];
+  $("skin").textContent = "TENUE · " + name.toUpperCase() + " ›";
+  const black = 0x141820;
+  part(
+    hand,
+    0.044,
+    -0.124,
+    0.142,
+    0.135,
+    0.13,
+    0.28,
+    sleeve,
+    padded,
+  ).rotation.set(1.82, 0.38, 0);
+  part(hand, 0.019, -0.084, 0.062, 0.131, 0.118, 0.065, black, padded);
+  part(hand, 0, -0.055, 0.019, 0.114, 0.132, 0.149, glove, padded);
+  for (let i = 0; i < 3; i++)
+    part(
+      hand,
+      -0.023,
+      -0.048 - i * 0.021,
+      -0.021,
+      0.096,
+      0.025,
+      0.037,
+      glove,
+      padded,
+    );
+  part(hand, -0.047, -0.015, 0.002, 0.033, 0.047, 0.107, glove, padded);
+  part(hand, 0, -0.036, 0, 0.066, 0.132, 0.078, black).rotation.x = -0.19;
+  part(hand, 0, 0.014, -0.079, 0.075, 0.049, 0.245, black);
+  part(hand, 0, 0.049, -0.08, 0.073, 0.052, 0.25, metal);
+  part(hand, 0, 0.078, -0.084, 0.041, 0.009, 0.222, black);
+  part(hand, 0, 0.088, -0.181, 0.009, 0.017, 0.013, 0x90ffd6);
+  for (const s of [-1, 1]) {
+    part(hand, s * 0.022, 0.088, 0.027, 0.02, 0.025, 0.027, black);
+    part(hand, s * 0.022, 0.09, 0.042, 0.008, 0.008, 0.003, 0x95ffda);
+    for (let j = 0; j < 7; j++)
+      part(
+        hand,
+        s * 0.037,
+        0.047,
+        0.027 - j * 0.009,
+        0.003,
+        0.038,
+        0.004,
+        black,
+      );
+  }
+  part(hand, 0, 0.048, -0.215, 0.055, 0.05, 0.035, black);
+  batchRigid(hand);
+  flash = glow(hand, 0, 0.045, -0.265, 0.46, 0.39, 0xffba57, 1);
+  flash.visible = false;
+}
+$("skin").onclick = () => {
+  styleIndex = (styleIndex + 1) % styles.length;
+  dress();
+  try {
+    localStorage.tenue = styleIndex;
+  } catch {}
+};
+dress();
+let hp, ammo, reload, kick, hurt, hit, shock, eyeY, turn, tilt;
+function updateHUD() {
+  $("fill").style.width = hp * 20 + "%";
+  $("fill").style.backgroundColor = hp <= 2 ? "#ff785f" : "#88efd7";
+  $("health").textContent = "VIE  " + hp + " / 5";
+  $("ammo").textContent = reload > 0 ? "RECHARGE…" : ammo + " / 8";
+}
+function gunSound(loud) {
+  if (!audio) return;
+  const count = Math.floor(audio.sampleRate * 0.13);
+  const buf = audio.createBuffer(1, count, audio.sampleRate),
+    data = buf.getChannelData(0);
+  for (let i = 0; i < count; i++)
+    data[i] =
+      (Math.random() * 2 - 1) *
+      Math.exp((-i * 42) / audio.sampleRate) *
+      (loud ? 0.48 : 0.17);
+  const source = audio.createBufferSource();
+  source.buffer = buf;
+  source.connect(audio.destination);
+  source.start();
+  tone(loud ? 92 : 132, 0.16);
+}
 function interactable() {
+  const dx = sin(yaw),
+    dz = -cos(yaw);
   let selected = null,
-    best = 2.25;
+    best = 24;
   for (const npc of [...guards, vip]) {
-    if (!npc.root.visible) continue;
-    const dx = npc.root.position.x - pos.x,
-      dz = npc.root.position.z - pos.z,
-      r = Math.hypot(dx, dz);
+    if (npc.down) continue;
+    const p = npc.root.position,
+      x = p.x - pos.x,
+      z = p.z - pos.z;
+    const along = x * dx + z * dz;
+    const h = eyeY - Math.tan(pitch) * along - p.y;
+    const margin = 0.38 + Math.min(0.24, along * 0.022);
     if (
-      r < best &&
-      ray(pos.x, pos.z, dx, dz, 1) >= 1 &&
-      (r < 0.85 || dx * sin(yaw) - dz * cos(yaw) > r * 0.55)
-    ) {
-      best = r;
-      selected = npc;
-    }
+      along < -0.05 ||
+      along > best ||
+      Math.abs(x * dz - z * dx) > margin ||
+      h < -0.06 ||
+      h > 2.05
+    )
+      continue;
+    if (ray(pos.x, pos.z, x, z, 1) < 1) continue;
+    selected = npc;
+    best = along;
   }
   return selected;
 }
 function act() {
-  if (!window.playing) return;
+  if (!window.playing || reload > 0) return;
+  ammo--;
+  kick = 0.16;
+  gunSound(true);
+  if (!ammo) reload = 1.35;
+  updateHUD();
   const npc = interactable();
   if (!npc) return;
-  npc.root.visible = false;
+  npc.down = true;
+  npc.fall = 0;
+  hit = 0.21;
+  if (npc.beam) {
+    npc.beam.visible = false;
+    npc.flare.visible = false;
+  }
+  // Choisir une direction de chute qui laisse de la place au corps.
+  const p = npc.root.position;
+  let best = -1;
+  for (let i = 0; i < 8; i++) {
+    const a = npc.root.rotation.y + (i * pi) / 4;
+    const free = ray(p.x, p.z, sin(a), cos(a), 1.96, 0.21);
+    if (free > best) {
+      best = free;
+      npc.fallAngle = a;
+    }
+  }
+  npc.startAngle = npc.root.rotation.y;
   if (npc === vip) {
     taken = true;
     marker.position.set(mission.exit[0], 0, mission.exit[1]);
@@ -632,12 +886,75 @@ function act() {
     marker.children[0].material.color.setHex(0x65ffac);
     glow(marker, 0, 0.035, 0, 4, 4, 0x65ffac, 0.9, true);
     tone(720, 0.32);
-  } else {
-    npc.beam.visible = false;
-    tone(115, 0.2);
   }
 }
 $("action").onpointerdown = act;
+function animateCombat(dt) {
+  kick = Math.max(0, kick - dt);
+  hurt = Math.max(0, hurt - dt);
+  hit = Math.max(0, hit - dt);
+  shock = Math.max(0, shock - dt);
+  if (reload > 0) {
+    reload = Math.max(0, reload - dt);
+    if (!reload) {
+      ammo = 8;
+      tone(490, 0.08);
+      updateHUD();
+    }
+  }
+  $("wound").style.opacity = hurt * 2;
+  for (const npc of [...guards, vip]) {
+    if (!npc.down || npc.fall >= 1) continue;
+    npc.fall = Math.min(1, npc.fall + dt / 0.74);
+    const t = npc.fall,
+      k = t * t * (3 - 2 * t);
+    npc.root.rotation.y = T.MathUtils.lerp(npc.startAngle, npc.fallAngle, k);
+    npc.body.rotation.x = (k * pi) / 2;
+    npc.body.position.y = 0.32 * k;
+    for (const { arm, leg, s } of npc.limbs) {
+      arm.rotation.x = 0.18 + 0.4 * sin(t * pi);
+      arm.rotation.z = s * 0.48 * k;
+      leg.rotation.x = 0.09 + 0.26 * sin(t * pi);
+      leg.rotation.z = s * 0.15 * k;
+    }
+  }
+}
+function drawHand() {
+  if (!window.playing && mode !== "intro" && mode !== "pause") return;
+  eye.aspect = camera.aspect;
+  eye.updateProjectionMatrix();
+  const k = kick / 0.16,
+    q = sin((pi * reload) / 1.35);
+  hand.position.set(
+    0.209 + 0.006 * sin(step),
+    -0.203 + 0.005 * cos(step * 2) - q * 0.14,
+    -0.622 + 0.054 * k,
+  );
+  hand.rotation.set(0.035 + 0.23 * k - 0.45 * q, 0.27, 0.68 * q);
+  flash.visible = kick > 0.089;
+  renderer.clearDepth();
+  renderer.render(overlay, eye);
+}
+function fireBack(g, distance) {
+  g.cooldown = 0.84 + Math.random() * 0.54;
+  g.pulse = 0.125;
+  g.flare.visible = true;
+  gunSound(false);
+  const chance = clamp(
+    0.42 -
+      distance * 0.021 -
+      (low ? 0.08 : 0) -
+      (Math.hypot(move.x, move.y) > 0.3 ? 0.055 : 0),
+    0.12,
+    0.4,
+  );
+  if (Math.random() < chance && shock <= 0 && hp > 0) {
+    hp--;
+    hurt = 0.45;
+    shock = 0.48;
+    updateHUD();
+  }
+}
 function load(n) {
   index = n;
   mission = missions[n];
@@ -647,14 +964,18 @@ function load(n) {
   target();
   yaw = 0;
   pitch = 0.035;
-  step = risk = 0;
+  step = reload = kick = hurt = hit = shock = turn = tilt = 0;
+  hp = 5;
+  ammo = 8;
+  eyeY = 1.62;
+  updateHUD();
+  $("wound").style.opacity = 0;
   crouch(false);
   pos.set(0, 0, 11.44);
-  player.root.rotation.y = 0;
-  player.pose(0, 0, false);
   $("zone").textContent = "0" + (n + 1) + " / " + mission.name.toUpperCase();
-  $("fill").style.width = "0%";
-  $("alert").textContent = "";
+
+  $("alert").textContent = "REPÉRÉ";
+  $("alert").hidden = true;
   patrol(0);
 }
 function panel(state) {
@@ -670,17 +991,17 @@ function panel(state) {
   const content = {
     intro: [
       "VEILLE",
-      "Agent, infiltre la maison. La cible mobile porte un losange jaune.<br>Approche-toi et touche Éliminer. Rejoins ensuite la sortie verte.",
+      "Agent, infiltre la maison. La cible mobile porte un losange jaune.<br>Vise et touche Tirer. Rejoins ensuite la sortie verte.",
       "INFILTRER　›",
     ],
     pause: [
       "PAUSE",
-      "Stick gauche pour avancer, stick droit pour regarder.<br>Évite les gardes ou élimine-les à proximité. Les haies te cachent.",
+      "Stick gauche pour avancer, stick droit pour regarder.<br>Tir par appui, recharge automatique. Résiste à quatre impacts.",
       "REPRENDRE",
     ],
     caught: [
-      "REPÉRÉ",
-      "Tu es resté trop longtemps à découvert.<br>À couvert, la jauge rouge redescend.",
+      "ÉCHEC",
+      "Tu as reçu cinq impacts.<br>Les murs et les haies bloquent les tirs.",
       "RÉESSAYER",
     ],
     win: [
@@ -724,28 +1045,51 @@ document.addEventListener("visibilitychange", () => {
 function patrol(dt) {
   let seen = false;
   for (const g of guards) {
-    if (!g.root.visible) continue;
+    if (g.down) continue;
     const a = g.b - g.x,
       b = g.d - g.z,
-      len = Math.hypot(a, b);
-    g.t += (dt * g.dir * (1.45 + index * 0.17)) / len;
+      len = Math.hypot(a, b) || 1;
+    if (!g.tower && !g.lock) g.t += (dt * g.dir * (1.45 + index * 0.17)) / len;
     if (g.t >= 1 || g.t < 0) {
       g.t = clamp(g.t, 0, 1);
       g.dir *= -1;
     }
     const x = g.x + a * g.t,
       z = g.z + b * g.t;
-    g.root.position.set(x, 0, z);
-    g.angle = Math.atan2(a * g.dir, -b * g.dir);
+    g.root.position.set(x, g.tower ? 3 : 0, z);
+    const dx = pos.x - x,
+      dz = pos.z - z,
+      r = Math.hypot(dx, dz);
+    const sweep = g.tower
+      ? -Math.sign(x) * (2.06 + 0.54 * sin(seconds * 0.65))
+      : Math.atan2(a * g.dir, -b * g.dir);
+    const reach = g.tower ? 12 : 10.4;
+    const half = g.tower ? 0.46 : 0.76;
+    const facing = dx * sin(sweep) - dz * cos(sweep) > r * cos(half);
+    const found =
+      dt > 0 &&
+      r < reach * (low ? 0.73 : 1) &&
+      (facing || g.lock > 0 || (!g.tower && r < 1.6)) &&
+      ray(x, z, dx, dz, 1) >= 1;
+    g.lock = found ? 0.8 : Math.max(0, g.lock - dt);
+    g.angle = found ? Math.atan2(dx, -dz) : g.lock ? g.angle : sweep;
     g.root.rotation.y = -g.angle;
-    g.pose(g.t * len * 3.1, 0.83, false);
+    g.pose(g.t * len * 3.1, g.tower || found ? 0 : 0.83, false);
+    g.pulse = Math.max(0, g.pulse - dt);
+    g.flare.visible = g.pulse > 0;
+    g.cooldown = Math.max(0, g.cooldown - dt);
+    if (found) {
+      g.limbs[1].arm.rotation.x =
+        1.57 - Math.atan2(g.root.position.y, Math.max(0.5, r));
+      if (g.cooldown <= 0) fireBack(g, r);
+    }
     const attr = g.beam.geometry.attributes.position;
     let px, pz;
     for (let i = 0; i <= 24; i++) {
-      const angle = g.angle + (i / 12 - 1) * 0.52,
+      const angle = g.angle + (i / 12 - 1) * half,
         dx = sin(angle),
         dz = -cos(angle);
-      const r = ray(x, z, dx, dz, 7.6);
+      const r = ray(x, z, dx, dz, reach * (low ? 0.73 : 1));
       if (i) {
         const j = (i - 1) * 3;
         attr.setXYZ(j, x, 0.085, z);
@@ -756,13 +1100,6 @@ function patrol(dt) {
       pz = z + dz * r;
     }
     attr.needsUpdate = true;
-    const dx = pos.x - x,
-      dz = pos.z - z,
-      r = Math.hypot(dx, dz);
-    const inSight =
-      r < (low ? 4.7 : 7.6) &&
-      dx * sin(g.angle) - dz * cos(g.angle) > r * cos(0.52);
-    const found = (inSight || r < 1.12) && ray(x, z, dx, dz, 1) >= 1;
     g.beam.material.color.setHex(found ? 0xff3220 : 0xffae5c);
     seen ||= found;
   }
@@ -770,8 +1107,16 @@ function patrol(dt) {
 }
 function tick(dt) {
   const key = (k) => keys[k] || 0;
-  yaw += (look.x + key("ArrowRight") - key("ArrowLeft")) * dt * 2.35;
-  pitch = clamp(pitch + look.y * dt, -0.76, 0.9);
+  const smooth = 1 - Math.exp(-22 * dt);
+  turn +=
+    (look.x * Math.abs(look.x) + key("ArrowRight") - key("ArrowLeft") - turn) *
+    smooth;
+  tilt +=
+    (look.y * Math.abs(look.y) + key("ArrowDown") - key("ArrowUp") - tilt) *
+    smooth;
+  eyeY += ((low ? 1.02 : 1.62) - eyeY) * (1 - Math.exp(-12 * dt));
+  yaw += turn * dt * 2.55;
+  pitch = clamp(pitch + tilt * dt * 1.32, -1.15, 1.15);
   const x = move.x + key("KeyD") - key("KeyA") - key("KeyQ"),
     f = -move.y + key("KeyW") + key("KeyZ") - key("KeyS");
   const len = Math.hypot(x, f),
@@ -793,30 +1138,24 @@ function tick(dt) {
         ray(pos.x, pos.z, 0, Math.sign(dz), Math.abs(dz), 0.41) - 0.00001,
       );
   step += speed * len * 2.8;
-  player.root.rotation.y = -yaw;
-  player.pose(step, Math.min(1, len), low);
   const seen = patrol(dt);
-  if (seen && !risk) tone(171, 0.36);
-  risk = clamp(risk + dt * (seen ? (low ? 0.73 : 1.04) : -0.66), 0, 1);
-  $("fill").style.width = 100 * risk + "%";
-  $("alert").textContent = seen ? "À COUVERT !" : "";
-  if (risk >= 1) {
+  if ($("alert").hidden === seen) $("alert").hidden = !seen;
+  if (!hp) {
     tone(85, 0.8);
     panel("caught");
     return;
   }
+  animateCombat(dt);
   advance(dt);
   nearby = interactable();
-  $("action").textContent =
-    nearby === vip
-      ? "ÉLIMINER · CIBLE"
-      : nearby
-        ? "ÉLIMINER · GARDE"
-        : "ÉLIMINER";
-  $("action").classList.toggle("ready", !!nearby);
+  $("action").classList.toggle("ready", !!nearby && !reload);
+  $("dot").style.background = hit ? "white" : nearby ? "#ff7357" : "white";
+  $("dot").style.transform = hit ? "scale(2.5)" : "none";
   const dist = pos.distanceTo(marker.position);
-  $("objective").textContent =
+  const objective =
     (taken ? "Extraction" : "Cible mobile") + " · " + Math.ceil(dist) + " m";
+  if ($("objective").textContent !== objective)
+    $("objective").textContent = objective;
   if (taken && dist < 1.38) {
     tone(990, 0.7);
     unlocked = Math.max(unlocked, Math.min(2, index + 1));
@@ -848,7 +1187,7 @@ function radar() {
     c.restore();
   }
   for (const g of guards) {
-    if (!g.root.visible) continue;
+    if (g.down) continue;
     const { x, z } = g.root.position;
     const attr = g.beam.geometry.attributes.position;
     c.fillStyle = "#ff805642";
@@ -863,14 +1202,10 @@ function radar() {
   arrow(pos.x, pos.z, yaw, "#ecffff");
 }
 function view() {
-  camera.position.set(
-    pos.x,
-    (low ? 1.02 : 1.62) + sin(step * 2) * 0.012,
-    pos.z,
-  );
+  camera.position.set(pos.x, eyeY + sin(step * 2) * 0.008, pos.z);
   camera.rotation.order = "YXZ";
   camera.rotation.set(-pitch, -yaw, 0);
-  player.root.visible = false;
+
   if (mode === "intro") {
     camera.position.set(-2.2, 1.63, 14.4);
     camera.lookAt(-4.3, 2.3, 1);
@@ -918,7 +1253,10 @@ function frame(now) {
   if (window.playing) tick(dt);
   rainfall(dt);
   view();
+  renderer.autoClear = true;
   renderer.render(scene, camera);
+  renderer.autoClear = false;
+  drawHand();
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

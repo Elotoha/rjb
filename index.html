@@ -216,17 +216,92 @@
         background: #fff;
         box-shadow: 0 0 3px black;
       }
+      #skin {
+        position: absolute;
+        right: 5%;
+        top: 6%;
+        padding: 2.9vmin 3.2vmin;
+        color: #abfce4;
+      }
+      #action {
+        bottom: 42%;
+        left: 85%;
+        color: #fff;
+        border: 2px solid #ffc390aa;
+        border-radius: 20vmin;
+        background: #351f19bb;
+        font-size: 3vmin;
+        padding: 4.7vmin 3.6vmin;
+      }
+      #action.ready {
+        background: #ffbb74;
+        color: #211912;
+      }
+      #action:active {
+        background: #fff;
+        color: #161519;
+      }
+      #sneak {
+        left: 37%;
+        bottom: 8%;
+      }
+      #danger {
+        height: 1.55vmin;
+        top: 10%;
+        width: 18%;
+        left: 41%;
+      }
+      #danger:after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: repeating-linear-gradient(
+          90deg,
+          transparent 0,
+          transparent calc(20% - 3px),
+          #0b1821 calc(20% - 3px),
+          #0b1821 20%
+        );
+      }
+      #health,
+      #ammo {
+        position: absolute;
+        bottom: 2.4vmin;
+        color: white;
+        font: bold 2.8vmin monospace;
+        text-shadow: 0 1px 3px black;
+        white-space: nowrap;
+      }
+      #ammo {
+        right: 0;
+        font-size: 2.4vmin;
+        color: #ffdeaa;
+      }
+      #wound {
+        position: absolute;
+        inset: 0;
+        box-shadow: inset 0 0 19vmin #ff2211;
+        opacity: 0;
+        pointer-events: none;
+      }
+      #dot {
+        margin: -0.5vmin;
+        outline: 1px solid #0006;
+      }
     </style>
   </head>
   <body>
     <canvas id="world"></canvas>
     <div id="veil"></div>
     <div id="hud" hidden>
+      <div id="wound"></div>
       <div id="status">
         <div id="zone"></div>
         <div id="objective"></div>
       </div>
       <div id="danger">
+        <div id="health"></div>
+        <div id="ammo"></div>
         <div id="fill"></div>
         <div id="alert"></div>
       </div>
@@ -235,10 +310,11 @@
       <div class="stick" id="move"><i></i><b>MARCHER</b></div>
       <div class="stick" id="look"><i></i><b>REGARD</b></div>
       <div id="dot"></div>
-      <button id="action">ÉLIMINER</button>
+      <button id="action">TIRER</button>
       <button id="sneak">S’ACCROUPIR</button>
     </div>
     <section id="menu">
+      <button id="skin"></button>
       <small id="tag">OPÉRATION NOCTURNE</small>
       <h1 id="title">VEILLE</h1>
       <h2 id="name">Initialisation…</h2>
