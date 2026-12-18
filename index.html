@@ -393,6 +393,37 @@
       #hud #ammo {
         font-size: 2.2vmin;
       }
+      #look i {
+        border: 0;
+        background:
+          linear-gradient(#fff8, #fff8) center/100% 1px no-repeat,
+          linear-gradient(#fff8, #fff8) center/1px 100% no-repeat;
+      }
+      #look.active {
+        border-color: #89f4d6;
+        background: #89f4d61a;
+      }
+      #fire {
+        position: absolute;
+        right: calc(6% + 7vmin);
+        bottom: 43%;
+        width: 17vmin;
+        height: 17vmin;
+        border-radius: 50%;
+        border: 2px solid #ff9284;
+        padding: 0;
+        background: radial-gradient(
+          circle,
+          #ff5043 39%,
+          #8d241dd9 41%,
+          #370807b0 62%
+        );
+        box-shadow: 0 0 2vmin #ff301633;
+      }
+      #fire:active {
+        filter: brightness(1.7);
+        transform: scale(0.94);
+      }
     </style>
   </head>
   <body>
@@ -414,6 +445,7 @@
       ><button id="pause" aria-label="Pause">II</button>
       <div class="stick" id="move"><i></i><b>MARCHER</b></div>
       <div id="dot"></div>
+      <button id="fire" aria-label="Tirer"></button>
       <div class="stick" id="look"><i></i><b>REGARD</b></div>
       <div id="notice"></div>
       <button hidden id="use"></button>

@@ -1,3 +1,5 @@
+import creatures from "./creatures.ogg";
+let calls;
 import bytes from "./bank.ogg";
 import cues from "./cues.json";
 
@@ -161,6 +163,10 @@ function unlock() {
     feedback.gain.value = 0.29;
     echo.connect(delay).connect(wall).connect(buses.fx);
     wall.connect(feedback).connect(delay);
+    ctx
+      .decodeAudioData(creatures.buffer.slice(0))
+      .then((buffer) => (calls = buffer))
+      .catch(() => ($("soundError").hidden = false));
     ctx
       .decodeAudioData(bytes.buffer.slice(0))
       .then((buffer) => {
@@ -364,37 +370,26 @@ export const sound = {
       return;
     }
     if (!ctx || !bank || !levels.fx) return;
-    const f = [1480, 253, 139, 84][p.k] || 120;
-    const pan = ctx.createStereoPanner(),
+    if (!calls) return;
+    const bite = kind === "bite",
+      distant = kind === "roar";
+    const voice = ctx.createBufferSource(),
+      pan = ctx.createStereoPanner(),
       volume = ctx.createGain(),
       filter = ctx.createBiquadFilter();
     const info = locate(p);
+    voice.buffer = calls;
+    voice.playbackRate.value =
+      (distant ? 0.79 : 1) * (0.96 + Math.random() * 0.08);
+    filter.frequency.value = info.wall ? 850 : info.behind ? 3800 : 10500;
     pan.pan.value = info.pan;
-    filter.frequency.value = info.wall ? 700 : 2500;
-    filter.connect(volume).connect(pan).connect(buses.fx);
+    volume.gain.value =
+      ((bite ? 0.87 : distant ? 0.36 : 0.68) * gain * (info.wall ? 0.42 : 1)) /
+      (1 + info.distance * 0.13);
+    voice.connect(filter).connect(volume).connect(pan).connect(buses.fx);
     pan.connect(echo);
-    const now = ctx.currentTime,
-      d = [0.32, 0.56, 1.75, 1.44][p.k];
-    volume.gain.setValueAtTime(0.0001, now);
-    volume.gain.exponentialRampToValueAtTime(
-      (0.075 * gain) / (1 + info.distance * 0.09),
-      now + 0.09,
-    );
-    volume.gain.exponentialRampToValueAtTime(0.0001, now + d);
-    for (const scale of [1, 1.04, 1.51]) {
-      const o = ctx.createOscillator();
-      o.type = p.k === 0 ? "sine" : "sawtooth";
-      o.frequency.setValueAtTime(f * scale, now);
-      o.frequency.exponentialRampToValueAtTime(
-        f * scale * 1.77,
-        now + d * 0.27,
-      );
-      o.frequency.exponentialRampToValueAtTime(f * scale * 0.62, now + d);
-      o.connect(filter);
-      o.start();
-      o.stop(now + d);
-    }
-    play("cloth1", gain * 0.52, p, 0.37);
+    voice.start(ctx.currentTime, 4 * p.k + (bite ? 2 : 0), 1.98);
+    if (bite) play("cloth2", 0.38, p, 0.6);
   },
   shot(p) {
     play(

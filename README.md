@@ -2,17 +2,17 @@
 
 Jeu d’infiltration 3D jouable hors ligne en français pour Android 8 ou plus récent. Utiliser une version à jour d’Android System WebView avec WebGL accéléré.
 
-[Télécharger Veille 2.0 pour Android](https://github.com/Elotoha/rjb/raw/main/downloads/Veille-2.0.apk)
+[Télécharger Veille 2.1 pour Android](https://github.com/Elotoha/rjb/raw/main/downloads/Veille-2.1.apk)
 
 ## Mises à jour
 
-Installer la version 2.0 manuellement depuis la version 1.2 ou antérieure pour activer la vérification. À chaque ouverture, Veille consulte le numéro publié sur GitHub. Si une version plus récente est détectée, **Mettre à jour** ouvre le téléchargement dans le navigateur. Ouvrir ensuite l’APK téléchargé et confirmer la mise à jour dans Android. **Plus tard** ferme le jeu et la demande revient au prochain lancement.
+Installer la version 2.1 manuellement depuis la version 1.2 ou antérieure pour activer la vérification. À chaque ouverture, Veille consulte le numéro publié sur GitHub. Si une version plus récente est détectée, **Mettre à jour** ouvre le téléchargement dans le navigateur. Ouvrir ensuite l’APK téléchargé et confirmer la mise à jour dans Android. **Plus tard** ferme le jeu et la demande revient au prochain lancement.
 
 Sans réseau, le jeu démarre après un délai maximal de 4,5 secondes si aucune mise à jour obligatoire n’a déjà été détectée. Une version requise connue reste obligatoire même hors ligne.
 
 ## Jouer
 
-Déplacez-vous avec le stick gauche et visez avec le stick droit. Un appui bref sur la vue ou le stick droit tire une fois. La mitrailleuse tire quatre balles par rafale si le chargeur le permet. La recharge est automatique tant qu’il reste des munitions.
+Déplacez-vous avec le stick gauche et glissez sur la moitié droite pour viser. La caméra s’arrête dès que le doigt s’immobilise. Seul un appui direct sur le rond rouge tire au tactile. La mitrailleuse tire quatre balles par rafale si le chargeur le permet. La recharge est automatique tant qu’il reste des munitions.
 
 Chaque agent commence avec un pistolet. Approchez-vous d’une arme et touchez son nom pour la prendre. Avec deux armes, celle en main est échangée. Touchez l’arme équipée en bas de l’écran pour changer d’arme ou **Poser** pour la laisser sur place. La mitrailleuse lourde ralentit fortement la marche. Le lance-grenades peut tuer le tireur et ses alliés à courte distance.
 
@@ -46,7 +46,7 @@ La Villa des Pins est sous la pluie, le Domaine du Lac est plus lumineux et la R
 
 Les deux MP3 et les 58 sons de la banque sont embarqués. Les crédits et les informations sur les voix de synthèse figurent dans [les crédits sonores](sound/CREDITS.txt).
 
-## Construire la version 2.0
+## Construire la version 2.1
 
 Installer Java 21, Node.js avec npm, zip, les outils Android Build Tools 35.0.0 et la plateforme Android 35. Placer le compilateur Eclipse ECJ 3.38.0 sous `$SDK/ecj.jar`. Exécuter depuis la racine du dépôt en adaptant les chemins.
 

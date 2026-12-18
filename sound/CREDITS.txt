@@ -11,3 +11,4 @@ Source du modèle https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models
 Corpus The SIWIS French Speech Synthesis Database, projet SIWIS. Attribution et métadonnées du corpus disponibles sur la page ci-dessous.
 https://datashare.is.ed.ac.uk/handle/10283/2353
 Licence du corpus CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+creatures.ogg — huit effets originaux de charge et de morsure par synthèse de bruit filtré, résonances et modulation de fréquence.

@@ -1,4 +1,5 @@
 import {
+  species,
   atAnnex,
   world,
   join,
@@ -705,15 +706,6 @@ function stick(id, control) {
   let pointer = null;
   function drag(e) {
     if (pointer !== e.pointerId) return;
-    if (id === "look" && e.type === "pointermove") {
-      const t = taps.get(pointer);
-      if (
-        t &&
-        Math.hypot(e.clientX - t[0], e.clientY - t[1]) < 9 &&
-        e.timeStamp - t[2] < 230
-      )
-        return;
-    }
     const rect = el.getBoundingClientRect(),
       r = rect.width * 0.31;
     const x = e.clientX - rect.left - rect.width / 2,
@@ -728,12 +720,7 @@ function stick(id, control) {
     if (pointer !== null) return;
     pointer = e.pointerId;
     el.setPointerCapture(pointer);
-    if (id === "move") drag(e);
-    else
-      setTimeout(() => {
-        if (pointer === e.pointerId && control.x === 0 && control.y === 0)
-          drag(e);
-      }, 230);
+    drag(e);
   };
   el.onpointermove = drag;
   el.reset = () => {
@@ -746,30 +733,39 @@ function stick(id, control) {
   };
 }
 stick("move", move);
-const look = { x: 0, y: 0 };
-stick("look", look);
-const taps = new Map(),
-  hud = $("hud");
-hud.addEventListener("pointerdown", (e) => {
-  if (e.target.closest("button,#move")) return;
-  taps.set(e.pointerId, [e.clientX, e.clientY, e.timeStamp]);
-});
-hud.addEventListener("pointermove", (e) => {
-  const t = taps.get(e.pointerId);
-  if (t && Math.hypot(e.clientX - t[0], e.clientY - t[1]) > 9)
-    taps.delete(e.pointerId);
-});
-hud.addEventListener("pointerup", (e) => {
-  const t = taps.get(e.pointerId);
-  taps.delete(e.pointerId);
-  if (
-    t &&
-    e.timeStamp - t[2] < 230 &&
-    Math.hypot(e.clientX - t[0], e.clientY - t[1]) < 10
-  )
-    act();
-});
-hud.addEventListener("pointercancel", (e) => taps.delete(e.pointerId));
+const pad = $("look");
+let finger,
+  damageLabel = "",
+  damageTime = 0;
+$("hud").onpointerdown = (e) => {
+  if (e.clientX < innerWidth * 0.5 || e.target.closest("button")) return;
+  if (finger || !window.playing) return;
+  pad.setPointerCapture(e.pointerId);
+  finger = e;
+  pad.classList.add("active");
+};
+pad.onpointermove = (e) => {
+  if (finger?.pointerId !== e.pointerId) return;
+  const factor = 1.97 / innerHeight;
+  yaw += (e.clientX - finger.clientX) * factor;
+  pitch = clamp(
+    pitch + (e.clientY - finger.clientY) * factor * 0.68,
+    -1.15,
+    1.15,
+  );
+  finger = e;
+};
+pad.reset = () => {
+  finger = null;
+  pad.classList.remove("active");
+};
+pad.onlostpointercapture = (e) => {
+  if (finger?.pointerId === e.pointerId) pad.reset();
+};
+$("fire").onpointerdown = (e) => {
+  e.preventDefault();
+  act();
+};
 function crouch(value) {
   if (window.playing && low !== value) sound.stance();
   low = value;
@@ -833,12 +829,83 @@ function portal(parent, x, z, label) {
   glow(parent, x, 0.17, z, 3, 3, bright, 0.34, true);
   placard(parent, x, 2.28, z, label, "#b8ffe6");
 }
+const tubes = [];
+const localLights = [0, 1, 2].map(() => {
+  const l = new T.PointLight(0xffffff, 0, 6.6);
+  underground.add(l);
+  return l;
+});
+function bunkerMaterials() {
+  const concrete = texture(512, (c, n) => {
+    let seed = 543;
+    const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    c.fillStyle = "#808884";
+    c.fillRect(0, 0, n, n);
+    for (const size of [64, 16, 4, 1]) {
+      for (let i = 0; i < n; i += size)
+        for (let j = 0; j < n; j += size) {
+          c.fillStyle = rand() < 0.5 ? "#000" : "#fff";
+          c.globalAlpha = rand() * (size === 1 ? 0.26 : 0.068);
+          c.fillRect(i, j, size, size);
+        }
+    }
+    c.globalAlpha = 1;
+    for (let i = 0; i < 120; i++) {
+      const x = rand() * n,
+        y = rand() * n;
+      const stain = c.createLinearGradient(x, y, x, y + 135);
+      stain.addColorStop(0, "#17231742");
+      stain.addColorStop(1, "#17231700");
+      c.fillStyle = stain;
+      c.fillRect(x, y, rand() * 8, 135);
+    }
+    for (const x of [0, 256]) {
+      c.fillStyle = "#253033";
+      c.fillRect(x, 0, 3, n);
+      c.fillRect(0, x, n, 3);
+      c.fillStyle = "#c1caca";
+      c.fillRect(x + 3, 0, 1, n);
+      c.fillRect(0, x + 3, n, 1);
+    }
+    for (const x of [19, 237, 275, 493])
+      for (const y of [19, 237, 275, 493]) {
+        c.fillStyle = "#323c3e";
+        c.beginPath();
+        c.arc(x, y, 4, 0, pi * 2);
+        c.fill();
+      }
+  });
+  concrete.wrapS = concrete.wrapT = T.RepeatWrapping;
+  const material = new T.MeshPhongMaterial({
+    map: concrete,
+    bumpMap: concrete,
+    bumpScale: 0.018,
+    specular: 0x62787c,
+    shininess: 19,
+  });
+  const pieces = [];
+  for (const [x, y, z, w, h, d] of [
+    [0, -0.11, -23, 21, 0.22, 35],
+    ...rooms.map(([x, z, w, d]) => [x, 1.73, z, w, 3.46, d]),
+  ]) {
+    const g = new T.BoxGeometry(w, h, d).translate(x, y, z);
+    const { position: p, normal, uv } = g.attributes;
+    for (let i = 0; i < p.count; i++)
+      uv.setXY(
+        i,
+        (normal.getX(i) ? p.getZ(i) : p.getX(i)) / 2.7,
+        (normal.getY(i) ? p.getZ(i) : p.getY(i)) / 2.7,
+      );
+    pieces.push(g);
+  }
+  underground.add(new T.Mesh(mergeGeometries(pieces), material));
+  pieces.forEach((g) => g.dispose());
+}
 function cellar() {
   const base = group(underground);
-  part(base, 0, -0.11, -23, 21, 0.22, 35, 0x353d40);
+  bunkerMaterials();
   part(base, 0, 3.54, -23, 21, 0.22, 35, 0x232e35);
   for (const [x, z, w, d] of rooms) {
-    part(base, x, 1.73, z, w, 3.46, d, 0x53636b);
     part(
       base,
       x,
@@ -854,8 +921,18 @@ function cellar() {
   for (const x of [-6, 0, 6])
     for (const z of [-10, -18, -27, -36]) {
       const color = z < -23 ? 0xff9958 : 0x58e6ff;
-      part(base, x, 3.32, z, 2.1, 0.11, 0.24, color);
-      glow(underground, x, 3.22, z, 3, 1, color, 0.7);
+      part(base, x, 3.36, z, 2.4, 0.11, 0.44, 0x151c24);
+      tubes.push(new V(x, 3.02, z));
+      for (const side of [-1, 1]) {
+        const tube = new T.Mesh(
+          cube,
+          new T.MeshBasicMaterial({ color: 0xbfffff }),
+        );
+        tube.scale.set(2.15, 0.064, 0.065);
+        tube.position.set(x, 3.26, z + side * 0.112);
+        underground.add(tube);
+      }
+      glow(underground, x, 3.22, z, 3, 1, 0x79ecff, 0.7);
       glow(underground, x, 0.024, z, 5, 6, color, 0.23, true);
       for (const s of [-1, 1])
         part(base, x + s * 1.63, 0.022, z, 0.068, 0.025, 7.65, color);
@@ -866,6 +943,36 @@ function cellar() {
     for (let i = 0; i < 10; i++)
       part(door, 0, 0.24 + i * 0.3, 0, 4, 0.048, 0.29, 0x56707d);
     part(door, 0, 1.3, 0, 4, 0.13, 0.31, 0xb97f38);
+    for (const side of [-1, 1]) {
+      const bulb = new T.Mesh(
+        cube,
+        new T.MeshBasicMaterial({ color: 0xff4326 }),
+      );
+      bulb.scale.set(0.32, 0.08, 0.08);
+      bulb.position.set(x + 1.75, 2.44, z + side * 0.21);
+      underground.add(bulb);
+      glow(
+        underground,
+        x + 1.75,
+        2.44,
+        z + side * 0.31,
+        1.7,
+        1.65,
+        0xff3814,
+        1.45,
+      );
+      glow(
+        underground,
+        x + 1.75,
+        0.035,
+        z + side * 0.75,
+        1.6,
+        2.5,
+        0xff3519,
+        0.5,
+        true,
+      );
+    }
     batchRigid(door);
     movers.push(door);
     placard(
@@ -1412,7 +1519,12 @@ function effects() {
         break;
       case "hit":
         if (me) {
-          sound.hit();
+          const bite = Number.isInteger(e.k) && e.k >= 0;
+          if (!bite) sound.hit();
+          damageLabel = bite
+            ? "MORSURE • " + species[e.k].toUpperCase()
+            : "IMPACT";
+          damageTime = 1.05;
           hurt = 0.45;
         } else hit = 0.18;
         break;
@@ -1623,6 +1735,8 @@ function renderState(dt) {
     : !hp
       ? "RETOUR • " + Math.ceil(p.respawn)
       : "";
+  if (damageTime > 0 && hp && !p.trip) $("notice").textContent = damageLabel;
+  damageTime -= dt;
   $("zone").textContent =
     (p.f ? "SOUS-SOL " + (p.f === 1 ? "A" : "B") : mission.name) +
     " • " +
@@ -1643,12 +1757,7 @@ function renderState(dt) {
   hit = Math.max(0, hit - dt);
   actors(dt);
   drawItems();
-  movers.forEach(
-    (door, i) =>
-      (door.position.y +=
-        (Number(state.open[i] > 0) * 3.15 - door.position.y) *
-        Math.min(1, dt * 11)),
-  );
+  movers.forEach((door, i) => (door.position.y = state.lifted[i] * 3.42));
   for (const e of explosions) {
     e.life -= dt;
     e.light.material.opacity = Math.max(0, e.life * 3);
@@ -1658,19 +1767,9 @@ function renderState(dt) {
   radar();
 }
 function tick(dt) {
-  yaw +=
-    ((keys.ArrowRight || 0) -
-      (keys.ArrowLeft || 0) +
-      look.x * Math.abs(look.x)) *
-    dt *
-    2.4;
+  yaw += ((keys.ArrowRight || 0) - (keys.ArrowLeft || 0)) * dt * 2.4;
   pitch = clamp(
-    pitch +
-      ((keys.ArrowDown || 0) -
-        (keys.ArrowUp || 0) +
-        look.y * Math.abs(look.y)) *
-        dt *
-        1.48,
+    pitch + ((keys.ArrowDown || 0) - (keys.ArrowUp || 0)) * dt * 1.48,
     -1.15,
     1.15,
   );
@@ -1765,7 +1864,7 @@ function panel(screenMode) {
   $("hud").hidden = !window.playing;
   $("move").reset();
   $("look").reset();
-  taps.clear();
+  damageTime = 0;
   trigger = false;
   key = "";
   $("net").hidden = false;
@@ -1779,12 +1878,12 @@ function panel(screenMode) {
   const content = {
     intro: [
       "VEILLE",
-      "Repère la cible en costume puis rejoins l’annexe au nord.<br>Stick droit pour viser. Appui bref pour tirer. Accès bleus sur la carte.",
+      "Repère la cible en costume puis rejoins l’annexe au nord.<br>Glisse sur la zone droite pour viser. Rond rouge pour tirer. Accès bleus sur la carte.",
       "INFILTRER　›",
     ],
     pause: [
       "PAUSE",
-      "Stick droit pour viser. Touche brièvement pour tirer.<br>Le bouton d’arme change d’arme. En réseau, la partie continue.",
+      "Glisse pour viser. Rond rouge pour tirer.<br>Le bouton d’arme change d’arme. En réseau, la partie continue.",
       "REPRENDRE",
     ],
     caught: [
@@ -1903,6 +2002,16 @@ function frame(now) {
   if (rainCount) rainfall(dt);
   renderer.autoClear = true;
   torch.position.copy(camera.position);
+  if (self().f) {
+    tubes.sort((a, b) => a.distanceToSquared(pos) - b.distanceToSquared(pos));
+    localLights.forEach((lamp, i) => {
+      const source = tubes[i];
+      lamp.position.copy(source);
+      lamp.color.setHex(0x86e9ff);
+      lamp.intensity =
+        18 * Math.max(0, Math.min(1, (7 - source.distanceTo(pos)) / 2));
+    });
+  }
   renderer.render(self().f ? underground : scene, camera);
   renderer.autoClear = false;
   drawHand();

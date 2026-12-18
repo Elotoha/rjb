@@ -63,7 +63,7 @@ export function ray(s, p, dx, dz, maxD = 40, r = 0, ignoreDoors = false) {
     iz = 1 / (dz || 1e-8);
   const blocks = walls[p.f ? 3 : s.level];
   for (let i = 0; i < blocks.length + (p.f && !ignoreDoors ? 6 : 0); i++) {
-    if (i >= blocks.length && s.open[i - blocks.length] > 0) continue;
+    if (i >= blocks.length && s.lifted[i - blocks.length] >= 1) continue;
     const [x, z, w, d] =
       i < blocks.length ? blocks[i] : gates[i - blocks.length];
     const u = (x - p.x) * ix,
@@ -95,6 +95,7 @@ export function world(level, mode) {
     items: [],
     bots: [],
     events: [],
+    lifted: gates.map(() => 0),
     open: gates.map(() => 0),
     winner: "",
     seq: 0,
@@ -173,7 +174,7 @@ export function world(level, mode) {
       [6, -9],
       [6, -20],
     ],
-    10,
+    28,
   );
   for (const [f, x, z, k] of [
     [0, 1, 11, 0],
@@ -307,7 +308,7 @@ function use(s, p, key) {
 function damage(s, p, n, by) {
   if (s.winner || !p.hp || p.trip || (p.shield > 0 && by !== p)) return;
   p.hp = max(0, p.hp - n);
-  emit(s, "hit", p);
+  emit(s, "hit", p, typeof by?.type === "number" ? by.type : -1);
   if (p.hp) return;
   emit(s, "fall", p);
   if (p.type === "vip") s.taken = true;
@@ -413,6 +414,8 @@ function brain(s, b, dt, players) {
       (p) =>
         p.hp &&
         !p.trip &&
+        b.f === p.f &&
+        (monster || !p.f) &&
         dist(b, p) < (tower ? 12 : 10) * (p.low ? 0.77 : 1) &&
         visible(p) &&
         ray(s, b, p.x - b.x, p.z - b.z, 1) >= 1,
@@ -420,18 +423,18 @@ function brain(s, b, dt, players) {
     .sort((a, c) => dist(a, b) - dist(c, b))[0];
   const seen = target && b.type !== "vip";
   if (seen) {
-    if (!b.alert && !monster) emit(s, "alert", b);
+    if (!b.alert) emit(s, monster ? "charge" : "alert", b, b.type);
     b.noise = { x: target.x, z: target.z, until: s.t + 3 };
     if (b.cd <= 0 && (!monster || dist(b, target) < 1.45)) {
       b.cd = monster ? 1.25 : 1.1;
-      emit(s, monster ? "roar" : "shot", b, monster ? b.type : 1);
+      emit(s, monster ? "bite" : "shot", b, monster ? b.type : 1);
       if (monster || Math.random() < max(0.14, 0.42 - dist(b, target) * 0.025))
         damage(s, target, monster && b.type >= 2 ? 2 : 1, b);
       else emit(s, "miss", target);
     }
   }
   b.alert = !!seen;
-  if (monster && s.t > (b.cry ?? (s.bots.indexOf(b) % 7) * 1.6 + 1)) {
+  if (monster && !seen && s.t > (b.cry ?? (s.bots.indexOf(b) % 7) * 1.6 + 1)) {
     b.cry = s.t + 8 + (s.bots.indexOf(b) % 4) * 2;
     emit(s, "roar", b, b.type);
   }
@@ -523,6 +526,7 @@ export function step(s, inputs, dt) {
         (b.inventory || b.type >= 2 || (was && abs(b.z - z) < 0.6)),
     );
     s.open[i] = near ? 1 : max(0, was - dt);
+    s.lifted[i] = min(1, max(0, s.lifted[i] + (s.open[i] ? 1 : -1) * dt * 4));
     if (!!was !== !!s.open[i]) emit(s, "door", { x, z, f: i < 3 ? 1 : 2 });
   }
   for (const p of players) {

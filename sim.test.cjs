@@ -97,4 +97,34 @@ for (const mode of ["coop", "combat"]) {
     assert.equal(s.winner, "coop");
   }
 }
+for (const [f, x, z, other] of [
+  [0, 2, 2, 0],
+  [1, 0, -12, -16],
+  [1, 0, -13, -15],
+  [1, -1.7, -11, -12.1],
+]) {
+  const s = world(0, "coop"),
+    p = join(s, "a");
+  Object.assign(p, { f, x, z, shield: 0 });
+  const b = s.bots.find((b) => b.type === (f ? 1 : "guard"));
+  Object.assign(b, { f, x, z: other, a: Math.PI });
+  s.bots = [b];
+  step(s, {}, 0.04);
+  assert(
+    !s.events.some((e) => ["charge", "shot", "bite", "hit"].includes(e.kind)),
+  );
+  assert(ray(s, p, 0, other - z, 1) < 1);
+}
+for (const type of [0, 1, 2, 3]) {
+  const s = world(0, "solo"),
+    p = join(s, "a");
+  Object.assign(p, { f: 1, x: 0, z: -9, shield: 0 });
+  const b = s.bots.find((b) => b.type === type);
+  Object.assign(b, { f: 1, x: 0, z: -10 });
+  s.bots = [b];
+  step(s, {}, 0.04);
+  for (const kind of ["charge", "bite", "hit"])
+    assert(s.events.some((e) => e.kind === kind && e.k === type));
+  assert(!s.events.some((e) => e.kind === "shot"));
+}
 console.log("Simulation OK");
