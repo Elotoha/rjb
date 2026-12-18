@@ -33,8 +33,13 @@ for (let i = 0; i < 3; i++) {
   );
   s.bots = [];
   const p = join(s, "a");
+  for (const z of [-1, 1, -1]) {
+    Object.assign(p, { x: 0, z: p.f ? -8.1 : -9.4 });
+    for (let j = 0; j < 65; j++) play(s, { z, x: 0 });
+    assert.equal(p.f, z < 0 ? 1 : 0);
+    assert(!p.trip);
+  }
   for (const [x, z, f] of [
-    [0, -9, 1],
     [-6, -20, 2],
     [0, -36, 0],
   ]) {
@@ -126,5 +131,30 @@ for (const type of [0, 1, 2, 3]) {
   for (const kind of ["charge", "bite", "hit"])
     assert(s.events.some((e) => e.kind === kind && e.k === type));
   assert(!s.events.some((e) => e.kind === "shot"));
+}
+{
+  const s = world(0, "solo"),
+    p = join(s, "a");
+  s.bots = [];
+  Object.assign(p, { x: 0, z: -9.45 });
+  for (let i = 0; i < 28; i++) play(s, { x: 0, z: -1 });
+  assert(p.trip.stairs && p.trip.progress > 0.4);
+  for (let i = 0; i < 31; i++) play(s, { x: 0, z: 1 });
+  assert(!p.trip && p.f === 0);
+}
+for (let level = 0; level < 3; level++) {
+  const s = world(level, "solo"),
+    vip = s.bots.find((b) => b.type === "vip");
+  for (const b of s.bots.filter((b) => b.f)) {
+    for (const [x, z, a, f] of sim.exports.exits) {
+      if (b.f === a || b.f === f)
+        assert(
+          Math.hypot(b.x - x, b.z - (a === 1 && b.f === 2 ? -26 : z)) >= 4,
+        );
+    }
+  }
+  const start = vip.x;
+  wait(s, 75);
+  assert(vip.f === 2 && vip.z < -36 && vip.x > start + 1);
 }
 console.log("Simulation OK");

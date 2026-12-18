@@ -390,7 +390,7 @@ function build() {
     for (const x of [-10, 10]) glow(stage, x, 1.3, z, 2, 2, 0x66ccff, 0.8);
   }
   placard(stage, 0, 2.12, -29.65, "ANNEXE", "#ffd389");
-  portal(stage, 0, -9, "↓ SOUS-SOL A");
+  stairEntry(stage, -10.65, 1);
   portal(stage, 0, -36, "↓ SOUS-SOL B");
   const lamp = (x, y, z, w, h, color) => {
     const pane = new T.Mesh(cube, new T.MeshBasicMaterial({ color }));
@@ -746,7 +746,12 @@ $("hud").onpointerdown = (e) => {
 };
 pad.onpointermove = (e) => {
   if (finger?.pointerId !== e.pointerId) return;
-  const factor = 1.97 / innerHeight;
+  const length = Math.hypot(
+    e.clientX - finger.clientX,
+    e.clientY - finger.clientY,
+  );
+  const factor =
+    (1.97 + 1.19 * Math.min(1, length / (innerHeight * 0.012))) / innerHeight;
   yaw += (e.clientX - finger.clientX) * factor;
   pitch = clamp(
     pitch + (e.clientY - finger.clientY) * factor * 0.68,
@@ -829,6 +834,118 @@ function portal(parent, x, z, label) {
   glow(parent, x, 0.17, z, 3, 3, bright, 0.34, true);
   placard(parent, x, 2.28, z, label, "#b8ffe6");
 }
+const stairs = new T.Scene();
+stairs.background = new T.Color(0x0d1822);
+stairs.add(new T.HemisphereLight(0xbde2ff, 0x444444, 1.1));
+const stairShell = group(stairs);
+for (let i = 0; i < 24; i++) {
+  const y = -0.16 * i,
+    z = -0.32 * i;
+  part(stairShell, 0, y - 0.1, z, 2.52, 0.2, 0.34, 0x455362);
+  part(stairShell, 0, y, z - 0.14, 2.52, 0.018, 0.036, 0xe3b87c);
+  for (const x of [-1.23, 1.23]) {
+    part(stairShell, x, y + 1, z, 0.1, 5, 0.34, 0x26373e);
+    part(
+      stairShell,
+      x * 0.9,
+      y + 0.92,
+      z,
+      0.07,
+      0.07,
+      0.37,
+      0xadc4bc,
+    ).rotation.x = -0.464;
+    if (i % 4 === 0) {
+      part(stairShell, x * 0.9, y + 0.44, z, 0.05, 0.93, 0.05, 0x748589);
+      glow(stairs, x * 0.94, y + 0.28, z, 0.7, 0.5, 0x65ffeb, 0.85);
+    }
+  }
+}
+for (const [z, y, label] of [
+  [-8.8, -3.84, "A  /  SOUS-SOL"],
+  [1.3, 0, "MAISON"],
+]) {
+  part(stairShell, 0, y - 0.11, z, 2.6, 0.2, 2.8, 0x39464a);
+  placard(stairs, 0, y + 1.92, z, label, "#8effe4");
+  const lamp = new T.PointLight(0x83ffec, 13, 7);
+  lamp.position.set(0, y + 2, z);
+  stairs.add(lamp);
+}
+batchRigid(stairShell);
+function stairEntry(parent, z, side) {
+  for (const x of [-1, 1]) part(parent, x, 1.28, z, 0.13, 2.56, 0.35, 0x212e36);
+  part(parent, 0, 1.25, z, 2, 2.5, 0.1, 0x060b0f);
+  for (let i = 0; i < 5; i++)
+    part(
+      parent,
+      0,
+      0.055 + i * 0.115,
+      z + side * (0.8 - i * 0.15),
+      1.88,
+      0.11,
+      0.17,
+      0x495761,
+    );
+  placard(
+    parent,
+    0,
+    2.19,
+    z + side * 0.12,
+    side === 1 ? "↓ ESCALIER • A" : "↑ MAISON",
+    "#83ffec",
+  );
+  glow(parent, 0, 2.39, z + side * 0.18, 2, 0.28, 0x89fffe, 0.8);
+}
+const nearby = new Set();
+let previousFloor = 0,
+  fade = 0,
+  progress = 0,
+  previousStairs = false;
+function cues(p, dt) {
+  for (const b of state.bots) {
+    const d =
+      b.hp && !b.trip && !p.trip && b.f === p.f
+        ? Math.hypot(p.x - b.x, p.z - b.z)
+        : Infinity;
+    if (d > 7.5) nearby.delete(b.id);
+    if (
+      d <= 6 &&
+      !nearby.has(b.id) &&
+      window.playing &&
+      b.type !== "vip" &&
+      sound.ready(b)
+    ) {
+      nearby.add(b.id);
+      sound.presence(b);
+    }
+  }
+  const climbing = !!p.trip?.stairs;
+  if (p.f !== previousFloor || climbing !== previousStairs) {
+    fade = 1;
+    progress = p.trip?.progress || 0;
+    previousFloor = p.f;
+    previousStairs = climbing;
+  }
+  if (climbing)
+    progress += (p.trip.progress - progress) * (1 - Math.exp(-dt * 23));
+  const approach =
+    !p.trip && Math.abs(p.x) < 0.91
+      ? p.f === 0 && p.z >= -9.48
+        ? clamp((-p.z - 8.6) / 0.88, 0, 1)
+        : p.f === 1 && p.z <= -8
+          ? clamp((p.z + 8.5) / 0.5, 0, 1)
+          : 0
+      : 0;
+  const darkness = p.trip
+    ? climbing
+      ? 0.65 *
+        Math.max(0, 1 - Math.min(p.trip.progress, 1 - p.trip.progress) * 12)
+      : Math.min(1, (1.65 - p.trip.left) * 2)
+    : 0.62 * approach;
+  $("world").style.opacity = String(1 - Math.max(fade, darkness));
+  fade = Math.max(0, fade - dt * 3);
+}
+
 const tubes = [];
 const localLights = [0, 1, 2].map(() => {
   const l = new T.PointLight(0xffffff, 0, 6.6);
@@ -1010,7 +1127,8 @@ function cellar() {
     part(base, x, 3.17, -23, 0.21, 0.23, 33, 0x864939);
   batchRigid(base);
   for (const [x, z, a, b] of exits) {
-    if (!a) portal(underground, x, z, "↑ SURFACE");
+    if (!a && b === 1) stairEntry(underground, -6.5, -1);
+    else if (!a) portal(underground, x, z, "↑ SURFACE");
     else {
       portal(underground, x, z, "ASC. → B");
       portal(underground, x, -26, "ASC. → A");
@@ -1344,6 +1462,9 @@ function load(n, remote) {
   ])
     obj.removeFromParent();
   figures.clear();
+  nearby.clear();
+  previousFloor = fade = progress = 0;
+  previousStairs = false;
   loot = [];
   decals = [];
   explosions = [];
@@ -1505,6 +1626,8 @@ function effects() {
         sound.horror(e.kind, e, 0.32);
       continue;
     }
+    if (e.kind === "charge" && Math.hypot(e.x - self().x, e.z - self().z) <= 6)
+      continue;
     switch (e.kind) {
       case "shot":
         if (me) kick = 0.16;
@@ -1673,11 +1796,17 @@ function renderState(dt) {
   const p = self(),
     w = p.inventory[0],
     k = w?.k ?? -1;
+  const lastProgress = progress;
   const prev = pos.clone();
   if (socket && prev.distanceToSquared(new V(p.x, 0, p.z)) < 1.6) {
     pos.lerp(new V(p.x, 0, p.z), 1 - Math.exp(-dt * 23));
   } else pos.set(p.x, 0, p.z);
-  const distance = Math.min(0.35, prev.distanceTo(pos));
+  cues(p, dt);
+  const distance = p.trip?.stairs
+    ? Math.min(0.35, Math.abs(progress - lastProgress) * 8.58)
+    : prev.distanceTo(pos) > 0.7
+      ? 0
+      : Math.min(0.35, prev.distanceTo(pos));
   step += distance * 2.8;
   sound.listen(yaw, distance, low);
   sound.depth(p.f);
@@ -1716,7 +1845,7 @@ function renderState(dt) {
     : "Désarmé";
   $("drop").disabled = !w;
   const c = context(state, p);
-  $("use").hidden = !c;
+  $("use").hidden = !c || !!p.trip;
   if (c) {
     const item = state.items[+c.slice(4)];
     $("use").textContent = c.startsWith("lift")
@@ -1731,7 +1860,9 @@ function renderState(dt) {
           : "Soins";
   }
   $("notice").textContent = p.trip
-    ? "ASCENSEUR • " + Math.ceil(p.trip.left)
+    ? p.trip.stairs
+      ? "ESCALIER • MAISON / A"
+      : "ASCENSEUR • " + Math.ceil(p.trip.left)
     : !hp
       ? "RETOUR • " + Math.ceil(p.respawn)
       : "";
@@ -1749,7 +1880,7 @@ function renderState(dt) {
         ? state.mode === "solo"
           ? "Rejoins l’annexe"
           : "Annexe • " + inside + "/" + Object.keys(state.players).length
-        : "Trouve la cible en costume";
+        : "Cible en costume • Sous-sol B";
   $("dot").style.background = hit ? "#ff785f" : "white";
   $("wound").style.opacity = hurt * 2;
   hurt = Math.max(0, hurt - dt);
@@ -1820,15 +1951,7 @@ function radar() {
       c.fillRect(x - 1, (p.f === 2 && a === 1 ? -26 : z) - 1, 2, 2);
     }
   c.fillStyle = "#ffda65";
-  if (!p.f && state.mode !== "combat") {
-    const target = state.bots.find((b) => b.type === "vip");
-    c.fillRect(
-      state.taken ? -1 : target.x - 1,
-      state.taken ? -37 : target.z - 1,
-      2,
-      2,
-    );
-  }
+  if (!p.f && state.mode !== "combat" && state.taken) c.fillRect(-1, -37, 2, 2);
   c.translate(p.x, p.z);
   c.rotate(yaw);
   c.fillStyle = "white";
@@ -1878,7 +2001,7 @@ function panel(screenMode) {
   const content = {
     intro: [
       "VEILLE",
-      "Repère la cible en costume puis rejoins l’annexe au nord.<br>Glisse sur la zone droite pour viser. Rond rouge pour tirer. Accès bleus sur la carte.",
+      "Trouve l’homme en costume au fond du sous-sol B puis rejoins l’annexe au nord.<br>Glisse sur la zone droite pour viser. Rond rouge pour tirer. Accès bleus sur la carte.",
       "INFILTRER　›",
     ],
     pause: [
@@ -1935,17 +2058,20 @@ document.addEventListener("visibilitychange", () => {
 });
 function view() {
   const ride = self().trip;
-  const travel = ride ? Math.sin((ride.left * Math.PI) / 1.65) : 0;
-  $("world").style.filter = ride
-    ? "brightness(" + (1 - travel * 0.98) + ")"
-    : "";
+  const travel = ride && !ride.stairs ? Math.sin((ride.left * pi) / 1.65) : 0;
   camera.position.set(
     pos.x,
     eyeY + sin(step * 2) * 0.008 - travel * 0.4,
     pos.z,
   );
   camera.rotation.order = "YXZ";
-  camera.rotation.set(-pitch, -yaw, 0);
+  if (ride?.stairs)
+    camera.position.set(
+      0,
+      eyeY - 3.84 * progress + 0.018 * sin(step * 2),
+      -7.68 * progress,
+    );
+  camera.rotation.set(-pitch - (ride?.stairs ? 0.36 * cos(yaw) : 0), -yaw, 0);
 
   if (mode === "intro") {
     camera.position.set(-2.2, 1.63, 14.4);
@@ -2012,7 +2138,10 @@ function frame(now) {
         18 * Math.max(0, Math.min(1, (7 - source.distanceTo(pos)) / 2));
     });
   }
-  renderer.render(self().f ? underground : scene, camera);
+  renderer.render(
+    self().trip?.stairs ? stairs : self().f ? underground : scene,
+    camera,
+  );
   renderer.autoClear = false;
   drawHand();
   requestAnimationFrame(frame);

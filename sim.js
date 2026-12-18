@@ -137,12 +137,12 @@ export function world(level, mode) {
   );
   bot(
     "vip",
-    0,
+    2,
     [
-      [5, -8],
-      [0, -8],
-      [-6, -8],
-      [0, -8],
+      [-8, -37.4],
+      [-4.3, -37.4],
+      [-4.3, -38.7],
+      [-8, -38.7],
     ],
     1,
   );
@@ -150,9 +150,9 @@ export function world(level, mode) {
     [0, 1, -6, -10],
     [0, 2, 6, -36],
     [1, 1, 0, -18],
-    [1, 2, -6, -27],
-    [2, 1, -6, -16],
-    [2, 2, 0, -34],
+    [1, 2, -6, -30.4],
+    [2, 1, -6, -14.8],
+    [2, 2, 0, -30.4],
   ]) {
     const b = f === 1 ? -14 : -31;
     bot(
@@ -169,7 +169,7 @@ export function world(level, mode) {
     3,
     2,
     [
-      [6, -36],
+      [6, -33],
       [6, -26],
       [6, -9],
       [6, -20],
@@ -244,6 +244,7 @@ export function context(s, p) {
   let best = 1.48,
     choice = "";
   exits.forEach(([x, z, a, b], i) => {
+    if (i === 0) return;
     const d = hypot(p.x - x, p.z - (a === 1 && p.f === 2 ? -26 : z));
     if ((p.f === a || p.f === b) && d < best) {
       best = d;
@@ -537,6 +538,20 @@ export function step(s, inputs, dt) {
       if ((p.respawn -= dt) <= 0 && s.mode !== "solo") spawn(p, s);
       continue;
     }
+    if (p.trip?.stairs) {
+      input.fire = false;
+      input.key = "";
+      const t = p.trip;
+      t.progress -=
+        max(-1, min(1, input.z || 0)) * dt * (input.low ? 0.24 : 0.42);
+      if (t.progress >= 1 || t.progress <= 0) {
+        p.f = t.progress >= 1 ? 1 : 0;
+        p.x = 0;
+        p.z = p.f ? -8.5 : -9;
+        p.trip = null;
+      }
+      continue;
+    }
     if (p.trip) {
       input.fire = false;
       input.key = "";
@@ -559,6 +574,15 @@ export function step(s, inputs, dt) {
       (dt * (p.low ? 1.95 : 3.85) * (w ? guns[w.k][2] : 1)) / max(1, len);
     p.moving = !!len;
     if (len) move(s, p, input.x * speed, input.z * speed);
+    if (
+      abs(p.x) < 0.91 &&
+      ((p.f === 0 && p.z < -9.48 && input.z < 0) ||
+        (p.f === 1 && p.z > -8 && input.z > 0))
+    ) {
+      p.trip = { stairs: true, progress: p.f ? 0.999 : 0.001 };
+      input.fire = false;
+      continue;
+    }
     if (!w) {
       input.fire = false;
       continue;

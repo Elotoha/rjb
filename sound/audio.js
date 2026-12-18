@@ -59,7 +59,8 @@ let indoors = false,
   nextPulse = 0,
   duckUntil = 0,
   danger = false;
-let stride = 0,
+let strideScale = 1,
+  stride = 0,
   foot = 1,
   fade;
 const inside = (p) => below > 0 || (Math.abs(p.x) < 9 && p.z < 1 && p.z > -11);
@@ -79,9 +80,9 @@ function ramp(node, value, seconds = 0.1) {
 function getVolume() {
   return playing && !hidden
     ? levels.music *
-        0.004 *
+        0.008 *
         playlist[current][2] *
-        (ctx?.currentTime < duckUntil ? 0.35 : danger ? 0.6 : 1)
+        (ctx?.currentTime < duckUntil ? 0.62 : danger ? 0.83 : 1)
     : 0;
 }
 function fadeMusic() {
@@ -242,9 +243,25 @@ function step(p, quiet, actor) {
   const side = self ? foot * 0.19 : 0;
   const rate =
     (self ? 1 : actor.vip ? 1.13 : 0.9) * (0.93 + Math.random() * 0.14);
-  const amount = self ? (quiet ? 0.12 : 0.36) : actor.vip ? 0.36 : 0.68;
-  play(pick(kind), amount, at, rate, 0, "fx", side);
-  play(pick("cloth"), amount * 0.29, at, rate, 0.036, "fx", -side);
+  const amount = self ? (quiet ? 0.038 : 0.115) : actor.vip ? 0.36 : 0.68;
+  play(
+    pick(kind),
+    amount * (0.82 + Math.random() * 0.25),
+    at,
+    rate * (self ? 0.91 : 1),
+    0,
+    "fx",
+    side,
+  );
+  play(
+    pick("cloth"),
+    amount * (self ? 0.48 : 0.29),
+    at,
+    rate,
+    0.035 + Math.random() * 0.04,
+    "fx",
+    -side,
+  );
   if (!self && !actor.vip && Math.random() < 0.36)
     play("click0", 0.095, at, rate, 0.115);
 }
@@ -279,9 +296,10 @@ export const sound = {
       mixWeather();
     }
     stride += distance;
-    const length = low ? 0.73 : 1.04;
+    const length = (low ? 0.85 : 1.25) * strideScale;
     if (stride >= length) {
       stride %= length;
+      strideScale = 0.92 + Math.random() * 0.16;
       foot *= -1;
       step(listener, low);
     }
@@ -316,6 +334,16 @@ export const sound = {
     if (hp <= 2 && now > nextPulse) {
       nextPulse = now + (hp === 1 ? 0.59 : 0.77);
       play("pulse", hp === 1 ? 0.29 : 0.18);
+    }
+  },
+  ready(b) {
+    return bank && (typeof b.type !== "number" || calls);
+  },
+  presence(b) {
+    if (typeof b.type === "number") this.horror("charge", { ...b, k: b.type });
+    else {
+      play(pick("cloth"), 0.6, b, 0.83);
+      play("click0", 0.39, b, 0.83, 0.09);
     }
   },
   actorStep(npc) {

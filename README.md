@@ -2,11 +2,11 @@
 
 Jeu d’infiltration 3D jouable hors ligne en français pour Android 8 ou plus récent. Utiliser une version à jour d’Android System WebView avec WebGL accéléré.
 
-[Télécharger Veille 2.1 pour Android](https://github.com/Elotoha/rjb/raw/main/downloads/Veille-2.1.apk)
+[Télécharger Veille 2.2 pour Android](https://github.com/Elotoha/rjb/raw/main/downloads/Veille-2.2.apk)
 
 ## Mises à jour
 
-Installer la version 2.1 manuellement depuis la version 1.2 ou antérieure pour activer la vérification. À chaque ouverture, Veille consulte le numéro publié sur GitHub. Si une version plus récente est détectée, **Mettre à jour** ouvre le téléchargement dans le navigateur. Ouvrir ensuite l’APK téléchargé et confirmer la mise à jour dans Android. **Plus tard** ferme le jeu et la demande revient au prochain lancement.
+Installer la version 2.2 manuellement depuis la version 1.2 ou antérieure pour activer la vérification. À chaque ouverture, Veille consulte le numéro publié sur GitHub. Si une version plus récente est détectée, **Mettre à jour** ouvre le téléchargement dans le navigateur. Ouvrir ensuite l’APK téléchargé et confirmer la mise à jour dans Android. **Plus tard** ferme le jeu et la demande revient au prochain lancement.
 
 Sans réseau, le jeu démarre après un délai maximal de 4,5 secondes si aucune mise à jour obligatoire n’a déjà été détectée. Une version requise connue reste obligatoire même hors ligne.
 
@@ -16,7 +16,7 @@ Déplacez-vous avec le stick gauche et glissez sur la moitié droite pour viser.
 
 Chaque agent commence avec un pistolet. Approchez-vous d’une arme et touchez son nom pour la prendre. Avec deux armes, celle en main est échangée. Touchez l’arme équipée en bas de l’écran pour changer d’arme ou **Poser** pour la laisser sur place. La mitrailleuse lourde ralentit fortement la marche. Le lance-grenades peut tuer le tireur et ses alliés à courte distance.
 
-Repérez la cible en costume grâce au carré jaune. Après son élimination, le jaune indique l’annexe au nord. Contournez la villa à pied ou empruntez les ascenseurs indiqués en bleu. Dans le sous-sol A, suivez le balisage turquoise jusqu’à l’un des deux transferts vers B. Dans B, les couloirs orange mènent à l’ascenseur central qui remonte dans l’annexe. Les caisses rouges rendent de la vie, les caisses dorées donnent des munitions.
+Dans les trois missions, l’homme en costume patrouille dans la salle du fond du sous-sol B. Aucun marqueur ne révèle sa position. Après son élimination, le jaune indique l’annexe au nord. Contournez la villa à pied ou descendez l’escalier au fond de la maison en avançant entre les montants. Vous pouvez faire demi-tour à tout moment. Les accès sont indiqués en bleu. Dans le sous-sol A, suivez le balisage turquoise jusqu’à l’un des deux transferts vers B. Dans B, les couloirs orange mènent à l’ascenseur central qui remonte dans l’annexe. Les caisses rouges rendent de la vie, les caisses dorées donnent des munitions.
 
 Les gardes enquêtent sur les tirs et les pas proches. Accroupissez-vous pour rester discret. Les monstres restent sous terre. Les chauves-souris et les chiens peuvent profiter d’une porte ouverte. Les loups-garous et le serpent peuvent déclencher les portes, le serpent peut aussi changer de secteur par ascenseur. Les ennemis sont en nombre fini. Les corps des ennemis, les armes posées et les impacts restent pendant la partie.
 
@@ -46,7 +46,7 @@ La Villa des Pins est sous la pluie, le Domaine du Lac est plus lumineux et la R
 
 Les deux MP3 et les 58 sons de la banque sont embarqués. Les crédits et les informations sur les voix de synthèse figurent dans [les crédits sonores](sound/CREDITS.txt).
 
-## Construire la version 2.1
+## Construire la version 2.2
 
 Installer Java 21, Node.js avec npm, zip, les outils Android Build Tools 35.0.0 et la plateforme Android 35. Placer le compilateur Eclipse ECJ 3.38.0 sous `$SDK/ecj.jar`. Exécuter depuis la racine du dépôt en adaptant les chemins.
 
