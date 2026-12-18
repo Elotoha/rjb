@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, user-scalable=no"
+    />
+    <title>Veille</title>
+    <style>
+      * {
+        box-sizing: border-box;
+        touch-action: none;
+        user-select: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+      body {
+        margin: 0;
+        overflow: hidden;
+        background: #08131a;
+        color: #ecf6f7;
+        font:
+          3.3vmin Arial,
+          sans-serif;
+      }
+      #world,
+      #hud,
+      #menu,
+      #veil {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+      #veil {
+        background: radial-gradient(ellipse, transparent 46%, #0007);
+        pointer-events: none;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      #menu {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: flex-start;
+        padding: 0 7vw;
+        background: linear-gradient(
+          90deg,
+          #020b11f7,
+          #07121ac9 35%,
+          transparent 80%
+        );
+      }
+      small,
+      #tag,
+      #objective,
+      #zone {
+        font: bold 2.8vmin monospace;
+        letter-spacing: 0.28em;
+        color: #89f4d6;
+      }
+      h1 {
+        font: bold 14vmin Arial;
+        letter-spacing: 0.07em;
+        margin: 2.5vmin 0 0 -0.5vmin;
+      }
+      h2 {
+        font-size: 5vmin;
+        margin: 1.6vmin 0;
+      }
+      p {
+        line-height: 1.55;
+        color: #c5d4dd;
+        margin: 1vmin 0 5vmin;
+        max-width: 60vw;
+      }
+      button {
+        color: white;
+        background: #09171dbb;
+        border: 1px solid #ffffff50;
+        font: bold 3vmin Arial;
+        letter-spacing: 0.12em;
+        padding: 3.4vmin 5vmin;
+      }
+      #go {
+        background: #89f4d6;
+        color: #071619;
+        border-color: transparent;
+        margin-right: 2vmin;
+      }
+      button:active {
+        opacity: 0.7;
+      }
+      #status {
+        position: absolute;
+        top: 5%;
+        left: 4%;
+        padding: 1vmin 3vmin;
+        border-left: 0.65vmin solid #89f4d6;
+        background: linear-gradient(90deg, #021017c9, transparent);
+        text-shadow: 0 1px 3px black;
+      }
+      #zone {
+        font-size: 2.3vmin;
+      }
+      #objective {
+        color: white;
+        letter-spacing: 0.04em;
+        margin-top: 1vmin;
+        font-size: 3.3vmin;
+      }
+      #danger {
+        position: absolute;
+        top: 7%;
+        left: 40%;
+        width: 20%;
+        height: 1vmin;
+        background: #0006;
+      }
+      #fill {
+        height: 100%;
+        background: #ff7052;
+        width: 0;
+      }
+      #alert {
+        text-align: center;
+        color: #ff9974;
+        font: bold 3vmin monospace;
+        text-shadow: 0 1px 2px black;
+        margin-top: 1vmin;
+      }
+      #pause {
+        position: absolute;
+        right: 4%;
+        top: 5%;
+        padding: 0;
+        width: 11vmin;
+        height: 11vmin;
+        border-radius: 50%;
+        font-size: 4vmin;
+      }
+      #map {
+        position: absolute;
+        right: calc(5% + 12vmin);
+        top: 5%;
+        height: 28vmin;
+        border: 1px solid #aeefe844;
+        background: #06151bd6;
+      }
+      .stick {
+        position: absolute;
+        bottom: 8%;
+        width: 31vmin;
+        height: 31vmin;
+        border-radius: 50%;
+        border: 1px solid #fff7;
+        background: #11252f55;
+        display: grid;
+        place-items: center;
+      }
+      .stick i {
+        width: 44%;
+        height: 44%;
+        background: #d9faff42;
+        border: 1px solid #f0ffffaa;
+        border-radius: 50%;
+      }
+      .stick b {
+        position: absolute;
+        bottom: -4.3vmin;
+        font: bold 2.2vmin monospace;
+        letter-spacing: 0.17em;
+        text-shadow: 0 1px 3px black;
+      }
+      #move {
+        left: 7%;
+      }
+      #look {
+        right: 7%;
+      }
+      #sneak {
+        padding: 3vmin 2vmin;
+        font-size: 2.5vmin;
+        position: absolute;
+        bottom: 7%;
+        left: 68%;
+        transform: translateX(-50%);
+        border-radius: 1vmin;
+      }
+      #sneak.on {
+        color: #89f4d6;
+        border-color: currentColor;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="world"></canvas>
+    <div id="veil"></div>
+    <div id="hud" hidden>
+      <div id="status">
+        <div id="zone"></div>
+        <div id="objective"></div>
+      </div>
+      <div id="danger">
+        <div id="fill"></div>
+        <div id="alert"></div>
+      </div>
+      <canvas id="map" width="240" height="300"></canvas
+      ><button id="pause" aria-label="Pause">II</button>
+      <div class="stick" id="move"><i></i><b>MARCHER</b></div>
+      <div class="stick" id="look"><i></i><b>REGARD</b></div>
+      <button id="sneak">S’ACCROUPIR</button>
+    </div>
+    <section id="menu">
+      <small id="tag">OPÉRATION NOCTURNE</small>
+      <h1 id="title">VEILLE</h1>
+      <h2 id="name">Initialisation…</h2>
+      <p id="desc"></p>
+      <div>
+        <button id="go">INFILTRER　›</button
+        ><button id="retry" hidden>RECOMMENCER</button>
+      </div>
+    </section>
+    <script src="game.js"></script>
+  </body>
+</html>
