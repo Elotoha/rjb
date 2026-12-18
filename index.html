@@ -6,6 +6,10 @@
       name="viewport"
       content="width=device-width, initial-scale=1, user-scalable=no"
     />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="connect-src wss://veille-salles.elom75.workers.dev; script-src 'self' file:; object-src 'none'"
+    />
     <title>Veille</title>
     <style>
       * {
@@ -189,20 +193,7 @@
         color: #89f4d6;
         border-color: currentColor;
       }
-      #action {
-        position: absolute;
-        bottom: 22%;
-        left: 62%;
-        transform: translateX(-50%);
-        padding: 3vmin;
-        color: #aaa;
-        font-size: 2.4vmin;
-        border-radius: 1vmin;
-      }
-      #action.ready {
-        color: #152128;
-        background: #ffce52;
-      }
+
       #dot {
         position: absolute;
         top: 50%;
@@ -220,24 +211,7 @@
         padding: 2.9vmin 3.2vmin;
         color: #abfce4;
       }
-      #action {
-        bottom: 42%;
-        left: 85%;
-        color: #fff;
-        border: 2px solid #ffc390aa;
-        border-radius: 20vmin;
-        background: #351f19bb;
-        font-size: 3vmin;
-        padding: 4.7vmin 3.6vmin;
-      }
-      #action.ready {
-        background: #ffbb74;
-        color: #211912;
-      }
-      #action:active {
-        background: #fff;
-        color: #161519;
-      }
+
       #sneak {
         left: 37%;
         bottom: 8%;
@@ -329,6 +303,96 @@
         color: #ffb284;
         font-size: 2.8vmin;
       }
+      #lobby {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        background: #04101bf2;
+        overflow: auto;
+      }
+      .roomPanel {
+        width: min(90vw, 132vmin);
+        background: #10222b;
+        padding: 5vmin;
+        border-left: 3px solid #89f4d6;
+      }
+      #fields {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 2vmin;
+      }
+      #fields > * {
+        min-width: 0;
+        background: #081318;
+        color: white;
+        font: 3.6vmin Arial;
+        padding: 2.5vmin;
+        border: 1px solid #528281;
+        user-select: text;
+      }
+      #info {
+        margin: 4vmin 0;
+        white-space: pre-line;
+        line-height: 1.35;
+      }
+      #launch,
+      #connect {
+        background: #89f4d6;
+        color: #122124;
+      }
+      #look {
+        right: 6%;
+      }
+      #actions {
+        position: absolute;
+        bottom: 4%;
+        left: 50%;
+        transform: translateX(-50%);
+        display: flex;
+        gap: 1vmin;
+      }
+      #actions button,
+      #actions #sneak,
+      #use {
+        position: static;
+        transform: none;
+        font-size: 2.5vmin;
+        padding: 3vmin 2vmin;
+        white-space: nowrap;
+        letter-spacing: 0.02em;
+      }
+
+      #use {
+        position: absolute;
+        bottom: 19%;
+        left: 50%;
+        transform: translateX(-50%);
+        border-color: #89f4d6;
+        color: #89f4d6;
+      }
+      #notice {
+        position: absolute;
+        top: 60%;
+        left: 50%;
+        transform: translateX(-50%);
+        font: bold 3.3vmin monospace;
+        text-shadow: 0 2px 3px black;
+        color: #ffdea6;
+        pointer-events: none;
+      }
+      #net {
+        margin-right: 2vmin;
+      }
+      #hud #objective {
+        font-size: 2.6vmin;
+      }
+      #hud #zone {
+        letter-spacing: 0.09em;
+      }
+      #hud #ammo {
+        font-size: 2.2vmin;
+      }
     </style>
   </head>
   <body>
@@ -344,14 +408,19 @@
         <div id="health"></div>
         <div id="ammo"></div>
         <div id="fill"></div>
-        <div id="alert"></div>
+        <div id="alert" hidden>ALERTE</div>
       </div>
       <canvas id="map" width="240" height="300"></canvas
       ><button id="pause" aria-label="Pause">II</button>
       <div class="stick" id="move"><i></i><b>MARCHER</b></div>
       <div id="dot"></div>
-      <button id="action">TIRER</button>
-      <button id="sneak">S’ACCROUPIR</button>
+      <div class="stick" id="look"><i></i><b>REGARD</b></div>
+      <div id="notice"></div>
+      <button hidden id="use"></button>
+      <div id="actions">
+        <button id="swap"></button><button id="drop">POSER</button>
+        <button id="sneak">S’ACCROUPIR</button>
+      </div>
     </div>
     <section id="menu">
       <button id="mixToggle">SON</button><button id="skin"></button>
@@ -360,8 +429,41 @@
       <h2 id="name">Initialisation…</h2>
       <p id="desc"></p>
       <div>
-        <button id="go">INFILTRER　›</button
+        <button id="net">RÉSEAU</button><button id="go">INFILTRER　›</button
         ><button id="retry" hidden>RECOMMENCER</button>
+      </div>
+    </section>
+    <section id="lobby" hidden>
+      <div class="roomPanel">
+        <small>RÉSEAU • 6 JOUEURS MAX.</small>
+        <h2 id="roomTitle">Rejoindre ou créer</h2>
+        <div id="fields">
+          <input
+            id="room"
+            maxlength="32"
+            placeholder="Nom de salle"
+            autocomplete="off"
+          />
+          <select id="rule">
+            <option value="coop">Coop • tir allié</option>
+            <option value="combat">Combat • 10 points</option>
+          </select>
+          <input id="nickname" maxlength="16" placeholder="Pseudo facultatif" />
+          <select id="tint">
+            <option value="">Couleur auto</option>
+            <option value="#f47157">Corail</option>
+            <option value="#56c9ff">Bleu</option>
+            <option value="#7cd481">Vert</option>
+            <option value="#ffd259">Or</option>
+            <option value="#cd94ff">Violet</option>
+          </select>
+        </div>
+        <div id="info">
+          Le premier arrivé choisit le mode et lance la partie.
+        </div>
+        <button id="connect">ENTRER</button
+        ><button id="launch" hidden>LANCER</button>
+        <button id="leave">RETOUR</button>
       </div>
     </section>
     <section id="mixer" hidden>

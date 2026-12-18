@@ -49,6 +49,7 @@ let ctx,
   listener,
   sight,
   angle = 0;
+let below = 0;
 let indoors = false,
   nextThunder = 0,
   nextCall = 0,
@@ -59,8 +60,9 @@ let indoors = false,
 let stride = 0,
   foot = 1,
   fade;
-const inside = (p) => Math.abs(p.x) < 9 && p.z < 1 && p.z > -11;
+const inside = (p) => below > 0 || (Math.abs(p.x) < 9 && p.z < 1 && p.z > -11);
 function floor(p) {
+  if (below) return "stone";
   if (inside(p)) {
     const x = Math.abs(p.x - 6 * Math.round(p.x / 6));
     return x < 1.95 && Math.min(Math.abs(p.z + 2), Math.abs(p.z + 8)) < 1.6
@@ -102,12 +104,16 @@ function mixWeather() {
   if (!bank) return;
   const rain = [0.165, 0.008, 0.036][mission.id];
   const wind = [0.085, 0.06, 0.12][mission.id];
-  for (const [name, value] of Object.entries({ rain, wind, inside: 0.13 })) {
+  for (const [name, value] of Object.entries({
+    rain,
+    wind,
+    inside: below ? 0.24 : 0.13,
+  })) {
     const gain =
       name === "inside" ? (indoors ? value : 0) : value * (indoors ? 0.16 : 1);
     ramp(loops[name], playing ? gain : 0, 0.32);
   }
-  ramp(echo, indoors ? 0.24 : 0.08);
+  ramp(echo, below ? 0.49 : indoors ? 0.24 : 0.08);
 }
 function startBeds() {
   for (const key of ["rain", "wind", "inside"]) {
@@ -317,6 +323,78 @@ export const sound = {
   },
   stance() {
     play(pick("cloth"), 0.27, null, 0.82);
+  },
+  depth(f) {
+    if (f !== below) {
+      below = f;
+      indoors = inside(listener);
+      mixWeather();
+    }
+  },
+  weapon(k, p) {
+    if (k === 1) return this.shot(p);
+    play(
+      "shot" + [2, 0, 3, 1, 0][k],
+      [0.25, 0.9, 1.08, 0.78, 0.7][k],
+      p,
+      [1.52, 1, 0.65, 0.82, 0.46][k],
+    );
+    if (k === 2) {
+      play("shot1", 0.62, p, 0.88, 0.042);
+      play("click2", 0.45, p, 0.82, 0.4);
+    }
+    if (k === 4) play("pulse", 0.55, p, 0.74);
+    play("click1", 0.24, p, 1, 0.07);
+  },
+  horror(kind, p, gain = 1) {
+    if (kind === "claw") {
+      play(p.type === 0 ? "cloth0" : "stone3", 0.51, p, 0.69);
+      return;
+    }
+    if (kind === "boom") {
+      play("thunder", 1.3, p, 1.76);
+      play("shot3", 1.2, p, 0.48);
+      return;
+    }
+    if (kind === "door" || kind === "lift") {
+      play("click2", gain * 0.63, p, 0.54);
+      play("cloth3", gain * 0.55, p, kind === "door" ? 0.42 : 0.23, 0.12);
+      play("fall", gain * 0.48, p, 0.68, kind === "door" ? 0.62 : 1.42);
+      if (kind === "lift") play("go", gain * 0.29, p, 0.62, 0.22);
+      return;
+    }
+    if (!ctx || !bank || !levels.fx) return;
+    const f = [1480, 253, 139, 84][p.k] || 120;
+    const pan = ctx.createStereoPanner(),
+      volume = ctx.createGain(),
+      filter = ctx.createBiquadFilter();
+    const info = locate(p);
+    pan.pan.value = info.pan;
+    filter.frequency.value = info.wall ? 700 : 2500;
+    filter.connect(volume).connect(pan).connect(buses.fx);
+    pan.connect(echo);
+    const now = ctx.currentTime,
+      d = [0.32, 0.56, 1.75, 1.44][p.k];
+    volume.gain.setValueAtTime(0.0001, now);
+    volume.gain.exponentialRampToValueAtTime(
+      (0.075 * gain) / (1 + info.distance * 0.09),
+      now + 0.09,
+    );
+    volume.gain.exponentialRampToValueAtTime(0.0001, now + d);
+    for (const scale of [1, 1.04, 1.51]) {
+      const o = ctx.createOscillator();
+      o.type = p.k === 0 ? "sine" : "sawtooth";
+      o.frequency.setValueAtTime(f * scale, now);
+      o.frequency.exponentialRampToValueAtTime(
+        f * scale * 1.77,
+        now + d * 0.27,
+      );
+      o.frequency.exponentialRampToValueAtTime(f * scale * 0.62, now + d);
+      o.connect(filter);
+      o.start();
+      o.stop(now + d);
+    }
+    play("cloth1", gain * 0.52, p, 0.37);
   },
   shot(p) {
     play(

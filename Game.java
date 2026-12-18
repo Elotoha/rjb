@@ -108,7 +108,7 @@ public class Game extends Activity {
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setMediaPlaybackRequiresUserGesture(false);
-        settings.setBlockNetworkLoads(true);
+        settings.setBlockNetworkLoads(false);
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
         addContentView(view, new android.view.ViewGroup.LayoutParams(-1, -1));
