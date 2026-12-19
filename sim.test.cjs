@@ -382,4 +382,81 @@ for (const type of [0, 1, 2, 3]) {
     "camping monster " + type,
   );
 }
+// Crossing the threshold is mandatory, including behind the house and in the annex.
+for (const [f, z, direction] of [
+  [0, -32, -1],
+  [0, -12, -1],
+  [1, -7.65, 1],
+  [2, -29, -1],
+  [3, -55, -1],
+  [4, -72, 1],
+]) {
+  const s = world(0, "solo"),
+    p = join(s, "a");
+  s.bots = [];
+  Object.assign(p, { x: 0, z, f });
+  for (let i = 0; i < 60; i++) {
+    const prev = p.z;
+    play(s, { z: direction, x: 0 });
+    assert(!p.trip && p.f === f && Math.abs(p.z - prev) < 0.26);
+  }
+}
+{
+  const s = world(0, "coop"),
+    p = join(s, "a");
+  s.bots = [];
+  Object.assign(p, { x: 6, z: -20, f: 1 });
+  play(s, { key: "take9876" });
+  assert(!p.trip);
+  play(s, { key: "lift2" });
+  assert(!p.trip);
+  play(s, { key: "lift3" });
+  assert.equal(p.trip.f, 2);
+}
+for (const [f, z, a, pitch, blocked] of [
+  [1, -10, 0, 0, false],
+  [0, -7, Math.PI, 0.08, false],
+  [1, -16, 0, -0.14, true],
+  [1, -10, 0, 0.8, true],
+  [1, -10, Math.PI / 2, 0, true],
+]) {
+  const s = world(0, "coop"),
+    p = join(s, "a"),
+    b = join(s, "b");
+  s.bots = [];
+  Object.assign(p, { x: 0, z: -9.48, trip: { stairs: true, progress: 0.5 } });
+  Object.assign(b, { f, x: 0, z, shield: 0 });
+  play(s, { fire: true, a, pitch });
+  assert.equal(p.inventory[0].n, 7);
+  assert.equal(b.hp, blocked ? 5 : 3, JSON.stringify({ f, z, a, pitch }));
+  assert(s.events.some((e) => e.kind === "impact" && (blocked || e.f === f)));
+}
+{
+  const s = world(0, "coop"),
+    p = join(s, "a"),
+    b = join(s, "b");
+  s.bots = [];
+  Object.assign(p, { x: 0, z: -9.48, trip: { stairs: true, progress: 0.2 } });
+  Object.assign(b, {
+    x: 0,
+    f: 1,
+    z: -8,
+    trip: { stairs: true, progress: 0.7 },
+    shield: 0,
+  });
+  play(s, { fire: true, a: 0 });
+  assert.equal(b.hp, 3);
+  p.inventory = [{ k: 3, n: 3 }];
+  p.cd = 0;
+  p.mags = [3];
+  play(s, { fire: true, a: Math.PI / 2 });
+  wait(s, 45);
+  assert.equal(p.inventory[0].n, 36);
+  assert.equal(p.mags.length, 0);
+  p.inventory = [{ k: 4, n: 1 }];
+  play(s, { fire: true, a: Math.PI / 2 });
+  assert.equal(p.hp, 0);
+  wait(s, 65);
+  assert(p.hp === 5 && !p.trip);
+}
 console.log("Simulation OK");

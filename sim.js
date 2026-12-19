@@ -7,6 +7,9 @@ export const guns = [
   ["Grenade", 3, 0.67, 5, 1.1],
 ];
 export const species = ["Chauve-souris", "Chien", "Loup-garou", "Serpent"];
+export const landingZ = [-9.48, -8];
+export const stairPitch = (progress, yaw) =>
+  0.39 * cos(yaw) * min(1, progress * 6, (1 - progress) * 6);
 export const exits = [
   [0, -9, 0, 1],
   [0, -36, 0, 2],
@@ -509,7 +512,8 @@ export function interact(s, p, key) {
   use(s, p, key);
 }
 function use(s, p, key) {
-  if (p.reload || p.burst || p.trip) return;
+  if (p.reload || p.burst || (p.trip && !(p.trip.stairs && key === "swap")))
+    return;
   p.limitUntil = s.t + 1.6;
   p.limit = "";
   const inv = p.inventory;
@@ -569,10 +573,12 @@ function use(s, p, key) {
     });
   }
   const pick = /^take(\d+)$/.exec(key);
-  if (key !== "use" && !pick) return;
+  const pinned = key === "cache" || /^lift[0-9]+$/.test(key);
+  if (key !== "use" && !pick && !pinned) return;
   const idx = pick ? s.items.findIndex((v) => v.uid === Number(pick[1])) : -1;
   if (pick && (idx < 0 || !inReach(s, p, s.items[idx]))) return;
   const c = pick ? "item" + idx : context(s, p);
+  if (pinned && c !== key) return;
   if (c.startsWith("lift")) {
     const i = +c.slice(4);
     if (locked(s, p, i)) return;
@@ -633,7 +639,13 @@ function use(s, p, key) {
   s.items.splice(i, 1);
 }
 function damage(s, p, n, by) {
-  if (s.winner || !p.hp || p.trip || (p.shield > 0 && by !== p)) return;
+  if (
+    s.winner ||
+    !p.hp ||
+    (p.trip && !p.trip.stairs) ||
+    (p.shield > 0 && by !== p)
+  )
+    return;
   if (p.armor > 0) {
     const blocked = min(n, p.armor);
     n -= blocked;
@@ -642,6 +654,12 @@ function damage(s, p, n, by) {
   p.hp = max(0, p.hp - n);
   emit(s, "hit", p, typeof by?.type === "number" ? by.type : -1);
   if (p.hp) return;
+  if (p.trip?.stairs) {
+    // Leave the pack on the nearest reachable landing.
+    p.f = Number(p.trip.progress >= 0.5);
+    p.z = landingZ[p.f] + (p.f ? -0.45 : 0.45);
+    p.trip = null;
+  }
   emit(s, "fall", p);
   if (p.weapon) {
     const drop = (item, dx, dz) => {
@@ -683,59 +701,136 @@ function damage(s, p, n, by) {
       s.winner = by.name;
   }
 }
+// The stairs use their own coordinates, with the upper landing at z=0.
+function location(b) {
+  if (!b.trip?.stairs) return b;
+  const z = -7.68 * b.trip.progress;
+  return { x: b.x, z, y: z * 0.5, f: -1 };
+}
+function shotPath(s, start, eye, dx, dz, slope) {
+  const segments = [];
+  let origin = start,
+    offset = 0;
+  for (let i = 0; i < 2; i++) {
+    const stair = origin.f === -1;
+    let d = 22 - offset;
+    if (stair) {
+      const h = eye - origin.z * 0.5,
+        rise = slope - dz * 0.5;
+      if (dx) d = min(d, (Math.sign(dx) * 1.18 - origin.x) / dx);
+      if (rise) d = min(d, ((rise > 0 ? 2.74 : 0) - h) / rise);
+    } else {
+      d = ray(s, origin, dx, dz, d, 0, false, { eye, slope });
+      if (slope < 0) d = min(d, -eye / slope);
+      if (slope > 0 && origin.f) d = min(d, (3.46 - eye) / slope);
+    }
+    const segment = { origin, eye, offset, d: max(0, d) };
+    segments.push(segment);
+    if (i || !dz || origin.f > 1) break;
+    const f = stair ? Number(dz < 0) : origin.f;
+    const edge = -7.68 * f,
+      landing = landingZ[f];
+    if (!stair && (f ? dz < 0 : dz > 0)) break;
+    const t = ((stair ? edge : landing) - origin.z) / dz;
+    const x = origin.x + dx * t;
+    if (t < 0 || t >= d || abs(x) > 1.18) break;
+    const height = eye + t * slope - (stair ? edge * 0.5 : 0);
+    segment.d = t;
+    if (height <= 0 || height >= 2.64) break;
+    offset += t;
+    eye = height + (stair ? 0 : edge * 0.5);
+    origin = { x, z: stair ? landing : edge, f: stair ? f : -1 };
+  }
+  return segments;
+}
+function blastDistance(s, a, b) {
+  if (a.f === b.f) {
+    if (a.f !== -1 && ray(s, a, b.x - a.x, b.z - a.z, 1) < 1) return Infinity;
+    return dist(a, b);
+  }
+  const stair = a.f === -1 ? a : b,
+    room = a.f === -1 ? b : a;
+  if (stair.f !== -1 || room.f > 1) return Infinity;
+  const z = landingZ[room.f],
+    run = abs(stair.z + 7.68 * room.f),
+    total = run + abs(room.z - z);
+  const x = stair.x + ((room.x - stair.x) * run) / (total || 1);
+  if (abs(x) > 1.18 || ray(s, room, x - room.x, z - room.z, 1) < 1)
+    return Infinity;
+  return hypot(room.x - stair.x, total);
+}
 function shoot(s, p) {
   const w = p.inventory[0],
     k = w.k,
     dx = sin(p.a),
     dz = -cos(p.a);
+  const start = location(p),
+    pitch = p.pitch + (p.trip?.stairs ? stairPitch(p.trip.progress, p.a) : 0);
+  const slope = -Math.tan(pitch),
+    eye = (p.low ? 1.05 : 1.6) + (start.y || 0);
   w.n--;
-  emit(s, "shot", p, k);
+  emit(s, "shot", { ...start, id: p.id }, k);
   const actors = [...s.bots, ...Object.values(s.players)];
-  const shot = { eye: p.low ? 1.05 : 1.6, slope: -Math.tan(p.pitch) };
-  let d = ray(s, p, dx, dz, 22, 0, false, shot),
-    target = null;
-  const eye = p.low ? 1.05 : 1.6;
-  if (p.pitch > 0) d = min(d, eye / Math.tan(p.pitch));
-  for (const b of actors) {
-    if (b === p || b.f !== p.f || !b.hp || b.trip) continue;
-    const x = b.x - p.x,
-      z = b.z - p.z,
-      t = x * dx + z * dz,
-      h = eye - Math.tan(p.pitch) * t - (b.y || 0);
-    if (
-      t < 0 ||
-      t > d ||
-      abs(x * dz - z * dx) > 0.45 + t * (k === 2 ? 0.116 : 0.02) ||
-      h < -0.2 ||
-      h > (b.type === 3 || b.type === 0 ? 3.36 : 2.1) ||
-      ray(s, p, x, z, 1, 0, false, { eye, slope: shot.slope * t }) < 1
-    )
-      continue;
-    if (k === 2) {
-      damage(s, b, t < 5 ? 5 : 2, p);
-      continue;
+  let target = null,
+    impact;
+  for (const seg of shotPath(s, start, eye, dx, dz, slope)) {
+    const o = seg.origin;
+    let d = seg.d;
+    for (const b of actors) {
+      if (b === p || !b.hp || (b.trip && !b.trip.stairs)) continue;
+      const q = location(b);
+      if (q.f !== o.f) continue;
+      const x = q.x - o.x,
+        z = q.z - o.z,
+        t = x * dx + z * dz,
+        h = seg.eye + slope * t - (q.y || 0);
+      if (
+        t < 0 ||
+        t > d ||
+        abs(x * dz - z * dx) >
+          0.45 + (seg.offset + t) * (k === 2 ? 0.116 : 0.02) ||
+        h < -0.2 ||
+        h > (b.type === 3 || b.type === 0 ? 3.36 : 2.1)
+      )
+        continue;
+      if (
+        o.f !== -1 &&
+        ray(s, o, x, z, 1, 0, false, { eye: seg.eye, slope: slope * t }) < 1
+      )
+        continue;
+      if (k === 2) {
+        damage(s, b, seg.offset + t < 5 ? 5 : 2, p);
+        continue;
+      }
+      d = t;
+      target = b;
     }
-    d = t;
-    target = b;
+    const at = max(0, d - 0.07);
+    impact = {
+      x: o.x + dx * at,
+      z: o.z + dz * at,
+      f: o.f,
+      y: seg.eye + slope * at,
+    };
+    if (target) break;
   }
-  const impact = {
-    x: p.x + dx * max(0, d - 0.07),
-    z: p.z + dz * max(0, d - 0.07),
-    f: p.f,
-    y: max(0.1, min(3, eye - Math.tan(p.pitch) * d)),
-  };
   emit(s, k === 4 ? "boom" : "impact", impact);
   if (k === 4) {
-    for (const b of actors)
-      if (
-        dist(impact, b) < 4 &&
-        ray(s, impact, b.x - impact.x, b.z - impact.z, 1) >= 1
-      )
-        damage(s, b, dist(impact, b) < 2.65 ? 10 : 3, p);
+    for (const b of actors) {
+      const d = blastDistance(s, impact, location(b));
+      if (d < 4) damage(s, b, d < 2.65 ? 10 : 3, p);
+    }
   } else if (target) damage(s, target, guns[k][3], p);
-  for (const b of s.bots)
-    if (b.type !== "vip" && dist(b, p) < (k === 0 ? 2 : 11))
-      b.noise = { source: p.id, x: p.x, z: p.z, until: s.t + 3 };
+  for (const b of s.bots) {
+    const source =
+      start.f === -1 ? { x: start.x, z: landingZ[b.f], f: b.f } : start;
+    if (
+      b.type !== "vip" &&
+      (start.f === -1 ? blastDistance(s, start, b) : dist(start, b)) <
+        (k === 0 ? 2 : 11)
+    )
+      b.noise = { source: p.id, x: source.x, z: source.z, until: s.t + 3 };
+  }
   if (!w.n && p.mags.includes(w.k)) p.reload = 1.35;
 }
 // Fixed navigation points at the openings and intersections of each floor.
@@ -956,6 +1051,36 @@ function transit(s, p, dt) {
     emit(s, "lift", p);
   }
 }
+function fireWeapon(s, p, input, dt) {
+  const w = p.inventory[0];
+  if (!w) {
+    input.fire = false;
+    return;
+  }
+  if (!w.n && p.mags.includes(w.k) && !p.reload) p.reload = 1.35;
+  if (p.reload > 0) {
+    p.reload = max(0, p.reload - dt);
+    if (!p.reload) {
+      const index = p.mags.indexOf(w.k);
+      if (index >= 0) {
+        p.mags.splice(index, 1);
+        w.n = guns[w.k][1];
+      }
+    }
+  }
+  if (input.fire && !p.reload && p.cd <= 0 && w.n) {
+    p.burst = w.k === 3 ? min(4, w.n) : 1;
+    p.cd = guns[w.k][4];
+    p.gap = 0;
+    p.shield = 0;
+  }
+  input.fire = false;
+  if (p.burst && (p.gap -= dt) <= 0) {
+    p.burst--;
+    p.gap = 0.09;
+    shoot(s, p);
+  }
+}
 export function step(s, inputs, dt) {
   if (s.winner) return;
   s.t += dt;
@@ -991,7 +1116,14 @@ export function step(s, inputs, dt) {
       p.moving = false;
     }
     if (p.trip?.stairs) {
-      input.fire = false;
+      p.shield -= dt;
+      p.cd -= dt;
+      p.a = input.a || 0;
+      p.pitch = input.pitch || 0;
+      p.low = !!input.low;
+      if (input.key === "swap") use(s, p, "swap");
+      fireWeapon(s, p, input, dt);
+      if (!p.hp) continue;
       input.key = "";
       const t = p.trip;
       p.x = max(-0.85, min(0.85, p.x + (input.x || 0) * dt * 1.9));
@@ -999,7 +1131,7 @@ export function step(s, inputs, dt) {
         max(-1, min(1, input.z || 0)) * dt * (input.low ? 0.24 : 0.42);
       if (t.progress >= 1 || t.progress <= 0) {
         p.f = t.progress >= 1 ? 1 : 0;
-        p.z = p.f ? -8.01 : -9.47;
+        p.z = landingZ[p.f] + (p.f ? -0.01 : 0.01);
         p.trip = null;
       }
       continue;
@@ -1033,43 +1165,16 @@ export function step(s, inputs, dt) {
         (w ? guns[w.k][2] : 1)) /
       max(1, len);
     p.moving = !!len;
+    const beforeZ = p.z;
     if (len) move(s, p, input.x * speed, input.z * speed);
     if (
       abs(p.x) < 0.91 &&
-      ((p.f === 0 && p.z < -9.48 && input.z < 0) ||
-        (p.f === 1 && p.z > -8 && input.z > 0))
+      ((p.f === 0 && beforeZ >= landingZ[0] && p.z < landingZ[0]) ||
+        (p.f === 1 && beforeZ <= landingZ[1] && p.z > landingZ[1]))
     ) {
       p.trip = { stairs: true, progress: p.f ? 0.999 : 0.001 };
-      input.fire = false;
-      continue;
     }
-    if (!w) {
-      input.fire = false;
-      continue;
-    }
-    if (!w.n && p.mags.includes(w.k) && !p.reload) p.reload = 1.35;
-    if (p.reload > 0) {
-      p.reload = max(0, p.reload - dt);
-      if (!p.reload) {
-        const index = p.mags.indexOf(w.k);
-        if (index >= 0) {
-          p.mags.splice(index, 1);
-          w.n = guns[w.k][1];
-        }
-      }
-    }
-    if (input.fire && !p.reload && p.cd <= 0 && w.n) {
-      p.burst = w.k === 3 ? min(4, w.n) : 1;
-      p.cd = guns[w.k][4];
-      p.gap = 0;
-      p.shield = 0;
-    }
-    input.fire = false;
-    if (p.burst && (p.gap -= dt) <= 0) {
-      p.burst--;
-      p.gap = 0.09;
-      shoot(s, p);
-    }
+    fireWeapon(s, p, input, dt);
   }
   for (const b of s.bots) brain(s, b, dt, players);
   if (

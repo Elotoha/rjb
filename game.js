@@ -3,6 +3,8 @@ import {
   inReach,
   interact,
   sectors,
+  stairPitch,
+  landingZ,
   locked,
   species,
   kg,
@@ -442,7 +444,7 @@ function build() {
   batchRigid(shelter);
   placard(shelter, 0, 1.96, -0.24, "PLANQUE • PISTOLET", "#85ffe0");
   glow(shelter, 0, 1.56, -0.3, 2, 1.7, 0x49ffce, 0.72);
-  stairEntry(stage, -9.48, 1);
+  stairEntry(stage, landingZ[0], 1);
   portal(stage, 0, -36, "↓ SOUS-SOL B");
   const lamp = (x, y, z, w, h, color) => {
     const pane = new T.Mesh(cube, new T.MeshBasicMaterial({ color }));
@@ -1366,7 +1368,7 @@ function cellar() {
   sectorDetails(base);
   batchRigid(base);
   for (const [x, z, a, b, end] of exits.slice(0, 8)) {
-    if (!a && b === 1) stairEntry(underground, -8, -1);
+    if (!a && b === 1) stairEntry(underground, landingZ[1], -1);
     else if (!a) portal(underground, x, z, "↑ SURFACE");
     else {
       portal(underground, x, z, "ASC. → " + "ABCD"[b - 1]);
@@ -1375,11 +1377,195 @@ function cellar() {
   }
 }
 cellar();
+// Tapered cross-sections form a continuous spine, hood and wedge-shaped skull.
+function serpent() {
+  const root = group(underground),
+    body = group(root),
+    head = group(body, 0, 2.38, -0.16);
+  const jaw = group(head, 0, -0.038, -0.12);
+  const charcoal = 0x202426,
+    iron = 0x424845,
+    ivory = 0xcabda0;
+  function shell(parent, rings, color) {
+    const vertices = [],
+      faces = [],
+      count = 10;
+    for (const [x, y, z, rx, rz] of rings) {
+      const start = vertices.length / 3;
+      for (let j = 0; j < count; j++) {
+        const a = (j * 2 * pi) / count;
+        vertices.push(x + rx * sin(a), y, z + rz * cos(a));
+        if (start) {
+          const u = start + j,
+            v = start + ((j + 1) % count);
+          faces.push(u - count, v - count, u, u, v - count, v);
+        }
+      }
+    }
+    const geo = new T.BufferGeometry();
+    geo.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));
+    geo.setIndex(faces);
+    geo.computeVertexNormals();
+    const mesh = new T.Mesh(
+      geo,
+      new T.MeshPhongMaterial({
+        color,
+        flatShading: true,
+        side: T.DoubleSide,
+        shininess: 16,
+        specular: 0x626959,
+      }),
+    );
+    parent.add(mesh);
+  }
+  const rings = [];
+  for (let i = 0; i <= 28; i++) {
+    const u = i / 28,
+      y = 2.48 * u,
+      x = 0.21 * sin(u * 7.8) * (1 - u),
+      z = 0.16 * sin(u * 6) - 0.09 * u;
+    const r = 0.31 - 0.13 * u + 0.045 * cos(10 * u);
+    const hood = Math.max(0, 1 - Math.abs(u - 0.825) * 5.5);
+    const width = r + 0.39 * hood;
+    rings.push([x, y, z, width, r]);
+    if (i > 1) {
+      part(
+        body,
+        x,
+        y,
+        z - r + 0.015,
+        width * 1.1,
+        0.145,
+        0.084,
+        i % 3 ? 0x403e36 : 0x353933,
+        scute,
+      ).rotation.x = 0.13;
+      for (const side of [-1, 1]) {
+        part(
+          body,
+          x + side * width * 0.695,
+          y,
+          z - r * 0.65,
+          width * 0.76,
+          0.158,
+          0.115,
+          i % 2 ? charcoal : 0x343d3a,
+          scute,
+        ).rotation.set(0.08, -side * 0.54, side * 0.44);
+        if (hood > 0)
+          part(
+            body,
+            x + side * width * 0.96,
+            y,
+            z,
+            0.092,
+            0.29,
+            0.135,
+            iron,
+            thorn,
+          ).rotation.z = -side * 0.64;
+      }
+    }
+  }
+  shell(body, rings, 0x242b2a);
+  shell(
+    head,
+    [
+      [0, -0.035, -0.33, 0.31, 0.43],
+      [0, 0.083, -0.28, 0.455, 0.56],
+      [0, 0.26, -0.19, 0.385, 0.43],
+      [0, 0.34, -0.13, 0.14, 0.21],
+      [0, 0.35, -0.13, 0.001, 0.001],
+    ],
+    charcoal,
+  );
+  shell(
+    jaw,
+    [
+      [0, -0.145, -0.31, 0.02, 0.02],
+      [0, -0.087, -0.31, 0.245, 0.35],
+      [0, 0.012, -0.31, 0.289, 0.38],
+    ],
+    0x313635,
+  );
+  part(jaw, 0, 0.002, -0.31, 0.4, 0.042, 0.56, 0x4b1f26);
+  for (const side of [-1, 1]) {
+    part(head, side * 0.27, 0.19, -0.559, 0.27, 0.11, 0.26, iron).rotation.z =
+      side * 0.37;
+    part(
+      head,
+      side * 0.228,
+      0.106,
+      -0.698,
+      0.093,
+      0.041,
+      0.046,
+      0xba7c34,
+    ).rotation.z = side * 0.26;
+    part(head, side * 0.228, 0.106, -0.725, 0.013, 0.047, 0.009, 0x080908);
+    part(head, side * 0.108, 0.088, -0.819, 0.048, 0.036, 0.027, 0x080908);
+    part(
+      head,
+      side * 0.18,
+      -0.147,
+      -0.649,
+      0.073,
+      0.324,
+      0.08,
+      ivory,
+      thorn,
+    ).rotation.x = pi - 0.22;
+    for (let i = 0; i < 5; i++)
+      part(
+        jaw,
+        side * (0.14 + i * 0.018),
+        0.055,
+        -0.594 + i * 0.077,
+        0.034,
+        0.105,
+        0.04,
+        ivory,
+        thorn,
+      );
+    for (let i = 0; i < 3; i++)
+      part(
+        head,
+        side * (0.376 - i * 0.036),
+        0.283,
+        -0.23 + i * 0.15,
+        0.105,
+        0.33,
+        0.15,
+        iron,
+        thorn,
+      ).rotation.set(0.65, 0, -side * 0.43);
+  }
+  batchRigid(body);
+  batchRigid(head);
+  batchRigid(jaw);
+  glow(root, 0, 0.04, 0, 1.5, 1.3, 0, 0.94, true);
+  return {
+    root,
+    body,
+    animate(t, b) {
+      const attack = b.chasing
+        ? Math.max(0, 1 - Math.hypot(b.x - self().x, b.z - self().z) / 4)
+        : 0;
+      head.position.z = -0.16 - 0.28 * attack + 0.04 * sin(t * 2);
+      head.rotation.y = 0.085 * sin(t * 2.7);
+      head.rotation.x = -0.19 - 0.28 * attack;
+      jaw.rotation.x = 0.22 + 0.09 * sin(t * 3) + attack * 0.57;
+    },
+  };
+}
+const scute = new T.CylinderGeometry(0.27, 0.5, 1, 5);
+const thorn = new T.ConeGeometry(0.5, 1, 6);
 function monster(type) {
+  if (type === 3) return serpent();
   const root = group(underground),
     body = group(root),
     legs = [];
-  const skin = [0x643e64, 0x624837, 0x443336, 0x3e7359][type];
+  const skin = [0x643e64, 0x624837, 0x443336][type];
   const head = (y, z, r) => {
     part(body, 0, y, z, r, 0.89 * r, r, skin, dome);
     for (const s of [-1, 1]) {
@@ -1425,21 +1611,6 @@ function monster(type) {
       batchRigid(wing);
       legs.push(wing);
     }
-  } else if (type === 3) {
-    for (let i = 0; i < 18; i++)
-      part(
-        body,
-        Math.sin(i * 0.48) * 0.24,
-        0.15 + i * 0.132,
-        Math.cos(i * 0.48) * 0.23,
-        0.56,
-        0.47,
-        0.56,
-        i % 3 ? skin : 0x9a8b4c,
-        dome,
-      );
-    part(body, 0, 2.1, 0.16, 1.29, 1.23, 0.33, skin, dome);
-    head(2.52, -0.22, 0.72);
   } else {
     const wolf = type === 2;
     part(
@@ -1508,7 +1679,7 @@ function monster(type) {
     body,
     animate(t) {
       body.position.y = type === 0 ? 0.34 * sin(t * 5) : 0.035 * sin(t * 5);
-      if (type === 3) body.rotation.z = 0.14 * sin(t * 2);
+
       legs.forEach((l, i) => {
         if (type === 0) l.rotation.z = (i ? 1 : -1) * 0.84 * sin(t * 19);
         else l.rotation.x = 0.45 * sin(t * 9) * (i === 0 || i === 3 ? 1 : -1);
@@ -1869,11 +2040,21 @@ let figures = new Map(),
   explosions = [],
   weapon = 1;
 const self = () => state.players[myId];
-const deck = (f) => (f ? underground : stage);
+const deck = (f) => (f === -1 ? stairs : f ? underground : stage);
 const command = (id) => {
-  if (window.playing) key = id;
+  if (!window.playing) return;
+  if (id === "use") {
+    key = $("use").dataset.action || "";
+  } else key = id;
 };
-for (const id of ["use", "swap", "drop"]) $(id).onclick = () => command(id);
+$("use").onpointerdown = (e) => {
+  e.preventDefault();
+  command("use");
+};
+$("use").onclick = (e) => {
+  if (!e.detail) command("use");
+};
+for (const id of ["swap", "drop"]) $(id).onclick = () => command(id);
 function act() {
   if (window.playing && bag.hidden) trigger = true;
 }
@@ -2320,7 +2501,7 @@ function effects() {
         part(deck(e.f), e.x, e.y, e.z, 0.14, 0.14, 0.14, 0x101010, dome),
       );
     }
-    if (e.f !== self().f) {
+    if (e.f !== self().f && !(self().trip?.stairs && e.f <= 1)) {
       if (self().f && e.f && ["roar", "door", "lift"].includes(e.kind))
         sound.horror(e.kind, e, 0.32);
       continue;
@@ -2423,16 +2604,22 @@ function actors(dt) {
       n = model(b);
       figures.set(b.id, n);
     }
-    if (n.root.parent !== deck(b.f)) deck(b.f).add(n.root);
+    const onSteps = b.trip?.stairs;
+    const parent = deck(onSteps ? -1 : b.f);
+    const changed = n.root.parent !== parent;
+    if (changed) parent.add(n.root);
     n.root.scale.y = b.low ? 0.67 : 1;
-    n.root.visible = (b.f === p.f || (p.trip?.stairs && b.f <= 1)) && !b.trip;
+    n.root.visible =
+      onSteps || (!b.trip && (b.f === p.f || (p.trip?.stairs && b.f <= 1)));
     if (!n.root.visible) continue;
     const q = n.root.position,
       dx = b.x - q.x,
-      dz = b.z - q.z;
-    const blend = Math.hypot(dx, dz) > 2 ? 1 : 1 - Math.exp(-dt * 18);
+      dz = (onSteps ? -7.68 * b.trip.progress : b.z) - q.z;
+    const blend =
+      changed || Math.hypot(dx, dz) > 2 ? 1 : 1 - Math.exp(-dt * 18);
     q.x += dx * blend;
     q.z += dz * blend;
+    q.y = onSteps ? q.z * 0.5 : b.y || 0;
     if (!b.hp) {
       n.fall = Math.min(1, (n.fall || 0) + dt * 1.48);
       n.body.rotation.x = (n.fall ** 2 * pi) / 2;
@@ -2444,7 +2631,7 @@ function actors(dt) {
     n.body.rotation.x = 0;
     n.root.rotation.y = turnToward(n.root.rotation.y, -b.a, dt, 9);
     if (n.animate) {
-      n.animate(seconds * (b.chasing ? 1.5 : b.resting ? 0.12 : 0.78));
+      n.animate(seconds * (b.chasing ? 1.5 : b.resting ? 0.12 : 0.78), b);
       if (b.type === 0) {
         n.flight =
           (n.flight ?? 0) +
@@ -2459,7 +2646,8 @@ function actors(dt) {
       }
       if (b.type === 3) {
         n.body.rotation.x +=
-          ((b.chasing ? 0 : -1.21) - n.body.rotation.x) * Math.min(1, dt * 5);
+          ((b.chasing ? -0.13 : -0.44) - n.body.rotation.x) *
+          Math.min(1, dt * 5);
         n.body.rotation.z = 0.12 * sin(seconds * 4);
       }
       if (b.type === 2 && b.resting) n.body.scale.y = 0.59;
@@ -2592,9 +2780,19 @@ function renderState(dt) {
     k = w?.k ?? -1;
   const lastProgress = progress;
   const prev = pos.clone();
-  if (socket && prev.distanceToSquared(new V(p.x, 0, p.z)) < 1.6) {
-    pos.lerp(new V(p.x, 0, p.z), 1 - Math.exp(-dt * 23));
-  } else pos.set(p.x, 0, p.z);
+  // Smooth delayed room snapshots without snapping at the old 1.26 m cutoff.
+  const goal = new V(p.x, 0, p.z);
+  if (
+    socket &&
+    previousFloor === p.f &&
+    previousStairs === !!p.trip?.stairs &&
+    p.hp &&
+    hp
+  ) {
+    const gap = prev.distanceTo(goal);
+    if (gap > 0)
+      pos.lerp(goal, Math.min(1 - Math.exp(-dt * 18), (dt * 8) / gap));
+  } else pos.copy(goal);
   cues(p, dt);
   const distance = p.trip?.stairs
     ? Math.min(0.35, Math.abs(progress - lastProgress) * 8.58)
@@ -2653,6 +2851,9 @@ function renderState(dt) {
 
   const c = context(state, p);
   $("use").hidden = !c || !!p.trip;
+  $("use").dataset.action = c.startsWith("item")
+    ? "take" + state.items[+c.slice(4)].uid
+    : c;
   if (c) {
     const item =
       c === "cache" ? { kind: "gun", gun: { k: 1 } } : state.items[+c.slice(4)];
@@ -2945,10 +3146,7 @@ function view() {
       -7.68 * progress,
     );
   camera.rotation.set(
-    -pitch -
-      (ride?.stairs
-        ? 0.39 * cos(yaw) * Math.min(1, progress * 6, (1 - progress) * 6)
-        : 0),
+    -pitch - (ride?.stairs ? stairPitch(progress, yaw) : 0),
     -yaw,
     0,
   );
