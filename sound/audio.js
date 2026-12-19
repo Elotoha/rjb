@@ -220,7 +220,7 @@ function play(
     gain = ctx.createGain(),
     pan = ctx.createStereoPanner();
   src.buffer = animal ? wildlife : bank;
-  src.playbackRate.value = rate;
+  src.playbackRate.value = rate * (p?.tiny ? 2.12 : 1);
   let node = src;
   if (p) {
     const info = locate(p);
@@ -347,6 +347,22 @@ export const sound = {
         this.lastStep = step;
       }
     } else this.lastStep = -1;
+    if (p.f > 0 && p.f < 5 && now > (this.nextRoom || 0)) {
+      const side = Math.sin(now * 0.84) * 0.8;
+      const speed = [0, 0.47, 1.52, 0.62, 0.34][p.f];
+      const cue = [null, "go", "click0", "brass1", "fall"][p.f];
+      play(cue, 0.24, null, speed, 0, "weather", side);
+      play(cue, 0.12, null, speed * 0.87, 0.27, "weather", -side);
+      if (p.f === 3) play("brass1", 0.18, null, 0.71, 0.46, "weather", side);
+      this.nextRoom = now + 7 + Math.random() * 6;
+    }
+    if (p.f === 5 && now > (this.nextHiss || 0)) {
+      const side = Math.sin(now * 1.72) * 0.86;
+      play("cloth2", 0.45, null, 0.29, 0, "weather", side);
+      play("stone2", 0.23, null, 0.42, 0.29, "weather", -side);
+      tone(67, 39, 2.2, 0.047, side);
+      this.nextHiss = now + 3 + Math.random() * 5;
+    }
     if (p.f && now > nextPipe) {
       const side = Math.random() > 0.5 ? 0.75 : -0.75;
       play("click2", 0.31, null, 0.48, 0, "weather", side);
@@ -360,7 +376,8 @@ export const sound = {
       ramp(
         echo,
         p.f
-          ? [0, 0.42, 0.3, 0.56, 0.38][p.f] + (Math.abs(p.x) < 3 ? 0.065 : 0)
+          ? [0, 0.42, 0.3, 0.56, 0.38, 0.61][p.f] +
+              (Math.abs(p.x) < 3 ? 0.065 : 0)
           : indoors
             ? 0.24
             : 0.08,
@@ -503,7 +520,33 @@ export const sound = {
       mixWeather();
     }
   },
+  transform(tiny, p) {
+    if (!p) tone(tiny ? 130 : 1370, tiny ? 1790 : 155, 0.46, 0.19);
+    play("go", 0.43, p, tiny ? 1.67 : 0.66);
+  },
+  death() {
+    tone(153, 29, 1.22, 0.47);
+    play("pulse", 0.61, null, 0.68, 0.28);
+    play("fall", 0.55, null, 0.66);
+  },
   weapon(k, p) {
+    if (k === 5) {
+      if (!p) {
+        tone(1910, 128, 0.29, 0.26);
+        tone(690, 90, 0.32, 0.14);
+      }
+      play("click1", 0.45, p, 1.67);
+      play("shot2", 0.35, p, 1.87);
+      return;
+    }
+    if (k === 6) {
+      if (!p) {
+        tone(89, 61, 0.23, 0.19);
+        tone(365, 299, 0.19, 0.076);
+      }
+      play("cloth1", 0.28, p, 1.6);
+      return;
+    }
     if (k === 1) return this.shot(p);
     play(
       "shot" + [2, 0, 3, 1, 0][k],
@@ -610,7 +653,9 @@ export const sound = {
     const info = locate(p);
     voice.buffer = calls;
     voice.playbackRate.value =
-      (distant ? 0.79 : 1) * (0.96 + Math.random() * 0.08);
+      (p.tiny ? 2.12 : 1) *
+      (distant ? 0.79 : 1) *
+      (0.96 + Math.random() * 0.08);
     filter.frequency.value = info.wall ? 850 : info.behind ? 3800 : 10500;
     pan.pan.value = info.pan;
     volume.gain.value =

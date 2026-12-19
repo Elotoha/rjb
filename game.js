@@ -3,6 +3,7 @@ import {
   inReach,
   interact,
   sectors,
+  sizeOf,
   stairPitch,
   landingZ,
   locked,
@@ -844,10 +845,22 @@ pad.reset = () => {
 pad.onlostpointercapture = (e) => {
   if (finger?.pointerId === e.pointerId) pad.reset();
 };
+let beamPointer = null;
 $("fire").onpointerdown = (e) => {
+  if (beamPointer !== null || !window.playing || !bag.hidden) return;
+  beamPointer = e.pointerId;
+  $("fire").setPointerCapture(e.pointerId);
   e.preventDefault();
   act();
 };
+for (const kind of ["pointerup", "pointercancel", "lostpointercapture"])
+  $("fire").addEventListener(kind, (e) => {
+    if (beamPointer === e.pointerId) beamPointer = null;
+  });
+window.addEventListener("blur", () => {
+  beamPointer = null;
+  keys.KeyE = 0;
+});
 function crouch(value) {
   if (window.playing && low !== value) sound.stance();
   low = value;
@@ -1124,7 +1137,7 @@ function bunkerMaterials() {
   });
   const pieces = [];
   for (const [x, y, z, w, h, d] of [
-    [0, -0.11, -46, 21, 0.22, 81],
+    [0, -0.11, -57, 21, 0.22, 103],
     ...rooms.map(([x, z, w, d]) => [x, 1.73, z, w, 3.46, d]),
   ]) {
     const g = new T.BoxGeometry(w, h, d).translate(x, y, z);
@@ -1243,14 +1256,69 @@ function sectorDetails(base) {
       glow(underground, side * 6, 2.65, z + 0.36, 1.5, 0.4, 0xff3516, 0.9);
     }
   }
+  for (const [i, z] of [-14, -31, -54, -76, -98].entries()) {
+    const color = sectorColors[i];
+    const map = texture(256, (ctx) => {
+      ctx.fillStyle = "#10191c";
+      ctx.fillRect(0, 0, 256, 256);
+      ctx.fillStyle = "#" + color.toString(16).padStart(6, "0");
+      ctx.fillRect(0, 0, 256, 20);
+      ctx.fillRect(0, 236, 256, 20);
+      ctx.textAlign = "center";
+      ctx.font = "bold 130px monospace";
+      ctx.fillText("−" + (i + 1), 128, 151);
+      ctx.font = "bold 31px sans-serif";
+      ctx.fillText(sectors[i + 1].toUpperCase(), 128, 211, 236);
+    });
+    const mat = new T.MeshBasicMaterial({ map });
+    for (const side of [-1, 1])
+      for (const x of [-9, 9]) {
+        const mark = new T.Mesh(plane, mat);
+        mark.scale.set(1.48, 1.48, 1);
+        mark.position.set(x, 1.76, z + side * 0.19);
+        mark.rotation.y = side < 0 ? pi : 0;
+        underground.add(mark);
+      }
+    // Along each partition the plaques face the aisle, clear of the door frame.
+    for (const x of [-3, 3])
+      for (const side of [-1, 1])
+        for (const dz of [-2.7, 2.7]) {
+          const mark = new T.Mesh(plane, mat);
+          mark.scale.set(1.34, 1.34, 1);
+          mark.position.set(x + side * 0.211, 1.8, z + dz);
+          mark.rotation.y = (side * pi) / 2;
+          underground.add(mark);
+        }
+  }
+  for (const x of [-8, 8]) {
+    for (const z of [-94, -102, -106]) {
+      for (let j = 0; j < 3; j++)
+        part(
+          base,
+          x + j * 0.24,
+          3.01,
+          z,
+          0.16,
+          0.17,
+          4.1,
+          j === 1 ? 0x9d3e2d : 0x303c43,
+        );
+      glow(underground, x, 2.85, z, 2, 1.1, 0xff3d24, 0.7);
+    }
+  }
+  for (const z of [-92, -96, -100, -104]) {
+    for (let i = 0; i < 8; i++)
+      part(base, 0, 0.019, z + i * 0.11, 1.43, 0.026, 0.067, 0x151f26);
+  }
   for (const [z, label] of [
+    [-107.6, "−5   /   VIVARIUM"],
     [-21.9, "A   /   ÉNERGIE"],
     [-39, "B   /   LABO"],
     [-63, "C   /   DÉTENTION"],
     [-85, "D   /   DIRECTION"],
   ])
     placard(underground, 0, 2.45, z, label, "#ffedbc");
-  for (const [x, z, , , end] of exits.slice(8))
+  for (const [x, z, , , end] of exits.slice(8, 10))
     for (const v of [z, end]) {
       part(base, x, 0.025, v, 1.5, 0.04, 1.5, 0x212c31);
       for (let i = 0; i < 8; i++)
@@ -1258,32 +1326,28 @@ function sectorDetails(base) {
     }
 }
 
+const sectorColors = [0x39e2cc, 0xffa245, 0x71a4ff, 0xd398ff, 0xff5042];
+const zoneColor = (z) =>
+  sectorColors[z < -87 ? 4 : z < -65 ? 3 : z < -42 ? 2 : z < -23 ? 1 : 0];
 function cellar() {
   const base = group(underground);
   bunkerMaterials();
-  part(base, 0, 3.54, -46, 21, 0.22, 81, 0x232e35);
+  part(base, 0, 3.54, -57, 21, 0.22, 103, 0x232e35);
   for (const [x, z, w, d] of rooms) {
-    part(
-      base,
-      x,
-      0.68,
-      z,
-      w + 0.03,
-      0.17,
-      d + 0.03,
-      z < -23 ? 0xd77536 : 0x289f9f,
-    );
+    part(base, x, 0.68, z, w + 0.03, 0.17, d + 0.03, zoneColor(z));
     part(base, x, 0.12, z, w + 0.08, 0.22, d + 0.08, 0x1b262f);
   }
   for (const x of [-6, 0, 6])
-    for (const z of [-10, -18, -27, -36, -48, -54, -60, -70, -76, -82]) {
-      const color = z < -23 ? 0xff9958 : 0x58e6ff;
+    for (const z of [
+      -10, -18, -27, -36, -48, -54, -60, -70, -76, -82, -91, -97, -104,
+    ]) {
+      const color = zoneColor(z);
       part(base, x, 3.36, z, 2.4, 0.11, 0.44, 0x151c24);
       tubes.push(new V(x, 3.02, z));
       for (const side of [-1, 1]) {
         const tube = new T.Mesh(
           cube,
-          new T.MeshBasicMaterial({ color: 0xbfffff }),
+          new T.MeshBasicMaterial({ color: z < -87 ? 0xff8167 : 0xbfffff }),
         );
         tube.scale.set(2.15, 0.064, 0.065);
         tube.position.set(x, 3.26, z + side * 0.112);
@@ -1337,7 +1401,12 @@ function cellar() {
       x,
       2.66,
       z + 0.24,
-      "ABCD"[[-14, -31, -54, -76].indexOf(z)] + " • " + (x + 6) / 6 + "   AUTO",
+      "−" +
+        (1 + [-14, -31, -54, -76, -98].indexOf(z)) +
+        "   /   " +
+        (z === -98
+          ? ["MUE", "NIDS", "VENIN"][(x + 6) / 6]
+          : "SAS " + (2 + x / 6)),
       "#ffde98",
     );
   }
@@ -1365,14 +1434,40 @@ function cellar() {
   }
   for (const x of [-8, -4, 4, 8])
     part(base, x, 3.17, -23, 0.21, 0.23, 33, 0x864939);
+  // Warning strips, maintenance runs and pressure tanks beside the vivarium.
+  for (const x of [-6, 0, 6]) {
+    for (const z of [-96.8, -99.2]) {
+      for (let j = 0; j < 10; j++)
+        part(
+          base,
+          x - 1.6 + j * 0.35,
+          0.026,
+          z,
+          0.17,
+          0.026,
+          0.55,
+          j % 2 ? 0x181d21 : 0xef9436,
+        ).rotation.y = -0.52;
+    }
+    for (const z of [-94, -102]) {
+      part(base, x, 3.14, z, 5.75, 0.28, 0.3, 0x293940);
+      part(base, x, 2.99, z, 1.84, 0.045, 0.086, 0xd66a48);
+    }
+  }
+  for (const x of [-7.9, 7.9]) {
+    part(base, x, 1.52, -105.4, 1.68, 3.04, 1.68, 0x293d3b, tube);
+    for (const h of [0.26, 1.64, 2.84])
+      part(base, x, h, -105.4, 1.76, 0.11, 1.76, 0xac643e, tube);
+    glow(underground, x, 1.8, -104.53, 1.3, 1.7, 0x9acd80, 0.4);
+  }
   sectorDetails(base);
   batchRigid(base);
-  for (const [x, z, a, b, end] of exits.slice(0, 8)) {
+  for (const [x, z, a, b, end] of exits.filter((_, i) => i < 8 || i >= 10)) {
     if (!a && b === 1) stairEntry(underground, landingZ[1], -1);
     else if (!a) portal(underground, x, z, "↑ SURFACE");
     else {
-      portal(underground, x, z, "ASC. → " + "ABCD"[b - 1]);
-      portal(underground, x, end, "ASC. → " + "ABCD"[a - 1]);
+      portal(underground, x, z, "ASC. → −" + b + " " + "ABCDE"[b - 1]);
+      portal(underground, x, end, "ASC. → −" + a + " " + "ABCDE"[a - 1]);
     }
   }
 }
@@ -1736,6 +1831,7 @@ function bakeMetal(node) {
 
 function dress() {
   hand.traverse((child) => {
+    if (child.material?.isMeshBasicMaterial) child.material.dispose();
     if (child.material === gunFinish || child.material === combinedMaterial)
       child.geometry.dispose();
     if (child.isSprite) child.material.dispose();
@@ -1975,6 +2071,62 @@ function dress() {
           barrel(magazinePart, x, y, -0.176, 0.025, 0.023, iron);
         }
         part(actionPart, -0.093, 0.036, -0.052, 0.05, 0.024, 0.022, steel);
+      } else if (weapon >= 5) {
+        const color = weapon === 5 ? 0xc477ff : 0x42ebff;
+        const core = new T.MeshBasicMaterial({ color });
+        const long = weapon === 6;
+        barrel(hand, 0, 0.032, -0.48, 0.118, 0.42, iron);
+        for (let i = 0; i < (long ? 6 : 3); i++) {
+          const ring = part(
+            hand,
+            0,
+            0.034,
+            -0.324 - i * 0.059,
+            0.153,
+            0.022,
+            0.153,
+            black,
+            tube,
+          );
+          ring.rotation.x = pi / 2;
+          barrel(hand, 0, 0.034, -0.353 - i * 0.059, 0.158, 0.014, steel);
+          ring.material = core;
+        }
+        for (const sign of [-1, 1]) {
+          part(
+            hand,
+            sign * 0.074,
+            0.067,
+            -0.544,
+            0.029,
+            0.064,
+            long ? 0.61 : 0.37,
+            metal,
+          );
+          part(
+            hand,
+            sign * 0.074,
+            0.103,
+            -0.544,
+            0.009,
+            0.006,
+            long ? 0.56 : 0.33,
+            steel,
+          ).material = core;
+        }
+        part(magazinePart, -0.093, -0.012, -0.18, 0.075, 0.174, 0.098, iron);
+        for (let j = 0; j < 4; j++)
+          part(
+            magazinePart,
+            -0.132,
+            0.045 - j * 0.029,
+            -0.18,
+            0.006,
+            0.014,
+            0.072,
+            black,
+          ).material = core;
+        glow(hand, 0, 0.04, long ? -0.81 : -0.7, 0.32, 0.32, color, 0.65);
       } else {
         barrel(actionPart, 0, 0.021, -0.515, 0.187, 0.48, iron);
         for (let i = 0; i < 7; i++)
@@ -2011,7 +2163,7 @@ function dress() {
     hand,
     0,
     0.045,
-    -[0.52, 0.265, 0.89, 0.89, 0.81][weapon < 0 ? 1 : weapon],
+    -[0.52, 0.265, 0.89, 0.89, 0.81, 0.74, 0.87][weapon < 0 ? 1 : weapon],
     0.46,
     0.39,
     0xffba57,
@@ -2099,7 +2251,11 @@ function drawBag() {
     ]);
   }
   for (const k of p.mags)
-    held.push(["ammo" + k, "Chargeur", guns[k][0] + " · " + guns[k][1]]);
+    held.push([
+      "ammo" + k,
+      k >= 5 ? "Batterie" : "Chargeur",
+      guns[k][0] + " · " + guns[k][1],
+    ]);
   for (let j = 0; j < p.kits; j++) held.push(["kit", "Soin", "Utiliser"]);
   if (p.armor) held.push(["vest", "Armure", "Protection · " + p.armor + "/5"]);
   for (const v of state.items)
@@ -2109,7 +2265,7 @@ function drawBag() {
         v.gun
           ? guns[v.gun.k][0]
           : {
-              ammo: "Chargeur",
+              ammo: v.caliber >= 5 ? "Batterie" : "Chargeur",
               med: "Soin",
               pack: "Sac perdu",
               card: "Carte magnétique",
@@ -2242,6 +2398,7 @@ $("bag").onclick = () => {
   $("move").reset();
   pad.reset();
   trigger = false;
+  beamPointer = null;
   key = "";
   for (const k in keys) keys[k] = 0;
   bag.hidden = false;
@@ -2323,6 +2480,10 @@ bag.onpointerup = (e) => {
 bag.onpointercancel = cancelDrag;
 
 function load(n, remote) {
+  for (const fx of rays) {
+    fx.life = 0;
+    fx.root.removeFromParent();
+  }
   for (const obj of [
     ...loot.filter(Boolean),
     ...decals,
@@ -2493,6 +2654,44 @@ function finish() {
     $("net").hidden = true;
   }
 }
+const rays = [];
+function traceBeam(e, me) {
+  const color = e.k === 5 ? 0xcd71ff : 0x40eaff;
+  let fx = rays.find((r) => r.life <= 0);
+  if (!fx) {
+    const root = new T.Group();
+    for (const [w, opacity] of [
+      [0.023, 1],
+      [0.094, 0.32],
+    ]) {
+      const mesh = new T.Mesh(
+        cube,
+        new T.MeshBasicMaterial({
+          transparent: true,
+          opacity,
+          depthWrite: false,
+          blending: T.AdditiveBlending,
+        }),
+      );
+      mesh.scale.set(w, w, 1);
+      root.add(mesh);
+    }
+    fx = { root };
+    rays.push(fx);
+  }
+  fx.life = 0.16;
+  const from = new V(e.x, e.y, e.z),
+    to = new V(e.end.x, e.end.y, e.end.z);
+  if (me && e.first)
+    from.add(new V(0.135, -0.11, -0.38).applyQuaternion(camera.quaternion));
+  const length = from.distanceTo(to);
+  deck(e.f).add(fx.root);
+  fx.root.position.copy(from).lerp(to, 0.5);
+  fx.root.lookAt(to);
+  fx.root.scale.z = length;
+  fx.root.children[0].material.color.setHex(0xffffff);
+  fx.root.children[1].material.color.setHex(color);
+}
 function effects() {
   for (const e of state.events) {
     const me = e.id === myId;
@@ -2513,6 +2712,13 @@ function effects() {
     )
       continue;
     switch (e.kind) {
+      case "beam":
+        traceBeam(e, me);
+        break;
+      case "shrink":
+      case "restore":
+        sound.transform(e.kind === "shrink", me ? null : e);
+        break;
       case "reload":
         sound.reload(1, e.k, e);
         break;
@@ -2526,6 +2732,7 @@ function effects() {
         weather.flash(new V(e.x, 1.37 + e.y, e.z), e.k === 0 ? 2 : 11);
         break;
       case "fall":
+        if (me) sound.death();
         sound.fall(e);
         break;
       case "alert":
@@ -2601,6 +2808,7 @@ function actors(dt) {
     active.add(b.id);
     let n = figures.get(b.id);
     if (!n) {
+      if (b.f === 5 && p.f !== 5) continue;
       n = model(b);
       figures.set(b.id, n);
     }
@@ -2608,7 +2816,8 @@ function actors(dt) {
     const parent = deck(onSteps ? -1 : b.f);
     const changed = n.root.parent !== parent;
     if (changed) parent.add(n.root);
-    n.root.scale.y = b.low ? 0.67 : 1;
+    const scale = sizeOf(b);
+    n.root.scale.set(scale, scale * (b.low ? 0.67 : 1), scale);
     n.root.visible =
       onSteps || (!b.trip && (b.f === p.f || (p.trip?.stairs && b.f <= 1)));
     if (!n.root.visible) continue;
@@ -2718,7 +2927,29 @@ function drawItems() {
       } else if (v.gun) {
         part(obj, 0, 0.24, 0, 0.62 + k * 0.09, 0.14, 0.17, 0x647688);
         part(obj, -0.16, 0.14, 0, 0.13, 0.25, 0.14, 0x222933);
-        if (k === 0) {
+        if (k >= 5) {
+          for (let j = 0; j < 4; j++)
+            part(
+              obj,
+              0.04 + j * 0.105,
+              0.25,
+              0,
+              0.051,
+              0.18,
+              0.19,
+              k === 5 ? 0xd079ff : 0x42deff,
+            );
+          glow(
+            obj,
+            0.26,
+            0.24,
+            0,
+            0.93,
+            0.59,
+            k === 5 ? 0xb572ff : 0x40eeff,
+            0.92,
+          );
+        } else if (k === 0) {
           part(
             obj,
             0.54,
@@ -2827,17 +3058,51 @@ function renderState(dt) {
   reload = p.reload;
   hp = p.hp;
 
+  for (const fx of rays)
+    if (fx.life > 0 && (fx.life -= dt) <= 0) fx.root.removeFromParent();
+  $("death").hidden = !!hp;
+  if (!hp) {
+    beamPointer = null;
+    $("deathTitle").textContent = p.crushed ? "ÉCRASÉ" : "ÉLIMINÉ";
+    $("countdown").textContent =
+      "RETOUR AU DÉPART  ·  " + Math.ceil(p.respawn) + " s";
+  }
+  $("mini").hidden = !hp || !p.tiny;
+  if (p.tiny)
+    $("mini").textContent =
+      "TAILLE " +
+      Math.round(sizeOf(p) * 100) +
+      " %   •   " +
+      Math.ceil(p.tiny) +
+      " s";
   $("fill").style.width = hp * 20 + "%";
-  $("ammo").textContent = reload
-    ? "RECHARGE"
-    : w
-      ? w.n + " + " + reserve(p, k)
-      : "—";
+  const fraction = w ? w.n / guns[k][1] : 0;
+  $("ammo").hidden = !w;
+  if (w) {
+    $("ammo").style.setProperty(
+      "--ink",
+      fraction <= 0.2
+        ? "#ff7765"
+        : k === 6
+          ? "#54edff"
+          : k === 5
+            ? "#dc9aff"
+            : "#ffda82",
+    );
+    $("rounds").textContent =
+      k === 6 ? Math.round(fraction * 100) + " %" : w.n + " / " + guns[k][1];
+    $("reserve").textContent = reload
+      ? "RECHARGE…"
+      : k >= 5
+        ? "BATTERIES  " + p.mags.filter((m) => m === k).length
+        : "RÉSERVE  " + reserve(p, k);
+    $("chargeBar").style.width = fraction * 100 + "%";
+  }
   $("swap").textContent = w
     ? guns[k][0] + (p.inventory[1] ? " ⇄" : "")
     : "Désarmé";
   $("shield").style.width = p.armor * 20 + "%";
-  $("mag").style.width = w ? (w.n / guns[k][1]) * 100 + "%" : "0%";
+
   $("health").textContent = "♥ " + hp + "   ◆ " + p.armor;
   $("drop").disabled = !w;
   $("bag").textContent = "SAC · " + slots(p) + "/12";
@@ -2868,7 +3133,8 @@ function renderState(dt) {
           [, , a, b] = exits[i];
         button.textContent =
           locked(state, p, i) ||
-          (i >= 8 ? "Passage • " : "Asc. • ") + sectors[p.f === a ? b : a];
+          (i >= 8 && i < 10 ? "Passage • " : "Asc. • ") +
+            sectors[p.f === a ? b : a];
       } else button.textContent = "Démarrer le groupe";
     } else {
       const k = item.gun?.k ?? item.caliber,
@@ -2894,9 +3160,7 @@ function renderState(dt) {
     ? p.trip.stairs
       ? "ESCALIER • MAISON / A"
       : (p.trip.secret ? "PASSAGE • " : "ASCENSEUR • ") + Math.ceil(p.trip.left)
-    : !hp
-      ? "RETOUR • " + Math.ceil(p.respawn)
-      : "";
+    : "";
   if (p.limit && c) $("notice").textContent = p.limit;
   if (hp && !w && !p.f && !p.trip)
     $("notice").textContent =
@@ -2906,22 +3170,26 @@ function renderState(dt) {
   if (damageTime > 0 && hp && !p.trip) $("notice").textContent = damageLabel;
   damageTime -= dt;
   $("zone").textContent =
-    (p.f ? "ABCD"[p.f - 1] + " • " + sectors[p.f] : mission.name) +
+    (p.f
+      ? "−" + p.f + "  " + "ABCDE"[p.f - 1] + " • " + sectors[p.f]
+      : mission.name) +
     " • " +
     (state.mode === "solo" ? "SOLO" : Object.keys(state.players).length + "/6");
   const inside = Object.values(state.players).filter(atAnnex).length;
   $("objective").textContent =
-    state.mode === "combat"
-      ? p.name + " • " + p.score + "/10"
-      : state.taken
-        ? state.mode === "solo"
-          ? "Rejoins l’annexe"
-          : "Annexe • " + inside + "/" + Object.keys(state.players).length
-        : !state.power
-          ? "Activer un générateur • A"
-          : !state.card
-            ? "Carte magnétique • C"
-            : "Cible en costume • D";
+    p.f === 5 && state.mode !== "combat"
+      ? "Retour • ascenseur −2 au sud-ouest"
+      : state.mode === "combat"
+        ? p.name + " • " + p.score + "/10"
+        : state.taken
+          ? state.mode === "solo"
+            ? "Rejoins l’annexe"
+            : "Annexe • " + inside + "/" + Object.keys(state.players).length
+          : !state.power
+            ? "Activer un générateur • A"
+            : !state.card
+              ? "Carte magnétique • C"
+              : "Cible en costume • D";
   $("dot").style.background = hit ? "#ff785f" : "white";
   $("wound").style.opacity = hurt * 2;
   hurt = Math.max(0, hurt - dt);
@@ -2949,7 +3217,8 @@ function tick(dt) {
     -1.15,
     1.15,
   );
-  eyeY += ((low ? 1.02 : 1.62) - eyeY) * (1 - Math.exp(-12 * dt));
+  eyeY +=
+    ((low ? 1.02 : 1.62) * sizeOf(self()) - eyeY) * (1 - Math.exp(-12 * dt));
   const x = move.x + (keys.KeyD || 0) - (keys.KeyA || keys.KeyQ || 0),
     f = -move.y + (keys.KeyW || keys.KeyZ || 0) - (keys.KeyS || 0);
   const input = {
@@ -2958,6 +3227,7 @@ function tick(dt) {
     x: cos(yaw) * x + sin(yaw) * f,
     z: sin(yaw) * x - cos(yaw) * f,
     fire: trigger,
+    held: bag.hidden && (beamPointer !== null || !!keys.KeyE),
     run: prefs.sprint && (move.run || !!keys.ShiftLeft),
     low,
     key,
@@ -2991,11 +3261,18 @@ function radar() {
   c.setTransform(1, 0, 0, 1, 0, 0);
   c.clearRect(0, 0, 240, 300);
   const scale = p.f >= 3 ? 6.4 : p.f ? 7.9 : 5;
-  c.setTransform(scale, 0, 0, scale, 120, p.f >= 3 ? 566 : p.f ? 330 : 216);
+  c.setTransform(
+    scale,
+    0,
+    0,
+    scale,
+    120,
+    p.f === 5 ? 778 : p.f >= 3 ? 566 : p.f ? 330 : 216,
+  );
   c.fillStyle = "#77939c";
   for (const [x, z, w, d] of walls[p.f ? 3 : index])
     c.fillRect(x - w / 2, z - d / 2, w, d);
-  for (const [x, z, a, b, end] of exits.slice(0, 8))
+  for (const [x, z, a, b, end] of exits.filter((_, i) => i < 8 || i >= 10))
     if (p.f === a || p.f === b) {
       c.fillStyle = "#5af0ee";
       c.fillRect(x - 1, (p.f === b ? (end ?? z) : z) - 1, 2, 2);
@@ -3023,7 +3300,7 @@ function drawHand() {
   eye.aspect = camera.aspect;
   eye.updateProjectionMatrix();
   const draw = Math.max(0, 1 - (seconds - drawAt) * 4.6);
-  const k = (kick / 0.16) * [0.55, 0.8, 1.3, 0.52, 1.16][weapon],
+  const k = (kick / 0.16) * [0.55, 0.8, 1.3, 0.52, 1.16, 0.41, 0.09][weapon],
     q = sin((pi * reload) / 1.35);
   actionPart.position.z =
     weapon < 2
@@ -3048,7 +3325,7 @@ function drawHand() {
     weapon >= 2 ? 0.185 : 0.27,
     0.63 * q + draw * 0.31,
   );
-  flash.visible = weapon !== 0 && kick > 0.089;
+  flash.visible = weapon < 5 && weapon !== 0 && kick > 0.089;
   renderer.clearDepth();
   renderer.render(overlay, eye);
 }
@@ -3063,6 +3340,7 @@ function panel(screenMode) {
   $("look").reset();
   damageTime = 0;
   trigger = false;
+  beamPointer = null;
   key = "";
   $("net").hidden = false;
   $("net").textContent = mode === "intro" ? "RÉSEAU" : "ACCUEIL";
@@ -3217,11 +3495,24 @@ function frame(now) {
   renderer.autoClear = true;
   torch.position.copy(camera.position);
   if (self().f) {
+    // Limit glare on nearby concrete, especially at miniature eye height.
+    let clearance = trace(state, self(), sin(yaw), -cos(yaw), 3);
+    for (const b of state.bots)
+      if (b.hp && b.f === self().f)
+        clearance = Math.min(
+          clearance,
+          Math.max(0.35, Math.hypot(pos.x - b.x, pos.z - b.z) - 0.48),
+        );
+    torch.intensity = Math.min(
+      10,
+      2.1 * clearance * clearance,
+      5 * eyeY * eyeY,
+    );
     tubes.sort((a, b) => a.distanceToSquared(pos) - b.distanceToSquared(pos));
     localLights.forEach((lamp, i) => {
       const source = tubes[i];
       lamp.position.copy(source);
-      lamp.color.setHex(0x86e9ff);
+      lamp.color.setHex(source.z < -87 ? 0xffafa1 : 0x86e9ff);
       lamp.intensity =
         18 * Math.max(0, Math.min(1, (7 - source.distanceTo(pos)) / 2));
     });

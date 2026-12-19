@@ -5,7 +5,11 @@ export const guns = [
   ["Chasse", 5, 0.78, 2, 0.71],
   ["Mitrailleuse", 36, 0.73, 1, 0.47],
   ["Grenade", 3, 0.67, 5, 1.1],
+  ["Shrinker", 6, 0.94, 0, 0.52],
+  ["Arc plasma", 50, 0.75, 3, 0.1],
 ];
+export const tinyDuration = 12;
+export const sizeOf = (b) => (b.tiny > 0 ? 0.2 : 1);
 export const species = ["Chauve-souris", "Chien", "Loup-garou", "Serpent"];
 export const landingZ = [-9.48, -8];
 export const stairPitch = (progress, yaw) =>
@@ -21,6 +25,7 @@ export const exits = [
   [6, -61, 3, 4, -69],
   [0, -60, 3, 4, -80],
   [0, -17, 1, 3, -48],
+  [-6, -32, 2, 5, -90],
 ];
 export const cache = { x: 4, z: 14.25, f: 0 };
 export const annex = [
@@ -70,9 +75,10 @@ export const sectors = [
   "Laboratoire",
   "Détention",
   "Bunker",
+  "Vivarium",
 ];
 export const gateFloor = (i) => 1 + Math.floor(i / 3);
-for (const z of [-54, -76]) {
+for (const z of [-54, -76, -98]) {
   rooms.push(
     [-10.3, z, 0.6, 20],
     [10.3, z, 0.6, 20],
@@ -82,7 +88,17 @@ for (const z of [-54, -76]) {
   for (const x of [-9, -3, 3, 9]) rooms.push([x, z, 2, 0.35]);
   for (const x of [-6, 0, 6]) gates.push([x, z, 4, 0.35]);
   for (const x of [-3, 3]) rooms.push([x, z, 0.4, 12]);
-  if (z === -54)
+  if (z === -98) {
+    // Broken sight lines and two cross corridors behind the three gates.
+    for (const side of [-1, 1]) {
+      rooms.push(
+        [side * 8.3, -94, 3.4, 0.65],
+        [side * 4.25, -102, 2.5, 0.65],
+        [side * 7.9, -105.4, 1.3, 1.3],
+      );
+    }
+    rooms.push([-6, -92.65, 3, 0.44], [0, -94, 2, 0.65], [0, -103, 2, 0.65]);
+  } else if (z === -54)
     for (const x of [-9, 9])
       for (const offset of [-6, -2, 2, 6]) rooms.push([x, z + offset, 2, 0.22]);
   else
@@ -152,8 +168,8 @@ function move(s, p, x, z) {
 export const atAnnex = (p) =>
   p.hp && !p.f && p.z < -30.4 && p.z > -40 && abs(p.x) < 7;
 const gun = (k) => ({ k, n: guns[k][1] });
-export const masses = [1.15, 0.9, 3.3, 10.5, 5.1],
-  magMass = [0.23, 0.21, 0.4, 1.35, 1.05];
+export const masses = [1.15, 0.9, 3.3, 10.5, 5.1, 1.8, 5.4],
+  magMass = [0.23, 0.21, 0.4, 1.35, 1.05, 0.35, 0.85];
 export const capacity = 12,
   maxKg = 18;
 export const slots = (p) =>
@@ -361,7 +377,34 @@ export function world(level, mode, difficulty = 1) {
     ],
     28,
   );
+  for (const sign of [-1, 1]) {
+    for (const [x, z, u, v] of [
+      [6, -95.7, 5, -93],
+      [8, -101, 7, -106],
+      [1.8, -106, 1.8, -99.5],
+    ]) {
+      bot(
+        3,
+        5,
+        [
+          [x * sign, z],
+          [u * sign, v],
+        ],
+        28,
+      );
+    }
+  }
   for (const [f, x, z, k] of [
+    [0, -1.9, 13, 5],
+    [0, 1.5, 13, 6],
+    [1, 6, -18, 5],
+    [2, -6, -36, 6],
+    [5, -7.7, -91, 5],
+    [5, -4.3, -91, 6],
+    [5, 0, -92, "med"],
+    [5, 8, -100, "med"],
+    [5, 0, -106, 6],
+    [5, -6, -106, 5],
     [1, -6, -17, "generator"],
     [1, 6, -12, "generator"],
     [3, -6, -52, "card"],
@@ -375,6 +418,7 @@ export function world(level, mode, difficulty = 1) {
     [2, 0, -33, "armor"],
     [3, -6, -58, "armor"],
     [4, 6, -71, "armor"],
+    [5, -8, -100, "armor"],
     [0, 1, 11, 0],
     [0, -1, 11, 2],
     [0, 3, 12, 3],
@@ -424,6 +468,8 @@ const spawn = (p, s) => {
           : 11.44,
     f: 0,
     stamina: 1,
+    tiny: 0,
+    crushed: false,
     running: false,
     tired: false,
     hp: 5,
@@ -485,7 +531,16 @@ export function context(s, p) {
   return choice;
 }
 function emit(s, kind, p, k) {
-  s.events.push({ kind, x: p.x, z: p.z, f: p.f, y: p.y || 0, id: p.id, k });
+  s.events.push({
+    kind,
+    x: p.x,
+    z: p.z,
+    f: p.f,
+    y: p.y || 0,
+    id: p.id,
+    k,
+    tiny: p.tiny > 0 || undefined,
+  });
 }
 function ride(s, p, i) {
   const [x, z, a, b] = exits[i];
@@ -646,12 +701,13 @@ function damage(s, p, n, by) {
     (p.shield > 0 && by !== p)
   )
     return;
+  n *= sizeOf(by);
   if (p.armor > 0) {
     const blocked = min(n, p.armor);
     n -= blocked;
-    p.armor -= blocked;
+    p.armor = Math.round((p.armor - blocked) * 100) / 100;
   }
-  p.hp = max(0, p.hp - n);
+  p.hp = max(0, Math.round((p.hp - n) * 100) / 100);
   emit(s, "hit", p, typeof by?.type === "number" ? by.type : -1);
   if (p.hp) return;
   if (p.trip?.stairs) {
@@ -767,7 +823,7 @@ function shoot(s, p) {
   const start = location(p),
     pitch = p.pitch + (p.trip?.stairs ? stairPitch(p.trip.progress, p.a) : 0);
   const slope = -Math.tan(pitch),
-    eye = (p.low ? 1.05 : 1.6) + (start.y || 0);
+    eye = (p.low ? 1.05 : 1.6) * sizeOf(p) + (start.y || 0);
   w.n--;
   emit(s, "shot", { ...start, id: p.id }, k);
   const actors = [...s.bots, ...Object.values(s.players)];
@@ -788,9 +844,9 @@ function shoot(s, p) {
         t < 0 ||
         t > d ||
         abs(x * dz - z * dx) >
-          0.45 + (seg.offset + t) * (k === 2 ? 0.116 : 0.02) ||
+          0.45 * sizeOf(b) + (seg.offset + t) * (k === 2 ? 0.116 : 0.02) ||
         h < -0.2 ||
-        h > (b.type === 3 || b.type === 0 ? 3.36 : 2.1)
+        h > (b.type === 3 || b.type === 0 ? 3.36 : 2.1) * sizeOf(b)
       )
         continue;
       if (
@@ -812,14 +868,30 @@ function shoot(s, p) {
       f: o.f,
       y: seg.eye + slope * at,
     };
+    if (k >= 5)
+      s.events.push({
+        kind: "beam",
+        id: p.id,
+        k,
+        f: o.f,
+        x: o.x,
+        y: seg.eye,
+        z: o.z,
+        end: impact,
+        first: !seg.offset,
+      });
     if (target) break;
   }
-  emit(s, k === 4 ? "boom" : "impact", impact);
+  if (k < 5) emit(s, k === 4 ? "boom" : "impact", impact);
   if (k === 4) {
     for (const b of actors) {
       const d = blastDistance(s, impact, location(b));
       if (d < 4) damage(s, b, d < 2.65 ? 10 : 3, p);
     }
+  } else if (target && k === 5) {
+    target.tiny = tinyDuration;
+    target.squeak = 0;
+    emit(s, "shrink", target, target.type);
   } else if (target) damage(s, target, guns[k][3], p);
   for (const b of s.bots) {
     const source =
@@ -837,15 +909,17 @@ function shoot(s, p) {
 function detour(s, b, x, z) {
   const grid = b.f ? [-6, 0, 6] : [-10.6, -6, 0, 6, 10.6];
   const rows =
-    b.f === 4
-      ? [-84, -81, -77, -75, -71, -68]
-      : b.f === 3
-        ? [-62, -56, -52, -46]
-        : b.f === 1
-          ? [-7.5, -20.9]
-          : b.f === 2
-            ? [-25, -38]
-            : [12, 7, 3, -2, -8, -13, -18, -27, -32];
+    b.f === 5
+      ? [-106, -104, -101, -99, -97, -95, -92, -90]
+      : b.f === 4
+        ? [-84, -81, -77, -75, -71, -68]
+        : b.f === 3
+          ? [-62, -56, -52, -46]
+          : b.f === 1
+            ? [-7.5, -20.9]
+            : b.f === 2
+              ? [-25, -38]
+              : [12, 7, 3, -2, -8, -13, -18, -27, -32];
   const points = rows.flatMap((z) => grid.map((x) => ({ x, z })));
   if (!b.f)
     for (const x of [-6, 0, 6]) for (const z of [-5, 1]) points.push({ x, z });
@@ -1038,7 +1112,7 @@ function brain(s, b, dt, players) {
         ? 1.1
         : 1.46;
   const len = hypot(dx, dz) || 1;
-  const step = min(len, speed * dt) * max(0, cos(diff));
+  const step = min(len, speed * dt * sizeOf(b)) * max(0, cos(diff));
   move(s, b, (dx / len) * step, (dz / len) * step);
 }
 function transit(s, p, dt) {
@@ -1068,7 +1142,12 @@ function fireWeapon(s, p, input, dt) {
       }
     }
   }
-  if (input.fire && !p.reload && p.cd <= 0 && w.n) {
+  if (
+    (input.fire || (w.k === 6 && input.held)) &&
+    !p.reload &&
+    p.cd <= 0 &&
+    w.n
+  ) {
     p.burst = w.k === 3 ? min(4, w.n) : 1;
     p.cd = guns[w.k][4];
     p.gap = 0;
@@ -1085,6 +1164,15 @@ export function step(s, inputs, dt) {
   if (s.winner) return;
   s.t += dt;
   const players = Object.values(s.players);
+  for (const b of [...players, ...s.bots]) {
+    if (!b.hp || !b.tiny) continue;
+    b.tiny = max(0, b.tiny - dt);
+    if (!b.tiny) emit(s, "restore", b);
+    else if (typeof b.type === "number" && (b.squeak -= dt) <= 0) {
+      emit(s, "idle", b, b.type);
+      b.squeak = 0.7 + Math.random() * 0.55;
+    }
+  }
   for (const [i, [x, z]] of gates.entries()) {
     const was = s.open[i];
     const near = [...players, ...s.bots].some(
@@ -1126,9 +1214,12 @@ export function step(s, inputs, dt) {
       if (!p.hp) continue;
       input.key = "";
       const t = p.trip;
-      p.x = max(-0.85, min(0.85, p.x + (input.x || 0) * dt * 1.9));
+      p.x = max(-0.85, min(0.85, p.x + (input.x || 0) * dt * 1.9 * sizeOf(p)));
       t.progress -=
-        max(-1, min(1, input.z || 0)) * dt * (input.low ? 0.24 : 0.42);
+        max(-1, min(1, input.z || 0)) *
+        dt *
+        sizeOf(p) *
+        (input.low ? 0.24 : 0.42);
       if (t.progress >= 1 || t.progress <= 0) {
         p.f = t.progress >= 1 ? 1 : 0;
         p.z = landingZ[p.f] + (p.f ? -0.01 : 0.01);
@@ -1160,6 +1251,7 @@ export function step(s, inputs, dt) {
     if (!p.stamina) p.tired = true;
     const speed =
       (dt *
+        sizeOf(p) *
         (1 - (0.46 * kg(p)) / maxKg) *
         (p.low ? 1.95 : p.running ? 6.25 : 3.85) *
         (w ? guns[w.k][2] : 1)) /
@@ -1175,6 +1267,25 @@ export function step(s, inputs, dt) {
       p.trip = { stairs: true, progress: p.f ? 0.999 : 0.001 };
     }
     fireWeapon(s, p, input, dt);
+  }
+  for (const p of players) {
+    if (!p.hp || !p.tiny || (p.trip && !p.trip.stairs)) continue;
+    for (const other of players) {
+      if (!other.hp || other.tiny || (other.trip && !other.trip.stairs))
+        continue;
+      const a = location(p),
+        b = location(other);
+      if (
+        dist(a, b) < 0.44 &&
+        (a.f === -1 || ray(s, a, b.x - a.x, b.z - a.z, 1) >= 1)
+      ) {
+        if (p.shield <= 0) {
+          p.crushed = true;
+          damage(s, p, 20, other);
+        }
+        break;
+      }
+    }
   }
   for (const b of s.bots) brain(s, b, dt, players);
   if (

@@ -2,7 +2,7 @@
 
 Jeu d’infiltration 3D jouable hors ligne en français pour Android 8 ou plus récent. Utiliser une version à jour d’Android System WebView avec WebGL accéléré.
 
-[Télécharger Veille 2.6 pour Android](https://github.com/Elotoha/rjb/raw/main/downloads/Veille-2.6.apk)
+[Télécharger Veille 2.7 pour Android](https://github.com/Elotoha/rjb/raw/main/downloads/Veille-2.7.apk)
 
 Les gardes éliminés laissent leur pistolet, leurs chargeurs restants et un gilet usé. Touchez le pictogramme de proximité ou ouvrez le sac pour choisir parmi les objets au sol. Une meilleure armure remplace celle que vous portez et laisse la précédente sur place.
 
@@ -14,7 +14,7 @@ Sur les marches, vous pouvez tirer vers les deux paliers, changer d’arme et re
 
 ## Mises à jour
 
-Installer la version 2.6 manuellement depuis la version 1.2 ou antérieure pour activer la vérification. À chaque ouverture, Veille consulte le numéro publié sur GitHub. Si une version plus récente est détectée, **Mettre à jour** ouvre le téléchargement dans le navigateur. Ouvrir ensuite l’APK téléchargé et confirmer la mise à jour dans Android. **Plus tard** ferme le jeu et la demande revient au prochain lancement.
+Installer la version 2.7 manuellement depuis la version 1.2 ou antérieure pour activer la vérification. À chaque ouverture, Veille consulte le numéro publié sur GitHub. Si une version plus récente est détectée, **Mettre à jour** ouvre le téléchargement dans le navigateur. Ouvrir ensuite l’APK téléchargé et confirmer la mise à jour dans Android. **Plus tard** ferme le jeu et la demande revient au prochain lancement.
 
 Sans réseau, le jeu démarre après un délai maximal de 4,5 secondes si aucune mise à jour obligatoire n’a déjà été détectée. Une version requise connue reste obligatoire même hors ligne.
 
@@ -22,9 +22,17 @@ Sans réseau, le jeu démarre après un délai maximal de 4,5 secondes si aucune
 
 En paysage, déplacez-vous avec le stick gauche. Un glissement simple reste une marche même au-delà du cercle. Pour courir, touchez le stick une fois puis appuyez de nouveau dans les 330 ms et maintenez en glissant. La jauge verte mesure l’endurance. Après épuisement, il faut en récupérer au moins 30 %. Accroupissez-vous pour marcher discrètement.
 
-Glissez sur la moitié droite pour viser. Seul un appui sur le rond rouge tire au tactile. La mitrailleuse tire par rafale de quatre balles. La jauge jaune indique le remplissage de l’arme et le chiffre après le signe + indique les balles en réserve dans les chargeurs compatibles. Le rechargement est automatique. Le lance-grenades peut tuer le tireur et ses alliés à courte distance.
+Glissez sur la moitié droite pour viser. Seul un appui sur le rond rouge tire au tactile. La mitrailleuse tire par rafale de quatre balles. Le compteur indique les tirs restants dans l’arme et sa capacité. La réserve est indiquée séparément. Le rechargement est automatique. Le lance-grenades peut tuer le tireur et ses alliés à courte distance.
 
 Le menu **Réglages** conserve la sensibilité de visée, la précision des gestes fins, l’inversion verticale, la course par double appui, les vibrations et la difficulté. Le nombre de gardes est fixé à la création de la mission. En réseau, le choix de l’hôte s’applique à tous. Les profils graphiques Bas, Moyen, Élevé et Auto permettent d’adapter le rendu. L’économie de batterie limite le rendu à environ 30 images/s en qualité basse. Le mode normal vise 60 images/s selon l’appareil.
+
+## Armes expérimentales
+[Arc plasma au niveau −5](docs/plasma-2.7.jpg) · [Vue miniature](docs/shrinker-2.7.jpg)
+
+Au départ, retournez-vous. Le Shrinker violet est à gauche de la position de départ sur la carte et l’Arc plasma bleu à droite. Chaque arme a sa batterie. Les batteries occupent chacune une case.
+
+- **Shrinker** — un tir réduit une cible à 20 % de sa taille pendant 12 secondes. Sa vitesse et ses dégâts sont divisés par cinq. Un joueur réduit voit le décor au ras du sol et peut être écrasé par un autre joueur de taille normale. Les petits monstres poussent des cris aigus.
+- **Arc plasma** — maintenez le rond rouge ou la touche E pour tirer. Une batterie fournit 50 impulsions. Le rayon est bloqué par les obstacles et touche aussi les alliés. Le compteur affiche la charge et le nombre de batteries en réserve.
 
 ## Sac et survie
 
@@ -38,7 +46,7 @@ En revenant sans arme, cherchez la planque turquoise à environ cinq mètres du 
 
 La maison, les marches et le sous-sol A sont rendus séparément. Une seconde caméra aligne la vue du palier avec la perspective du joueur. La marche est réversible et le regard reste libre.
 
-## Les quatre secteurs
+## Les cinq secteurs
 
 Sur chaque carte, descendez l’escalier au fond de la maison ou rejoignez l’annexe par le jardin. Les accès principaux sont en bleu. L’homme en costume n’a aucun marqueur.
 
@@ -46,6 +54,8 @@ Sur chaque carte, descendez l’escalier au fond de la maison ou rejoignez l’a
 2. **B · Laboratoire** — longez les vitres endommagées et cherchez les deux ascenseurs du fond. L’ascenseur central communique avec l’annexe.
 3. **C · Détention** — récupérez une carte magnétique près des cellules pour déverrouiller la suite.
 4. **D · Bunker** — franchissez les postes des gardes d’élite et cherchez la cible dans la salle du fond. Revenez dans l’annexe après son élimination.
+
+5. **E · Vivarium** — après activation du courant, prenez l’ascenseur −5 à l’ouest du laboratoire B, juste après la porte automatique. Ce détour facultatif abrite six serpents, du matériel et trois galeries reliées entre elles. Revenez au sud-ouest pour remonter en B.
 
 Des grilles au sol dissimulent deux raccourcis entre secteurs. Le courant et les autorisations sont partagés en réseau. Les monstres restent sous terre. Les chauves-souris attendent au plafond, les chiens réagissent aux pas, les loups-garous guettent à couvert et le serpent peut changer de secteur par ascenseur. Ils chargent à la vue ou au bruit et recherchent la dernière position détectée.
 
@@ -75,7 +85,7 @@ La Villa des Pins est sous la pluie, le Domaine du Lac est plus lumineux et la R
 
 Les deux MP3, les illustrations vectorielles et les banques de bruitages sont embarqués. Les crédits et les informations sur les voix de synthèse figurent dans [les crédits sonores](sound/CREDITS.txt).
 
-## Construire la version 2.6
+## Construire la version 2.7
 
 Installer Java 21, Node.js avec npm, zip, les outils Android Build Tools 35.0.0 et la plateforme Android 35. Placer le compilateur Eclipse ECJ 3.38.0 sous `$SDK/ecj.jar`. Exécuter depuis la racine du dépôt en adaptant les chemins.
 

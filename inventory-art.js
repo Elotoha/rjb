@@ -68,7 +68,37 @@ const guns = [
     box(80, 33, 25, 22, dark, 11) +
     box(87, 38, 11, 12),
 ];
+for (const [color, n] of [
+  ["#cb90ff", 3],
+  ["#4ceaff", 6],
+]) {
+  guns.push(
+    path(
+      "M9 19L29 10H90L108 20H151V38H90L77 46H57L44 36L39 62H19L25 37H9Z",
+      dark,
+    ) +
+      box(12, 18, 53, 18) +
+      box(19, 22, 32, 8, color) +
+      box(58, 12, 20, 29) +
+      box(76, 23, 74, 9, color) +
+      repeat(n, (i) => box(81 + 10 * i, 15, 6, 25)) +
+      box(144, 14, 9, 29) +
+      box(148, 18, 5, 21, color) +
+      path("M26 40H38L34 57H22Z", "#425865") +
+      box(42, 8, 17, 5, color),
+  );
+}
 function magazine(k) {
+  if (k >= 5)
+    return (
+      box(54, 12, 52, 54, dark, 8) +
+      box(60, 7, 40, 9) +
+      box(58, 54, 44, 7) +
+      repeat(4, (i) =>
+        box(61, 20 + i * 8, 38, 5, k === 5 ? "#cb90ff" : "#4ceaff"),
+      )
+    );
+
   const w = [24, 21, 31, 44, 38][k] || 29;
   const color =
     ["#9ce3d6", "#74a6da", "#c98748", "#a3ac68", "#f5734d"][k] || edge;

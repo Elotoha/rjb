@@ -459,4 +459,93 @@ for (const [f, z, a, pitch, blocked] of [
   wait(s, 65);
   assert(p.hp === 5 && !p.trip);
 }
+// Shared Shrinker, battery and floor logic runs locally and in the room Worker.
+{
+  const s = world(0, "combat"),
+    p = join(s, "a"),
+    q = join(s, "b");
+  s.bots = [];
+  Object.assign(p, { x: 0, z: 12, shield: 0, inventory: [{ k: 5, n: 6 }] });
+  Object.assign(q, { x: 0, z: 10, shield: 0 });
+  play(s, { fire: true });
+  assert.equal(q.tiny, sim.exports.tinyDuration);
+  assert.equal(q.hp, 5);
+  assert(s.events.some((e) => e.kind === "beam" && e.k === 5));
+  step(s, { a: { x: 1, z: 0 }, b: { x: 1, z: 0 } }, 0.04);
+  assert(q.x > 0 && q.x < p.x * 0.25);
+  step(s, { b: { fire: true, a: Math.PI } }, 0.04);
+  assert.equal(p.hp, 4.6);
+  wait(s, 310);
+  assert.equal(q.tiny, 0);
+  assert(s.events.some((e) => e.kind === "restore"));
+  Object.assign(q, { x: p.x, z: p.z + 0.18, tiny: 4 });
+  step(s, {}, 0.04);
+  assert(q.crushed && !q.hp && p.score === 1);
+  wait(s, 65);
+  assert(q.hp === 5 && !q.tiny && !q.crushed);
+}
+for (const type of ["guard", 0, 1, 2, 3]) {
+  const s = world(0, "solo"),
+    p = join(s, "a");
+  const b = s.bots.find((b) => b.type === type);
+  s.bots = [b];
+  Object.assign(b, { f: 1, x: 0, z: -10, a: Math.PI });
+  Object.assign(p, {
+    f: 1,
+    x: 0,
+    z: -9,
+    shield: 0,
+    inventory: [{ k: 5, n: 6 }],
+  });
+  play(s, { fire: true });
+  assert(b.tiny > 0);
+  if (type === 3) assert.equal(p.hp, 4.6);
+  wait(s, 3);
+  if (type !== "guard")
+    assert(s.events.some((e) => e.kind === "idle" && e.tiny));
+}
+{
+  const s = world(1, "solo"),
+    p = join(s, "a");
+  const snakes = s.bots.filter((b) => b.f === 5 && b.type === 3);
+  assert.equal(snakes.length, 6);
+  s.bots = [];
+  Object.assign(p, { x: -6, z: -32, f: 2 });
+  play(s, { key: "use" });
+  assert(!p.trip);
+  s.power = true;
+  play(s, { key: "use" });
+  wait(s, 44);
+  assert.equal(p.f, 5);
+  assert.equal(p.z, -90);
+  play(s, { key: "use" });
+  wait(s, 44);
+  assert.equal(p.f, 2);
+  assert.equal(p.z, -32);
+  const b = snakes[0];
+  Object.assign(b, { f: 5, x: 0, z: -96, a: Math.PI });
+  s.bots = [b];
+  Object.assign(p, {
+    f: 5,
+    x: 0,
+    z: -92,
+    inventory: [{ k: 6, n: 50 }],
+    mags: [6],
+  });
+  play(s, { fire: true, held: true });
+  assert.equal(b.hp, 28);
+  Object.assign(p, { x: -2 });
+  Object.assign(b, { x: -2 });
+  for (let i = 0; i < 32; i++) play(s, { held: true });
+  assert.equal(b.hp, 0);
+  const n = p.inventory[0].n;
+  assert(n < 40);
+  wait(s, 5);
+  assert.equal(p.inventory[0].n, n);
+  p.inventory[0].n = 1;
+  play(s, { held: true });
+  wait(s, 36);
+  assert.equal(p.inventory[0].n, 50);
+  assert(!p.mags.length);
+}
 console.log("Simulation OK");

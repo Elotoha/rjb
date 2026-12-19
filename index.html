@@ -535,7 +535,7 @@
         gap: 1vmin;
       }
       #bars div {
-        width: 50%;
+        width: 100%;
         background: #0009;
         height: 1.1vmin;
       }
@@ -543,9 +543,7 @@
         display: block;
         height: 100%;
       }
-      #mag {
-        background: #ffcf77;
-      }
+
       #shield {
         background: #69baff;
       }
@@ -725,6 +723,85 @@
         background: #76efd4;
         font-size: 2.7vmin;
       }
+      #hud #ammo {
+        position: fixed;
+        left: 62%;
+        top: 5%;
+        right: auto;
+        bottom: auto;
+        min-width: 16%;
+        font: bold 2.45vmin monospace;
+        letter-spacing: 0.03em;
+        color: #d4ede9;
+        background: #071219e6;
+        border-left: 0.6vmin solid var(--ink);
+        padding: 1vmin 1.6vmin;
+        text-align: left;
+        pointer-events: none;
+      }
+      #ammo strong {
+        font-size: 4.3vmin;
+        color: var(--ink);
+      }
+      #ammo small {
+        display: block;
+        font: bold 2.1vmin monospace;
+        margin-top: 0.4vmin;
+      }
+
+      #ammo em {
+        display: block;
+        margin-top: 0.7vmin;
+        height: 0.75vmin;
+        background: #3a4651;
+      }
+      #ammo span {
+        display: block;
+        height: 100%;
+        background: var(--ink);
+      }
+      #mini {
+        position: absolute;
+        top: 24%;
+        left: 50%;
+        transform: translateX(-50%);
+        background: #190c2ee6;
+        color: #e6beff;
+        padding: 1vmin 2vmin;
+        font: bold 2.6vmin monospace;
+      }
+      #death {
+        position: absolute;
+        inset: 0;
+        z-index: 9;
+        background: radial-gradient(ellipse, #0c1016aa 20%, #380907ef 100%);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        animation: down 0.46s ease-out;
+      }
+      #death strong {
+        color: #ff745c;
+        letter-spacing: 0.19em;
+        font: bold 8vmin monospace;
+        border-block: 1px solid #ff745c;
+        padding: 1.6vmin 3vmin;
+      }
+      #death span {
+        margin-top: 3vmin;
+        font: bold 3vmin monospace;
+        color: #fff;
+      }
+      @keyframes down {
+        from {
+          background-color: #c13927aa;
+          opacity: 0.5;
+        }
+        to {
+          opacity: 1;
+        }
+      }
     </style>
   </head>
   <body>
@@ -733,19 +810,26 @@
     <div id="hud" hidden>
       <div id="bars">
         <div><i id="shield"></i></div>
-        <div><i id="mag"></i></div>
       </div>
       <div id="endurance"><div id="energy"></div></div>
       <div id="ping"></div>
       <div id="supplies"><button id="bag">SAC</button></div>
       <div id="wound"></div>
+      <div id="ammo">
+        <strong id="rounds"></strong><small id="reserve"></small
+        ><em><span id="chargeBar"></span></em>
+      </div>
+      <div id="mini" hidden></div>
+      <div id="death" hidden>
+        <strong id="deathTitle">ÉLIMINÉ</strong><span id="countdown"></span>
+      </div>
       <div id="status">
         <div id="zone"></div>
         <div id="objective"></div>
       </div>
       <div id="danger">
         <div id="health"></div>
-        <div id="ammo"></div>
+
         <div id="fill"></div>
         <div id="alert" hidden>ALERTE</div>
       </div>
