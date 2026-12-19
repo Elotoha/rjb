@@ -12,3 +12,15 @@ Corpus The SIWIS French Speech Synthesis Database, projet SIWIS. Attribution et 
 https://datashare.is.ed.ac.uk/handle/10283/2353
 Licence du corpus CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
 creatures.ogg — huit effets originaux de charge et de morsure par synthèse de bruit filtré, résonances et modulation de fréquence.
+
+Veille 2.4 — wildlife.ogg
+Extraits issus de VoxeLibre, mods/ENTITIES/mobs_mc/sounds (préfixe mobs_mc_).
+Sources et attributions : https://github.com/VoxeLibre/VoxeLibre/blob/4492ce6ff8d856daa4567abe2ea689f4e7a39842/mods/ENTITIES/mobs_mc/LICENSE-media.md
+Adaptations pour Veille : découpe, fondus, normalisation, mono 32 kHz, assemblage, variation de hauteur et spatialisation en jeu.
+CC0 — https://creativecommons.org/publicdomain/zero/1.0/
+• Hybrid Dog, dogblocks, wolf_bark.1 à .3 et wolf_growl, modifiés par VoxeLibre. https://github.com/HybridDog/dogblocks/
+• cliftoncarlson, wolf_take_bone. https://freesound.org/people/cliftonmcarlson/sounds/392883/
+CC BY 3.0 — https://creativecommons.org/licenses/by/3.0/
+• suonho, bat_idle. https://freesound.org/people/suonho/sounds/59344/
+• tbsounddesigns, bear_growl.1 et .2, utilisés pour le loup-garou. https://freesound.org/people/tbsounddesigns/sounds/416861/ et https://freesound.org/people/tbsounddesigns/sounds/416859/
+• cmusounddesign, cat_hiss, utilisé pour le serpent. https://freesound.org/people/cmusounddesign/sounds/71899/

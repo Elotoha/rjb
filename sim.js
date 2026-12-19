@@ -200,6 +200,9 @@ export function world(level, mode, difficulty = 1) {
   const bot = (type, f, path, hp, y = 0) =>
     s.bots.push({
       type,
+      ...(["guard", "tower", "elite"].includes(type)
+        ? { weapon: gun(1), clips: 2 }
+        : {}),
       x: path[0][0],
       z: path[0][1],
       y,
@@ -307,8 +310,8 @@ export function world(level, mode, difficulty = 1) {
     1,
     3,
     [
-      [-6, -57],
-      [-6, -55],
+      [6, -54.9],
+      [6, -56],
     ],
     3,
   );
@@ -324,8 +327,8 @@ export function world(level, mode, difficulty = 1) {
   for (const [k, f, x, z] of [
     [0, 1, -6, -10],
     [0, 2, 6, -32],
-    [1, 1, 1.6, -13],
-    [1, 2, -6, -30.4],
+    [1, 1, 6, -11],
+    [1, 2, 0, -26],
     [2, 1, -6, -14.8],
     [2, 2, 0, -30.4],
   ]) {
@@ -569,7 +572,12 @@ function use(s, p, key) {
   const i = +c.slice(4),
     v = s.items[i];
   if (v.kind === "armor") {
-    if (p.armor || !fits(p, 3)) return;
+    if (p.armor) {
+      if (p.armor >= (v.points || 5)) return;
+      [p.armor, v.points] = [v.points || 5, p.armor];
+      return emit(s, "pickup", p, v.kind);
+    }
+    if (!fits(p, 3)) return;
     p.armor = v.points || 5;
   }
   if (v.kind === "pack") {
@@ -609,9 +617,10 @@ function use(s, p, key) {
     if (old) {
       old.starter = false;
       v.gun = old;
-      return;
+      return emit(s, "pickup", p, v.kind);
     }
   }
+  emit(s, "pickup", p, v.kind);
   s.items.splice(i, 1);
 }
 function damage(s, p, n, by) {
@@ -625,6 +634,24 @@ function damage(s, p, n, by) {
   emit(s, "hit", p, typeof by?.type === "number" ? by.type : -1);
   if (p.hp) return;
   emit(s, "fall", p);
+  if (p.weapon) {
+    const drop = (item, dx, dz) => {
+      const clear = ray(s, p, dx, dz, 1, 0.12) >= 1;
+      s.items.push({
+        uid: ++s.seq,
+        f: p.f,
+        x: p.x + (clear ? dx : 0),
+        z: p.z + (clear ? dz : 0),
+        ...item,
+      });
+    };
+    drop({ kind: "gun", gun: p.weapon }, 0.54, 0);
+    drop({ kind: "armor", points: p.type === "elite" ? 3 : 2 }, -0.54, 0);
+    for (let i = 0; i < p.clips; i++)
+      drop({ kind: "ammo", caliber: p.weapon.k }, 0, i ? 0.55 : -0.55);
+    delete p.weapon;
+    p.clips = 0;
+  }
   if (p.type === "vip") s.taken = true;
   if (p.inventory) {
     if (s.mode === "solo" && (p.kits || p.inventory.length || p.mags.length)) {
@@ -755,11 +782,41 @@ function brain(s, b, dt, players) {
     .sort((a, c) => dist(a, b) - dist(c, b))[0];
   const seen = target && b.type !== "vip";
   if (seen) {
-    if (!b.alert) emit(s, monster ? "charge" : "alert", b, b.type);
+    if (b.type === 1) {
+      if (b.warnedId !== target.id || s.t > b.lastSeen + 3) {
+        b.warnedId = target.id;
+        b.biteAt = s.t + 3;
+        b.holdUntil = s.t + 1.35;
+        b.nextBark = b.holdUntil;
+        emit(s, "warning", b, 1);
+      }
+      b.lastSeen = s.t;
+      if (s.t >= b.nextBark) {
+        emit(s, "charge", b, 1);
+        b.nextBark = s.t + 2.6;
+      }
+    } else if (!b.alert) emit(s, monster ? "charge" : "alert", b, b.type);
     b.noise = { x: target.x, z: target.z, until: s.t + 3 };
-    if (b.cd <= 0 && (!monster || dist(b, target) < 1.45)) {
-      b.cd = monster ? 1.25 : 1.1;
-      emit(s, monster ? "bite" : "shot", b, monster ? b.type : 1);
+    if (b.weapon && !b.weapon.n && b.clips && b.cd <= 0) {
+      b.clips--;
+      b.weapon.n = guns[b.weapon.k][1];
+    }
+    const canStrike =
+      b.type === 1
+        ? s.t >= b.biteAt && dist(b, target) < 1.16
+        : monster
+          ? dist(b, target) < 1.45
+          : b.weapon?.n;
+    if (b.cd <= 0 && canStrike) {
+      b.cd = b.type === 1 ? 1.75 : monster ? 1.25 : 1.1;
+      if (b.weapon) {
+        b.weapon.n--;
+        if (!b.weapon.n && b.clips) {
+          b.cd = 2.4;
+          emit(s, "reload", b, b.weapon.k);
+        }
+      }
+      emit(s, monster ? "bite" : "shot", b, monster ? b.type : b.weapon.k);
       if (monster || Math.random() < max(0.14, 0.42 - dist(b, target) * 0.025))
         damage(s, target, monster && b.type >= 2 ? 2 : 1, b);
       else emit(s, "miss", target);
@@ -833,10 +890,11 @@ function brain(s, b, dt, players) {
   }
   const diff = atan2(dx, -dz) - b.a;
   b.a += max(-dt * 4, min(dt * 4, atan2(sin(diff), cos(diff))));
+  if (b.type === 1 && s.t < b.holdUntil) return;
   if (seen && (!monster || r < 0.84)) return;
   const speed = monster
     ? b.chasing
-      ? [4.4, 5, 4.2, 3.3][b.type]
+      ? [4.4, 2.65, 4.2, 3.3][b.type]
       : 1.25
     : search
       ? 2

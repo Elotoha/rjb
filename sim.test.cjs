@@ -130,6 +130,13 @@ for (const type of [0, 1, 2, 3]) {
   Object.assign(b, { f: 1, x: 0, z: -10 });
   s.bots = [b];
   step(s, {}, 0.04);
+  if (type === 1) {
+    assert(s.events.some((e) => e.kind === "warning"));
+    wait(s, 74);
+    assert.equal(p.hp, 5);
+    wait(s, 2);
+    assert.equal(p.hp, 4);
+  }
   for (const kind of ["charge", "bite", "hit"])
     assert(s.events.some((e) => e.kind === kind && e.k === type));
   assert(!s.events.some((e) => e.kind === "shot"));
@@ -177,6 +184,18 @@ for (const level of [0, 1, 2]) {
       fire: true,
     });
     assert.equal(target.hp, 0);
+    const loot = s.items.filter(
+      (v) => Math.hypot(v.x - target.x, v.z - target.z) < 0.7,
+    );
+    assert.deepEqual(
+      loot.map((v) => v.kind),
+      ["gun", "armor", "ammo", "ammo"],
+    );
+    Object.assign(p, { x: target.x, z: target.z });
+    for (const item of loot) sim.exports.interact(s, p, "take" + item.uid);
+    assert.equal(p.armor, 2);
+    assert.equal(p.inventory.length, 2);
+    assert.equal(p.mags.length, 5);
   }
 }
 {
@@ -294,5 +313,27 @@ for (const level of [0, 1, 2]) {
   interact(empty, q, "take" + med.uid);
   assert.equal(slots(q), 12);
   assert(empty.items.includes(med));
+}
+for (const type of ["guard", "elite"]) {
+  const s = world(0, "coop"),
+    p = join(s, "a"),
+    b = s.bots.find((b) => b.type === type);
+  Object.assign(b, { f: 0, x: 0, z: 10, a: Math.PI, hp: 2 });
+  Object.assign(p, { x: 0, z: 12, shield: 0, armor: 1 });
+  s.bots = [b];
+  const start = s.items.length;
+  step(s, {}, 0.04);
+  assert.equal(b.weapon.n, 7);
+  play(s, { a: 0, fire: true });
+  assert.equal(b.hp, 0);
+  const drops = s.items.slice(start);
+  assert.equal(drops.length, 4);
+  assert.equal(drops[0].gun.n, 7);
+  Object.assign(p, { z: 10, armor: 1 });
+  sim.exports.interact(s, p, "take" + drops[1].uid);
+  assert.equal(p.armor, type === "elite" ? 3 : 2);
+  assert.equal(drops[1].points, 1);
+  wait(s, 80);
+  assert.deepEqual(s.items.slice(start), drops);
 }
 console.log("Simulation OK");

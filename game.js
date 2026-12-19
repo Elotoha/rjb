@@ -214,6 +214,7 @@ floor.scale.set(24, 30, 1);
 scene.add(floor);
 floor.receiveShadow = true;
 const dome = new T.SphereGeometry(0.5, 12, 9);
+const tube = new T.CylinderGeometry(0.5, 0.5, 1, 20);
 const padded = new T.CapsuleGeometry(0.5, 0.52, 4, 10).scale(1, 1 / 1.52, 1);
 // Regrouper les surfaces rigides en conservant les articulations animées.
 const combinedMaterial = new T.MeshLambertMaterial({ vertexColors: true });
@@ -984,7 +985,7 @@ function cues(p, dt) {
       sound.ready(b)
     ) {
       nearby.add(b.id);
-      sound.presence(b);
+      if (b.type !== 1 || !b.alert) sound.presence(b);
     }
   }
   const climbing = !!p.trip?.stairs;
@@ -1569,9 +1570,13 @@ function dress() {
       padded,
     );
   part(hand, 0, 0.048, -0.215, 0.055, 0.05, 0.035, black);
-  if (weapon === 0)
-    part(hand, 0, 0.05, -0.36, 0.066, 0.066, 0.3, black, padded).rotation.x =
+  if (weapon === 0) {
+    part(hand, 0, 0.05, -0.36, 0.06, 0.272, 0.06, 0x263039, tube).rotation.x =
       pi / 2;
+    for (const z of [-0.24, -0.26, -0.46, -0.48])
+      part(hand, 0, 0.05, z, 0.065, 0.01, 0.065, black, tube).rotation.x =
+        pi / 2;
+  }
   if (weapon === 2 || weapon === 3 || weapon === 4) {
     const wide = weapon === 4 ? 0.164 : 0.12;
     part(
@@ -1700,13 +1705,15 @@ function drawBag() {
             }[v.kind],
         v.gun
           ? v.gun.n + " tirs · " + masses[v.gun.k] + " kg"
-          : v.kind === "pack"
-            ? v.weapons.length + " arme(s) · " + v.kits + " soin(s)"
-            : v.kind === "generator"
-              ? "Activer"
-              : v.caliber != null
-                ? guns[v.caliber][0]
-                : "Ramasser",
+          : v.kind === "armor"
+            ? "Protection · " + (v.points || 5) + "/5"
+            : v.kind === "pack"
+              ? v.weapons.length + " arme(s) · " + v.kits + " soin(s)"
+              : v.kind === "generator"
+                ? "Activer"
+                : v.caliber != null
+                  ? guns[v.caliber][0]
+                  : "Ramasser",
       ]);
     }
   const pages = Math.max(1, Math.ceil(ground.length / 12));
@@ -2077,9 +2084,19 @@ function effects() {
         sound.horror(e.kind, e, 0.32);
       continue;
     }
-    if (e.kind === "charge" && Math.hypot(e.x - self().x, e.z - self().z) <= 6)
+    if (
+      e.kind === "charge" &&
+      e.k !== 1 &&
+      Math.hypot(e.x - self().x, e.z - self().z) <= 6
+    )
       continue;
     switch (e.kind) {
+      case "reload":
+        sound.reload(1, e.k, e);
+        break;
+      case "pickup":
+        if (me) sound.pickup(e.k);
+        break;
       case "shot":
         if (me) kick = 0.16;
         sound.weapon(e.k, me ? null : e);
@@ -2266,7 +2283,31 @@ function drawItems() {
       } else if (v.gun) {
         part(obj, 0, 0.24, 0, 0.62 + k * 0.09, 0.14, 0.17, 0x647688);
         part(obj, -0.16, 0.14, 0, 0.13, 0.25, 0.14, 0x222933);
-        part(obj, 0.39, 0.25, 0, 0.34, 0.075, 0.075, 0x171d24);
+        if (k === 0) {
+          part(
+            obj,
+            0.54,
+            0.25,
+            0,
+            0.112,
+            0.5,
+            0.112,
+            0x222933,
+            tube,
+          ).rotation.z = pi / 2;
+          for (const x of [0.34, 0.38, 0.74])
+            part(
+              obj,
+              x,
+              0.25,
+              0,
+              0.123,
+              0.022,
+              0.123,
+              0x56606a,
+              tube,
+            ).rotation.z = pi / 2;
+        } else part(obj, 0.39, 0.25, 0, 0.34, 0.075, 0.075, 0x171d24);
       } else {
         part(
           obj,
@@ -2335,8 +2376,8 @@ function renderState(dt) {
     weapon = k;
     dress();
   }
-  if (p.reload > 0 && reload <= 0) sound.reload(1);
-  if (!p.reload && reload > 0) sound.reload(0);
+  if (p.reload > 0 && reload <= 0) sound.reload(1, k);
+  if (!p.reload && reload > 0) sound.reload(0, k);
   reload = p.reload;
   hp = p.hp;
 
@@ -2366,23 +2407,38 @@ function renderState(dt) {
   $("use").hidden = !c || !!p.trip;
   if (c) {
     const item = state.items[+c.slice(4)];
-    if (c.startsWith("lift")) {
-      const i = +c.slice(4),
-        [, , a, b] = exits[i];
-      $("use").textContent =
-        locked(state, p, i) ||
-        (i >= 8 ? "Passage • " : "Asc. • ") + sectors[p.f === a ? b : a];
-    } else
-      $("use").textContent = item.gun
-        ? guns[item.gun.k][0]
-        : {
-            pack: "Récupérer le sac",
-            armor: "Armure",
-            ammo: "Chargeur",
-            med: "Soins",
-            generator: "Démarrer le groupe",
-            card: "Carte magnétique",
-          }[item.kind];
+    const button = $("use");
+    const lift = c.startsWith("lift");
+    const icon = !lift && item.kind !== "generator";
+    button.classList.toggle("pickup", icon);
+    if (!icon) {
+      delete button.dataset.icon;
+      if (lift) {
+        const i = +c.slice(4),
+          [, , a, b] = exits[i];
+        button.textContent =
+          locked(state, p, i) ||
+          (i >= 8 ? "Passage • " : "Asc. • ") + sectors[p.f === a ? b : a];
+      } else button.textContent = "Démarrer le groupe";
+    } else {
+      const k = item.gun?.k ?? item.caliber,
+        key = item.kind + "-" + k;
+      if (button.dataset.icon !== key) {
+        const img = new Image();
+        img.alt = item.gun
+          ? guns[k][0]
+          : {
+              pack: "Récupérer le sac",
+              armor: "Armure",
+              ammo: "Chargeur",
+              med: "Soins",
+              card: "Carte magnétique",
+            }[item.kind];
+        img.src = artwork(item.kind, k);
+        button.replaceChildren(img);
+        button.dataset.icon = key;
+      }
+    }
   }
   $("notice").textContent = p.trip
     ? p.trip.stairs
@@ -2518,7 +2574,7 @@ function drawHand() {
     -0.622 + 0.054 * k,
   );
   hand.rotation.set(0.035 + 0.23 * k - 0.45 * q, 0.27, 0.68 * q);
-  flash.visible = kick > 0.089;
+  flash.visible = weapon !== 0 && kick > 0.089;
   renderer.clearDepth();
   renderer.render(overlay, eye);
 }

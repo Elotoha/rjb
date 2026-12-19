@@ -1,5 +1,10 @@
 import creatures from "./creatures.ogg";
-let calls;
+import wildlifeBytes from "./wildlife.ogg";
+import animalCues from "./wildlife.json";
+let calls,
+  wildlife,
+  lastBark = 0;
+
 import bytes from "./bank.ogg";
 import cues from "./cues.json";
 
@@ -165,6 +170,10 @@ function unlock() {
     echo.connect(delay).connect(wall).connect(buses.fx);
     wall.connect(feedback).connect(delay);
     ctx
+      .decodeAudioData(wildlifeBytes.buffer.slice(0))
+      .then((buffer) => (wildlife = buffer))
+      .catch(() => ($("soundError").hidden = false));
+    ctx
       .decodeAudioData(creatures.buffer.slice(0))
       .then((buffer) => (calls = buffer))
       .catch(() => ($("soundError").hidden = false));
@@ -204,11 +213,13 @@ function play(
   side = 0,
 ) {
   if (!bank || hidden || !levels[channel]) return;
-  const [start, duration] = cues[name];
+  const animal = animalCues[name];
+  if (animal && !wildlife) return;
+  const [start, duration] = animal || cues[name];
   const src = ctx.createBufferSource(),
     gain = ctx.createGain(),
     pan = ctx.createStereoPanner();
-  src.buffer = bank;
+  src.buffer = animal ? wildlife : bank;
   src.playbackRate.value = rate;
   let node = src;
   if (p) {
@@ -437,6 +448,10 @@ export const sound = {
     return bank && (typeof b.type !== "number" || calls);
   },
   presence(b) {
+    if (b.type === 1 && wildlife) {
+      play("wolf_growl", 0.86, b, 0.91);
+      return;
+    }
     if (typeof b.type === "number") this.horror("charge", { ...b, k: b.type });
     else {
       play(pick("cloth"), 0.6, b, 0.83);
@@ -450,6 +465,16 @@ export const sound = {
     radio(
       lost ? 4 + Math.floor(Math.random() * 2) : Math.floor(Math.random() * 4),
       npc.root.position,
+    );
+  },
+  pickup(kind) {
+    play(pick("cloth"), 0.26, null, 1.15);
+    play(
+      kind === "ammo" ? "click1" : kind === "gun" ? "click2" : "click0",
+      0.3,
+      null,
+      kind === "armor" ? 0.67 : 1.04,
+      0.062,
     );
   },
   stance() {
@@ -479,6 +504,11 @@ export const sound = {
   },
   horror(kind, p, gain = 1) {
     if (kind === "claw") {
+      if (p.type === 1) {
+        play(pick("stone"), 0.31, p, 1.32);
+        play(pick("cloth"), 0.26, p, 1.22, 0.082);
+        return;
+      }
       play(p.type === 0 ? "cloth0" : "stone3", 0.51, p, 0.69);
       return;
     }
@@ -497,6 +527,36 @@ export const sound = {
       return;
     }
     if (!ctx || !bank || !levels.fx) return;
+    if (wildlife && p.k === 1) {
+      if (kind === "bite") {
+        play("wolf_take_bone", 0.81, p, 0.94);
+        play("hit", 0.31, p, 0.72, 0.045);
+      } else if (kind === "warning") {
+        play("wolf_growl", 0.88 * gain, p, 0.93);
+      } else {
+        lastBark = (lastBark % 3) + 1;
+        play(
+          "wolf_bark." + lastBark,
+          gain * (kind === "roar" ? 0.58 : 0.93),
+          p,
+          0.9 + Math.random() * 0.16,
+        );
+      }
+      return;
+    }
+    if (wildlife && p.k === 0) {
+      play("bat_idle", 0.47 * gain, p, 1.09);
+      play("bat_idle", 0.34 * gain, p, 0.89, 0.24);
+    }
+    if (wildlife && p.k === 2)
+      play(
+        kind === "bite" ? "bear_growl.2" : "bear_growl.1",
+        gain * 0.63,
+        p,
+        kind === "bite" ? 1.5 : 0.85,
+      );
+    if (wildlife && p.k === 3)
+      play("cat_hiss", gain * 0.78, p, kind === "bite" ? 0.95 : 0.53);
     if (!calls) return;
     const bite = kind === "bite",
       distant = kind === "roar";
@@ -539,7 +599,8 @@ export const sound = {
     }
   },
   impact(p) {
-    play(pick("chip"), 0.53, p, 1, 0.062);
+    play(pick("chip"), 0.5, p, 0.84 + Math.random() * 0.32, 0.062);
+    if (below) play(pick("stone"), 0.17, p, 1.35, 0.17);
   },
   fall(p) {
     play("fall", 0.74, p, 0.91 + Math.random() * 0.15);
@@ -559,8 +620,15 @@ export const sound = {
       Math.random() < 0.5 ? -0.91 : 0.91,
     );
   },
-  reload(i) {
-    play("click" + i, 0.48, null, 1, 0, "fx", 0.21);
+  reload(i, k, p = null) {
+    const rate = [1.17, 1, 0.84, 0.64, 0.73][k] ?? 1;
+    play("click" + i, 0.48, p, rate, p ? 0.36 : 0, "fx", 0.21);
+    if (i) {
+      play(pick("cloth"), 0.26, p, 0.87, p ? 0.49 : 0.13);
+      if (k === 2 || k === 3)
+        for (const t of [0.38, 0.62, 0.86]) play("click1", 0.29, p, rate, t);
+      if (p) play("click0", 0.39, p, rate, 1.55);
+    } else play("click2", 0.23, p, rate, 0.09);
   },
   target() {
     play("target", 0.31, null, 1, 0.12);
