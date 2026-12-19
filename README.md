@@ -2,7 +2,7 @@
 
 Jeu d’infiltration 3D jouable hors ligne en français pour Android 8 ou plus récent. Utiliser une version à jour d’Android System WebView avec WebGL accéléré.
 
-[Télécharger Veille 2.4 pour Android](https://github.com/Elotoha/rjb/raw/main/downloads/Veille-2.4.apk)
+[Télécharger Veille 2.5 pour Android](https://github.com/Elotoha/rjb/raw/main/downloads/Veille-2.5.apk)
 
 Les gardes éliminés laissent leur pistolet, leurs chargeurs restants et un gilet usé. Touchez le pictogramme de proximité ou ouvrez le sac pour choisir parmi les objets au sol. Une meilleure armure remplace celle que vous portez et laisse la précédente sur place.
 
@@ -10,7 +10,7 @@ Le chien grogne avant de charger. Vous disposez de trois secondes avant la premi
 
 ## Mises à jour
 
-Installer la version 2.4 manuellement depuis la version 1.2 ou antérieure pour activer la vérification. À chaque ouverture, Veille consulte le numéro publié sur GitHub. Si une version plus récente est détectée, **Mettre à jour** ouvre le téléchargement dans le navigateur. Ouvrir ensuite l’APK téléchargé et confirmer la mise à jour dans Android. **Plus tard** ferme le jeu et la demande revient au prochain lancement.
+Installer la version 2.5 manuellement depuis la version 1.2 ou antérieure pour activer la vérification. À chaque ouverture, Veille consulte le numéro publié sur GitHub. Si une version plus récente est détectée, **Mettre à jour** ouvre le téléchargement dans le navigateur. Ouvrir ensuite l’APK téléchargé et confirmer la mise à jour dans Android. **Plus tard** ferme le jeu et la demande revient au prochain lancement.
 
 Sans réseau, le jeu démarre après un délai maximal de 4,5 secondes si aucune mise à jour obligatoire n’a déjà été détectée. Une version requise connue reste obligatoire même hors ligne.
 
@@ -26,9 +26,13 @@ Le menu **Réglages** conserve la sensibilité de visée, la précision des gest
 
 Le bouton **Sac** ouvre deux panneaux en temps réel, y compris en solo. Glissez du sol vers le sac pour prendre un objet et dans l’autre sens pour le déposer. Les objets à portée sont à moins de 1,48 m et accessibles sans traverser un obstacle. Les autres agents peuvent les ramasser. Touchez une illustration pour consulter ses détails. Le bouton du bas permet de se soigner, de prendre un objet ou d’équiper une arme. L’arme en main a un contour turquoise.
 
-Le sac contient 12 cases, 18 kg au maximum et deux armes au plus. Chaque chargeur, soin, arme ou gilet prend une case. La charge ralentit les déplacements. Une mitrailleuse pèse 10,5 kg. Les chargeurs restent séparés de l’arme déposée. Le gilet bleu absorbe cinq points de dégâts.
+Le sac contient 12 cases et accepte 18 kg au maximum. Vous pouvez emporter autant d’armes que ces limites le permettent. La jauge de charge passe à l’orange puis au rouge. Touchez une arme puis **ÉQUIPER** ou faites-la glisser dans le sac. Le bouton de changement fait défiler toutes les armes. Chaque chargeur, soin, arme ou gilet prend une case. La charge ralentit les déplacements. Une mitrailleuse pèse 10,5 kg. Les chargeurs restent séparés de l’arme déposée. Le gilet bleu absorbe cinq points de dégâts.
 
 Après une élimination, vous revenez au départ en 2,5 secondes. En solo, vos objets restent dans un sac orange sur le lieu de votre mort. En le récupérant, vous remplacez votre équipement et les affaires prises entre-temps restent au sol. Le niveau, les ennemis morts et la progression des accès sont conservés pendant la mission.
+
+En revenant sans arme, cherchez la planque turquoise à environ cinq mètres du départ, à droite derrière vous. Touchez le pictogramme pour recevoir un pistolet chargé. Les monstres abandonnent la piste d’un joueur mort et reprennent leurs déplacements ou la poursuite d’un autre joueur.
+
+La maison, les marches et le sous-sol A sont rendus séparément. Une seconde caméra aligne la vue du palier avec la perspective du joueur. La marche est réversible et le regard reste libre.
 
 ## Les quatre secteurs
 
@@ -67,7 +71,7 @@ La Villa des Pins est sous la pluie, le Domaine du Lac est plus lumineux et la R
 
 Les deux MP3, les illustrations vectorielles et les banques de bruitages sont embarqués. Les crédits et les informations sur les voix de synthèse figurent dans [les crédits sonores](sound/CREDITS.txt).
 
-## Construire la version 2.4
+## Construire la version 2.5
 
 Installer Java 21, Node.js avec npm, zip, les outils Android Build Tools 35.0.0 et la plateforme Android 35. Placer le compilateur Eclipse ECJ 3.38.0 sous `$SDK/ecj.jar`. Exécuter depuis la racine du dépôt en adaptant les chemins.
 

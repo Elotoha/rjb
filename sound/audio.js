@@ -331,6 +331,22 @@ export const sound = {
       play("pulse", 0.28, null, 1.08);
       nextHeart = now + 0.44 + nearest * 0.095;
     }
+    if (p.trip?.stairs) {
+      const step = Math.floor(p.trip.progress * 24);
+      if (step !== this.lastStep) {
+        play(
+          pick("stone"),
+          0.15,
+          null,
+          0.82 + Math.random() * 0.18,
+          0,
+          "fx",
+          step % 2 ? 0.18 : -0.18,
+        );
+        play(pick("chip"), 0.059, null, 0.59, 0.12);
+        this.lastStep = step;
+      }
+    } else this.lastStep = -1;
     if (p.f && now > nextPipe) {
       const side = Math.random() > 0.5 ? 0.75 : -0.75;
       play("click2", 0.31, null, 0.48, 0, "weather", side);
@@ -503,7 +519,34 @@ export const sound = {
     play("click1", 0.24, p, 1, 0.07);
   },
   horror(kind, p, gain = 1) {
+    if (kind === "idle") {
+      if (wildlife) {
+        play(
+          ["bat_idle", "wolf_growl", "bear_growl.2", "cat_hiss"][p.k],
+          0.35,
+          p,
+          [1.21, 0.84, 0.72, 0.54][p.k],
+        );
+      }
+      play(pick("cloth"), 0.22, p, 0.63, 0.24);
+      return;
+    }
     if (kind === "claw") {
+      if (p.type === 0) {
+        play(pick("cloth"), 0.22, p, 1.54);
+        play(pick("cloth"), 0.17, p, 1.86, 0.094);
+        return;
+      }
+      if (p.type === 3) {
+        play(pick("cloth"), 0.51, p, 0.42);
+        play(pick("stone"), 0.19, p, 0.73, 0.11);
+        return;
+      }
+      if (p.type === 2) {
+        play(pick("stone"), 0.54, p, 0.64);
+        play("fall", 0.17, p, 0.63, 0.06);
+        return;
+      }
       if (p.type === 1) {
         play(pick("stone"), 0.31, p, 1.32);
         play(pick("cloth"), 0.26, p, 1.22, 0.082);

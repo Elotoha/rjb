@@ -178,6 +178,8 @@ const hidden = new Set([
   "nextBark",
   "lastSeen",
   "path",
+  "roam",
+  "turn",
   "noise",
   "goal",
   "via",

@@ -336,4 +336,50 @@ for (const type of ["guard", "elite"]) {
   wait(s, 80);
   assert.deepEqual(s.items.slice(start), drops);
 }
+for (const mode of ["solo", "coop"]) {
+  const s = world(0, mode),
+    p = join(s, "a");
+  const { interact, kg, cache } = sim.exports;
+  s.bots = [];
+  for (const k of [0, 2, 4]) {
+    const item = s.items.find((i) => i.gun?.k === k);
+    Object.assign(p, { x: item.x, z: item.z, f: item.f });
+    interact(s, p, "take" + item.uid);
+  }
+  assert.deepEqual(
+    p.inventory.map((g) => g.k),
+    [4, 2, 0, 1],
+  );
+  assert(kg(p) < 18);
+  interact(s, p, "equip2");
+  assert.equal(p.inventory[0].k, 0);
+  interact(s, p, "gun3");
+  assert.equal(s.items.at(-1).gun.k, 1);
+  interact(s, p, "swap");
+  assert.equal(p.inventory[0].k, 4);
+  while (p.inventory.length) interact(s, p, "drop");
+  Object.assign(p, { x: cache.x, z: cache.z - 0.76 });
+  assert.equal(context(s, p), "cache");
+  interact(s, p, "use");
+  assert.deepEqual(p.inventory, [{ k: 1, n: 8 }]);
+  assert.notEqual(context(s, p), "cache");
+}
+for (const type of [0, 1, 2, 3]) {
+  const s = world(0, "solo"),
+    p = join(s, "a"),
+    b = s.bots.find((b) => b.type === type);
+  s.bots = [b];
+  Object.assign(p, { f: b.f, x: 0, z: b.f === 2 ? -28 : -9, hp: 1, shield: 0 });
+  Object.assign(b, { x: 0, z: p.z - 1, a: Math.PI });
+  wait(s, type === 1 ? 80 : 2);
+  assert.equal(p.hp, 0);
+  const origin = { x: p.x, z: p.z };
+  wait(s, 100);
+  assert.equal(p.hp, 5);
+  assert(!b.chasing && !b.alert);
+  assert(
+    Math.hypot(b.x - origin.x, b.z - origin.z) > 1.5,
+    "camping monster " + type,
+  );
+}
 console.log("Simulation OK");

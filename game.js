@@ -24,6 +24,7 @@ import {
   rooms,
   walls,
   annex,
+  cache,
 } from "./sim.js";
 import { surface, shaft, atmosphere, garden } from "./atmosphere.js";
 import { sound } from "./sound/audio.js";
@@ -71,7 +72,7 @@ const renderer = new T.WebGLRenderer({
   alpha: false,
 });
 const scene = new T.Scene(),
-  camera = new T.PerspectiveCamera(64, 2, 0.05, 95);
+  camera = new T.PerspectiveCamera(64, 2, 0.008, 95);
 let resolution = 1;
 function resize(scale = resolution) {
   resolution = scale;
@@ -432,7 +433,16 @@ function build() {
     for (const x of [-10, 10]) glow(stage, x, 1.3, z, 2, 2, 0x66ccff, 0.8);
   }
   placard(stage, 0, 2.12, -29.65, "ANNEXE", "#ffd389");
-  stairEntry(stage, -10.65, 1);
+  const shelter = group(stage, cache.x, 0, cache.z);
+  part(shelter, 0, 2.66, -0.32, 3.2, 0.18, 2, 0x243b44);
+  part(shelter, 0, 1.05, 0.05, 1.83, 0.88, 0.25, 0x192f35);
+  part(shelter, 0, 1.05, -0.09, 1.56, 0.68, 0.06, 0x438883);
+  part(shelter, 0, 1.2, -0.15, 0.84, 0.16, 0.13, 0x17232c);
+  part(shelter, 0.26, 1, -0.15, 0.18, 0.32, 0.13, 0x17232c);
+  batchRigid(shelter);
+  placard(shelter, 0, 1.96, -0.24, "PLANQUE • PISTOLET", "#85ffe0");
+  glow(shelter, 0, 1.56, -0.3, 2, 1.7, 0x49ffce, 0.72);
+  stairEntry(stage, -9.48, 1);
   portal(stage, 0, -36, "↓ SOUS-SOL B");
   const lamp = (x, y, z, w, h, color) => {
     const pane = new T.Mesh(cube, new T.MeshBasicMaterial({ color }));
@@ -930,40 +940,93 @@ for (let i = 0; i < 24; i++) {
     }
   }
 }
-for (const [z, y, label] of [
-  [-8.8, -3.84, "A  /  SOUS-SOL"],
-  [1.3, 0, "MAISON"],
+// A second camera sees through the threshold with the same perspective.
+// Only the visible landing is drawn, at reduced resolution on mobile.
+const threshold = new T.WebGLRenderTarget(1, 1);
+const sight = new T.PerspectiveCamera(),
+  pixels = new T.Vector2();
+const endpoints = [];
+function aperture(parent, y, z) {
+  const mat = new T.ShaderMaterial({
+    uniforms: { vista: { value: threshold.texture }, size: { value: pixels } },
+    side: T.DoubleSide,
+    vertexShader:
+      "void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
+    fragmentShader: `uniform sampler2D vista;
+      uniform vec2 size;
+      void main(){
+       gl_FragColor=texture2D(vista,gl_FragCoord.xy/size);
+       #include <colorspace_fragment>
+      }`,
+  });
+  const opening = new T.Mesh(new T.PlaneGeometry(2.36, 2.64), mat);
+  opening.position.set(0, y + 1.32, z);
+  parent.add(opening);
+  return opening;
+}
+for (const [f, z, y] of [
+  [0, 0, 0],
+  [1, -7.68, -3.84],
 ]) {
-  part(stairShell, 0, y - 0.11, z, 2.6, 0.2, 2.8, 0x39464a);
-  placard(stairs, 0, y + 1.92, z, label, "#8effe4");
+  endpoints.push({ stair: aperture(stairs, y, z), z, y });
   const lamp = new T.PointLight(0x83ffec, 13, 7);
   lamp.position.set(0, y + 2, z);
   stairs.add(lamp);
 }
+part(stairShell, 0, 0.93, -3.84, 2.65, 0.18, 8.85, 0x243239).rotation.x =
+  -0.464;
 batchRigid(stairShell);
 function stairEntry(parent, z, side) {
-  for (const x of [-1, 1]) part(parent, x, 1.28, z, 0.13, 2.56, 0.35, 0x212e36);
-  part(parent, 0, 1.25, z, 2, 2.5, 0.1, 0x060b0f);
-  for (let i = 0; i < 5; i++)
-    part(
-      parent,
-      0,
-      0.055 + i * 0.115,
-      z + side * (0.8 - i * 0.15),
-      1.88,
-      0.11,
-      0.17,
-      0x495761,
-    );
+  const end = endpoints[side === 1 ? 0 : 1];
+  end.room = aperture(parent, 0, z);
+  end.entry = z;
+  for (const x of [-1.23, 1.23])
+    part(parent, x, 1.32, z, 0.13, 2.64, 0.24, 0x212e36);
+  part(parent, 0, 1.32, z - side * 0.16, 2.36, 2.64, 0.06, 0x0b1619);
+  part(parent, 0, 2.8, z, 2.6, 0.38, 0.22, 0x122127);
   placard(
     parent,
     0,
-    2.19,
-    z + side * 0.12,
+    2.76,
+    z + side * 0.14,
     side === 1 ? "↓ ESCALIER • A" : "↑ MAISON",
     "#83ffec",
   );
-  glow(parent, 0, 2.39, z + side * 0.18, 2, 0.28, 0x89fffe, 0.8);
+  glow(parent, 0, 2.54, z + side * 0.12, 2, 0.22, 0x89fffe, 0.7);
+}
+function landingView(p) {
+  const inside = !!p.trip?.stairs;
+  const f = inside ? Number(cos(yaw) >= 0) : p.f;
+  if (f > 1) return;
+  const end = endpoints[f];
+  const distance = (camera.position.z - end.entry) * (f ? -1 : 1);
+  end.room.visible = distance >= 0;
+  if (
+    !inside &&
+    (distance < 0 || distance > 8 || Math.abs(camera.position.x) > 7)
+  ) {
+    end.room.visible = false;
+    return;
+  }
+  // The landing behind the player is culled rather than rendering both floors.
+  const target = inside ? (f ? underground : scene) : stairs;
+  renderer.getDrawingBufferSize(pixels);
+  threshold.setSize(Math.ceil(pixels.x * 0.7), Math.ceil(pixels.y * 0.7));
+  sight.copy(camera);
+  const sign = inside ? 1 : -1;
+  sight.position.z += sign * (end.entry - end.z);
+  sight.position.y -= sign * end.y;
+  for (const e of endpoints) e.stair.visible = e.room.visible = false;
+  if (inside) {
+    const n = f ? -1 : 1;
+    renderer.clippingPlanes = [new T.Plane(new V(0, 0, n), -n * end.entry)];
+  }
+  renderer.setRenderTarget(threshold);
+  renderer.render(target, sight);
+  renderer.setRenderTarget(null);
+  renderer.clippingPlanes = [];
+  if (inside) end.stair.visible = true;
+  else end.room.visible = true;
 }
 const nearby = new Set();
 let previousFloor = 0,
@@ -990,27 +1053,15 @@ function cues(p, dt) {
   }
   const climbing = !!p.trip?.stairs;
   if (p.f !== previousFloor || climbing !== previousStairs) {
-    fade = 1;
+    fade = climbing || previousStairs ? 0 : 1;
     progress = p.trip?.progress || 0;
     previousFloor = p.f;
     previousStairs = climbing;
   }
   if (climbing)
     progress += (p.trip.progress - progress) * (1 - Math.exp(-dt * 23));
-  const approach =
-    !p.trip && Math.abs(p.x) < 0.91
-      ? p.f === 0 && p.z >= -9.48
-        ? clamp((-p.z - 8.6) / 0.88, 0, 1)
-        : p.f === 1 && p.z <= -8
-          ? clamp((p.z + 8.5) / 0.5, 0, 1)
-          : 0
-      : 0;
-  const darkness = p.trip
-    ? climbing
-      ? 0.65 *
-        Math.max(0, 1 - Math.min(p.trip.progress, 1 - p.trip.progress) * 12)
-      : Math.min(1, (1.65 - p.trip.left) * 2)
-    : 0.62 * approach;
+  const darkness =
+    p.trip && !climbing ? Math.min(1, (1.65 - p.trip.left) * 2) : 0;
   $("world").style.opacity = String(1 - Math.max(fade, darkness));
   fade = Math.max(0, fade - dt * 3);
 }
@@ -1315,7 +1366,7 @@ function cellar() {
   sectorDetails(base);
   batchRigid(base);
   for (const [x, z, a, b, end] of exits.slice(0, 8)) {
-    if (!a && b === 1) stairEntry(underground, -6.5, -1);
+    if (!a && b === 1) stairEntry(underground, -8, -1);
     else if (!a) portal(underground, x, z, "↑ SURFACE");
     else {
       portal(underground, x, z, "ASC. → " + "ABCD"[b - 1]);
@@ -1482,13 +1533,45 @@ const rim = new T.DirectionalLight(0xffe6c6, 2.4);
 rim.position.set(-2, 4, 1);
 overlay.add(rim);
 const hand = group(overlay);
-let flash;
-function dress() {
-  for (const child of hand.children) {
-    if (child.material === combinedMaterial) child.geometry.dispose();
-    if (child.isSprite) child.material.dispose();
+let flash,
+  actionPart,
+  magazinePart,
+  drawAt = -10;
+const gunFinish = new T.MeshPhongMaterial({
+  vertexColors: true,
+  shininess: 27,
+  specular: 0x41494e,
+});
+// Subtle longitudinal machining marks, shared by all five first-person models.
+const patina = texture(256, (ctx) => {
+  ctx.fillStyle = "#ededed";
+  ctx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 1200; i++) {
+    ctx.fillStyle = i % 4 ? "#30343812" : "#ffffff82";
+    ctx.fillRect(
+      Math.random() * 256,
+      Math.random() * 256,
+      2 + Math.random() * 38,
+      0.65,
+    );
   }
+});
+gunFinish.map = patina;
+function bakeMetal(node) {
+  batchRigid(node);
+  for (const m of node.children)
+    if (m.material === combinedMaterial) m.material = gunFinish;
+}
+
+function dress() {
+  hand.traverse((child) => {
+    if (child.material === gunFinish || child.material === combinedMaterial)
+      child.geometry.dispose();
+    if (child.isSprite) child.material.dispose();
+  });
   hand.clear();
+  actionPart = group(hand);
+  magazinePart = group(hand);
   const [name, sleeve, glove, metal] = styles[styleIndex];
   $("skin").textContent = "TENUE · " + name.toUpperCase() + " ›";
   const black = 0x141820;
@@ -1520,56 +1603,229 @@ function dress() {
   part(hand, -0.047, -0.015, 0.002, 0.033, 0.047, 0.107, glove, padded);
   part(hand, 0, -0.036, 0, 0.066, 0.132, 0.078, black).rotation.x = -0.19;
   part(hand, 0, 0.014, -0.079, 0.075, 0.049, 0.245, black);
-  part(hand, 0, 0.049, -0.08, 0.073, 0.052, 0.25, metal);
-  part(hand, 0, 0.078, -0.084, 0.041, 0.009, 0.222, black);
-  part(hand, 0, 0.088, -0.181, 0.009, 0.017, 0.013, 0x90ffd6);
-  for (const s of [-1, 1]) {
-    part(hand, s * 0.022, 0.088, 0.027, 0.02, 0.025, 0.027, black);
-    part(hand, s * 0.022, 0.09, 0.042, 0.008, 0.008, 0.003, 0x95ffda);
-    for (let j = 0; j < 7; j++)
+  const steel = 0x65727b,
+    edge = 0x9ca6a6,
+    iron = 0x252f35,
+    brass = 0xc8994c;
+  const barrel = (node, x, y, z, d, l, color) => {
+    part(node, x, y, z, d, l, d, color, tube).rotation.x = pi / 2;
+  };
+  const pin = (x, y, z, r, c) => {
+    part(hand, x, y, z, r, 0.008, r, c, tube).rotation.z = pi / 2;
+  };
+  const support = weapon >= 2;
+  if (!support) {
+    part(actionPart, 0, 0.049, -0.08, 0.073, 0.052, 0.25, metal);
+    part(actionPart, 0, 0.078, -0.084, 0.041, 0.009, 0.222, black);
+    part(actionPart, 0, 0.088, -0.181, 0.009, 0.017, 0.013, 0x90ffd6);
+    for (const s of [-1, 1]) {
+      part(actionPart, s * 0.022, 0.088, 0.027, 0.02, 0.025, 0.027, black);
+      part(actionPart, s * 0.022, 0.09, 0.042, 0.008, 0.008, 0.003, 0x95ffda);
+      for (let j = 0; j < 7; j++)
+        part(
+          actionPart,
+          s * 0.037,
+          0.047,
+          0.027 - j * 0.009,
+          0.003,
+          0.038,
+          0.004,
+          black,
+        );
+    }
+    for (const side of [-1, 1]) {
       part(
-        hand,
-        s * 0.037,
-        0.047,
-        0.027 - j * 0.009,
-        0.003,
-        0.038,
+        actionPart,
+        side * 0.037,
+        0.033,
+        -0.131,
         0.004,
-        black,
+        0.012,
+        0.097,
+        0x29333c,
       );
-  }
-  for (const side of [-1, 1]) {
-    part(hand, side * 0.037, 0.033, -0.131, 0.004, 0.012, 0.097, 0x29333c);
-    part(hand, side * 0.036, 0.062, -0.08, 0.003, 0.003, 0.245, 0xb0bcc2);
-    part(hand, side * 0.035, 0.001, -0.034, 0.009, 0.017, 0.041, 0x4c535c);
+      part(
+        actionPart,
+        side * 0.036,
+        0.062,
+        -0.08,
+        0.003,
+        0.003,
+        0.245,
+        0xb0bcc2,
+      );
+      part(
+        actionPart,
+        side * 0.035,
+        0.001,
+        -0.034,
+        0.009,
+        0.017,
+        0.041,
+        0x4c535c,
+      );
+      for (let i = 0; i < 4; i++)
+        part(
+          actionPart,
+          side * 0.038,
+          0.047,
+          -0.159 - i * 0.009,
+          0.004,
+          0.018,
+          0.004,
+          black,
+        );
+    }
+    part(actionPart, 0, 0.052, 0.046, 0.048, 0.035, 0.005, 0x202631);
+    part(actionPart, 0, 0.053, 0.05, 0.011, 0.011, 0.004, 0x7d848a, dome);
+    part(actionPart, 0, 0.05, -0.109, 0.047, 0.061, 0.053, 0x374047);
+    for (let i = 0; i < 3; i++)
+      part(
+        actionPart,
+        -0.006,
+        -0.047 - 0.021 * i,
+        0.061,
+        0.089,
+        0.009,
+        0.036,
+        0x101821,
+        padded,
+      );
+    part(actionPart, 0, 0.048, -0.215, 0.055, 0.05, 0.035, black);
+
+    for (let i = 0; i < 8; i++)
+      part(
+        actionPart,
+        -0.026,
+        0.075,
+        -0.04 - 0.018 * i,
+        0.003,
+        0.001,
+        0.012,
+        steel,
+      );
+    part(actionPart, 0.009, 0.076, -0.086, 0.034, 0.003, 0.054, iron);
+    part(actionPart, 0.01, 0.078, -0.087, 0.026, 0.002, 0.044, steel);
+    part(actionPart, -0.036, 0.051, -0.096, 0.004, 0.015, 0.037, iron);
+    for (const z of [-0.013, -0.064]) pin(-0.038, 0.017, z, 0.009, steel);
+    part(magazinePart, 0, -0.099, 0, 0.057, 0.091, 0.068, iron);
+    part(magazinePart, 0, -0.15, 0, 0.073, 0.018, 0.081, steel);
+  } else {
+    // Receiver and a second gloved hand under the fore-end.
+    const width = weapon === 2 ? 0.094 : weapon === 3 ? 0.14 : 0.158;
+    const base = weapon === 2 ? 0x68422b : weapon === 3 ? 0x4c584a : 0x49525b;
+    part(hand, 0, 0.02, -0.116, width, 0.123, 0.36, metal);
+    part(hand, 0, 0.086, -0.116, width * 0.88, 0.013, 0.35, iron);
+    part(hand, 0, 0.028, 0.066, width * 0.89, 0.094, 0.024, base, padded);
+    for (const side of [-1, 1]) {
+      part(hand, side * width * 0.49, 0.067, -0.12, 0.006, 0.006, 0.32, edge);
+      for (const z of [0.035, -0.09, -0.25])
+        pin(side * width * 0.5, 0.034, z, 0.017, iron);
+      for (let j = 0; j < 6; j++)
+        part(
+          hand,
+          side * width * 0.502,
+          0.052,
+          -0.15 - 0.014 * j,
+          0.004,
+          0.024,
+          0.008,
+          black,
+        ).rotation.x = 0.22;
+    }
+    part(
+      hand,
+      -0.165,
+      -0.161,
+      -0.208,
+      0.125,
+      0.51,
+      0.134,
+      sleeve,
+      padded,
+    ).rotation.set(1.02, 0, 0.65);
+    part(hand, -0.06, -0.061, -0.414, 0.133, 0.16, 0.17, glove, padded);
     for (let i = 0; i < 4; i++)
       part(
         hand,
-        side * 0.038,
-        0.047,
-        -0.159 - i * 0.009,
-        0.004,
-        0.018,
-        0.004,
-        black,
+        -0.052,
+        -0.017,
+        -0.36 - i * 0.034,
+        0.105,
+        0.093,
+        0.037,
+        glove,
+        padded,
       );
+    part(hand, -0.09, 0.009, -0.39, 0.047, 0.054, 0.126, glove, padded);
+    if (weapon === 2) {
+      barrel(hand, 0, 0.051, -0.576, 0.068, 0.62, iron);
+      barrel(hand, 0, -0.021, -0.51, 0.055, 0.48, steel);
+      part(hand, 0, 0.087, -0.571, 0.012, 0.008, 0.592, steel);
+      part(hand, 0, 0.096, -0.854, 0.012, 0.015, 0.014, 0xff7844);
+      part(actionPart, 0, -0.014, -0.431, 0.115, 0.098, 0.25, base, padded);
+      for (let i = 0; i < 12; i++)
+        barrel(actionPart, 0, -0.012, -0.32 - 0.02 * i, 0.115, 0.012, 0x99572d);
+      for (const z of [-0.83, -0.69, -0.27])
+        barrel(hand, 0, 0.051, z, 0.075, 0.016, steel);
+      part(hand, -0.049, 0.029, -0.129, 0.006, 0.047, 0.115, black);
+      barrel(magazinePart, -0.045, 0.032, -0.141, 0.03, 0.074, 0x982e1c);
+      barrel(magazinePart, -0.045, 0.032, -0.093, 0.034, 0.022, brass);
+    } else {
+      for (let i = 0; i < 14; i++)
+        part(
+          hand,
+          0,
+          0.099,
+          0.042 - i * 0.023,
+          0.086,
+          0.013,
+          0.014,
+          i % 4 ? iron : steel,
+        );
+      for (const x of [-0.041, 0.041])
+        part(hand, x, 0.135, -0.12, 0.012, 0.071, 0.036, black);
+      part(hand, 0, 0.17, -0.12, 0.091, 0.011, 0.036, iron);
+      part(hand, 0, 0.135, -0.104, 0.008, 0.008, 0.009, 0xff7752, dome);
+      if (weapon === 3) {
+        barrel(hand, 0, 0.037, -0.57, 0.074, 0.61, iron);
+        barrel(hand, 0, 0.037, -0.419, 0.121, 0.277, base);
+        for (let i = 0; i < 9; i++)
+          barrel(hand, 0, 0.037, -0.334 - i * 0.026, 0.126, 0.012, iron);
+        barrel(hand, 0, 0.037, -0.825, 0.096, 0.11, black);
+        part(hand, 0, 0.093, -0.695, 0.022, 0.091, 0.025, black);
+        part(magazinePart, -0.119, -0.078, -0.184, 0.175, 0.184, 0.198, base);
+        part(magazinePart, -0.119, 0.012, -0.184, 0.186, 0.024, 0.208, iron);
+        for (let i = 0; i < 6; i++) {
+          const x = -0.078 - i * 0.023,
+            y = 0.033 + 0.041 * sin(i * 0.58);
+          barrel(magazinePart, x, y, -0.177, 0.022, 0.104, brass);
+          barrel(magazinePart, x, y, -0.138, 0.024, 0.012, 0xe2bb70);
+          barrel(magazinePart, x, y, -0.176, 0.025, 0.023, iron);
+        }
+        part(actionPart, -0.093, 0.036, -0.052, 0.05, 0.024, 0.022, steel);
+      } else {
+        barrel(actionPart, 0, 0.021, -0.515, 0.187, 0.48, iron);
+        for (let i = 0; i < 7; i++)
+          barrel(actionPart, 0, 0.021, -0.405 - i * 0.04, 0.195, 0.017, base);
+        for (const z of [-0.318, -0.702])
+          barrel(actionPart, 0, 0.021, z, 0.193, 0.018, 0xd78d2e);
+        barrel(actionPart, 0, 0.021, -0.752, 0.204, 0.039, black);
+        part(hand, -0.092, 0.05, -0.16, 0.024, 0.057, 0.11, black);
+        for (let i = 0; i < 4; i++)
+          part(
+            hand,
+            -0.106,
+            0.054,
+            -0.127 - i * 0.018,
+            0.006,
+            0.019,
+            0.005,
+            brass,
+          );
+      }
+    }
   }
-  part(hand, 0, 0.052, 0.046, 0.048, 0.035, 0.005, 0x202631);
-  part(hand, 0, 0.053, 0.05, 0.011, 0.011, 0.004, 0x7d848a, dome);
-  part(hand, 0, 0.05, -0.109, 0.047, 0.061, 0.053, 0x374047);
-  for (let i = 0; i < 3; i++)
-    part(
-      hand,
-      -0.006,
-      -0.047 - 0.021 * i,
-      0.061,
-      0.089,
-      0.009,
-      0.036,
-      0x101821,
-      padded,
-    );
-  part(hand, 0, 0.048, -0.215, 0.055, 0.05, 0.035, black);
   if (weapon === 0) {
     part(hand, 0, 0.05, -0.36, 0.06, 0.272, 0.06, 0x263039, tube).rotation.x =
       pi / 2;
@@ -1577,33 +1833,9 @@ function dress() {
       part(hand, 0, 0.05, z, 0.065, 0.01, 0.065, black, tube).rotation.x =
         pi / 2;
   }
-  if (weapon === 2 || weapon === 3 || weapon === 4) {
-    const wide = weapon === 4 ? 0.164 : 0.12;
-    part(
-      hand,
-      0,
-      0.025,
-      -0.32,
-      wide,
-      0.125,
-      0.51,
-      weapon === 2 ? 0x784226 : metal,
-    );
-    part(
-      hand,
-      0,
-      0.043,
-      -0.66,
-      wide * 0.83,
-      0.09,
-      weapon === 4 ? 0.24 : 0.42,
-      black,
-    );
-    if (weapon === 3)
-      part(hand, -0.087, -0.048, -0.24, 0.15, 0.19, 0.18, 0x435035);
-    if (weapon === 2) part(hand, 0, -0.026, -0.59, 0.07, 0.07, 0.34, black);
-  }
-  batchRigid(hand);
+  bakeMetal(actionPart);
+  bakeMetal(magazinePart);
+  bakeMetal(hand);
   flash = glow(
     hand,
     0,
@@ -1743,6 +1975,16 @@ function drawBag() {
     "/" +
     maxKg +
     " kg";
+  const load = $("loadGauge");
+  load.value = kg(p);
+  load.style.setProperty(
+    "--load",
+    kg(p) > maxKg * 0.88
+      ? "#ff765c"
+      : kg(p) > maxKg * 0.68
+        ? "#ffcb68"
+        : "#66edcb",
+  );
   $("bagInfo").textContent =
     (p.limit || "Temps réel") +
     "   /   Vie " +
@@ -1879,24 +2121,23 @@ bag.onpointerup = (e) => {
         ? "PRENDRE"
         : d.action === "kit"
           ? "SE SOIGNER"
-          : d.action === "gun1"
+          : d.action.startsWith("gun") && d.action !== "gun0"
             ? "ÉQUIPER"
             : "";
     $("inspect").hidden = !label;
     $("inspect").textContent = label;
     $("inspect").onclick = () =>
       bagAction(
-        d.from === "ground" ? d.action : d.action === "kit" ? "heal" : "swap",
+        d.from === "ground"
+          ? d.action
+          : d.action === "kit"
+            ? "heal"
+            : "equip" + d.action.slice(3),
       );
   } else if (to && to !== d.from) {
-    const dest = over.closest("[data-action]")?.dataset.action;
-    bagAction(d.action + (d.from === "ground" && dest === "gun1" ? ":1" : ""));
-  } else if (
-    to === "held" &&
-    d.action.startsWith("gun") &&
-    self().inventory.length === 2
-  )
-    bagAction("swap");
+    bagAction(d.action);
+  } else if (to === "held" && d.action.startsWith("gun"))
+    bagAction("equip" + d.action.slice(3));
 };
 bag.onpointercancel = cancelDrag;
 
@@ -2094,8 +2335,9 @@ function effects() {
       case "reload":
         sound.reload(1, e.k, e);
         break;
+      case "equip":
       case "pickup":
-        if (me) sound.pickup(e.k);
+        if (me) sound.pickup(e.kind === "equip" ? "gun" : e.k);
         break;
       case "shot":
         if (me) kick = 0.16;
@@ -2183,7 +2425,7 @@ function actors(dt) {
     }
     if (n.root.parent !== deck(b.f)) deck(b.f).add(n.root);
     n.root.scale.y = b.low ? 0.67 : 1;
-    n.root.visible = b.f === p.f && !b.trip;
+    n.root.visible = (b.f === p.f || (p.trip?.stairs && b.f <= 1)) && !b.trip;
     if (!n.root.visible) continue;
     const q = n.root.position,
       dx = b.x - q.x,
@@ -2202,11 +2444,12 @@ function actors(dt) {
     n.body.rotation.x = 0;
     n.root.rotation.y = turnToward(n.root.rotation.y, -b.a, dt, 9);
     if (n.animate) {
-      n.animate(seconds * (b.chasing ? 1.5 : 1));
+      n.animate(seconds * (b.chasing ? 1.5 : b.resting ? 0.12 : 0.78));
       if (b.type === 0) {
         n.flight =
           (n.flight ?? 0) +
-          ((b.chasing ? 1 : 0) - (n.flight ?? 0)) * Math.min(1, dt * 9);
+          ((b.chasing ? 1 : b.resting ? 0 : 0.7) - (n.flight ?? 0)) *
+            Math.min(1, dt * 9);
         n.body.rotation.z = pi * (1 - n.flight);
         n.body.position.y =
           2.93 -
@@ -2219,7 +2462,7 @@ function actors(dt) {
           ((b.chasing ? 0 : -1.21) - n.body.rotation.x) * Math.min(1, dt * 5);
         n.body.rotation.z = 0.12 * sin(seconds * 4);
       }
-      if (b.type === 2 && !b.chasing) n.body.scale.y = 0.59;
+      if (b.type === 2 && b.resting) n.body.scale.y = 0.59;
       else n.body.scale.y = 1;
       n.stride = (n.stride || 0) + Math.hypot(dx, dz) * blend;
       if (n.stride > 0.8) {
@@ -2240,7 +2483,11 @@ function actors(dt) {
 function drawItems() {
   for (const obj of loot) if (obj) obj.visible = false;
   state.items.forEach((v, i) => {
-    if (v.f !== self().f || Math.hypot(v.x - pos.x, v.z - pos.z) > 20) return;
+    if (
+      (v.f !== self().f && !(self().trip?.stairs && v.f <= 1)) ||
+      Math.hypot(v.x - pos.x, v.z - pos.z) > 20
+    )
+      return;
     const k = v.gun?.k ?? v.kind;
     let obj = loot[i];
     if (!obj || obj.key !== k) {
@@ -2356,7 +2603,7 @@ function renderState(dt) {
       : Math.min(0.35, prev.distanceTo(pos));
   step += distance * 2.8;
   sound.listen(yaw, distance, low);
-  sound.depth(p.f);
+  sound.depth(p.trip?.stairs ? 1 : p.f);
   const seen = state.bots.some(
     (b) =>
       b.hp && b.alert && b.f === p.f && Math.hypot(p.x - b.x, p.z - b.z) < 10,
@@ -2374,6 +2621,7 @@ function renderState(dt) {
   $("alert").hidden = !seen;
   if (k !== weapon) {
     weapon = k;
+    drawAt = seconds;
     dress();
   }
   if (p.reload > 0 && reload <= 0) sound.reload(1, k);
@@ -2406,7 +2654,8 @@ function renderState(dt) {
   const c = context(state, p);
   $("use").hidden = !c || !!p.trip;
   if (c) {
-    const item = state.items[+c.slice(4)];
+    const item =
+      c === "cache" ? { kind: "gun", gun: { k: 1 } } : state.items[+c.slice(4)];
     const button = $("use");
     const lift = c.startsWith("lift");
     const icon = !lift && item.kind !== "generator";
@@ -2448,6 +2697,11 @@ function renderState(dt) {
       ? "RETOUR • " + Math.ceil(p.respawn)
       : "";
   if (p.limit && c) $("notice").textContent = p.limit;
+  if (hp && !w && !p.f && !p.trip)
+    $("notice").textContent =
+      "PLANQUE • " +
+      Math.round(Math.hypot(cache.x - p.x, cache.z - p.z)) +
+      " m";
   if (damageTime > 0 && hp && !p.trip) $("notice").textContent = damageLabel;
   damageTime -= dt;
   $("zone").textContent =
@@ -2545,6 +2799,7 @@ function radar() {
       c.fillStyle = "#5af0ee";
       c.fillRect(x - 1, (p.f === b ? (end ?? z) : z) - 1, 2, 2);
     }
+  if (!p.f) c.fillRect(cache.x - 1, cache.z - 1, 2, 2);
   c.fillStyle = "#ffda65";
   if (!p.f && state.mode !== "combat" && state.taken) c.fillRect(-1, -37, 2, 2);
   c.fillStyle = "#ff943e";
@@ -2566,14 +2821,32 @@ function drawHand() {
   if (!window.playing && mode !== "intro" && mode !== "pause") return;
   eye.aspect = camera.aspect;
   eye.updateProjectionMatrix();
-  const k = kick / 0.16,
+  const draw = Math.max(0, 1 - (seconds - drawAt) * 4.6);
+  const k = (kick / 0.16) * [0.55, 0.8, 1.3, 0.52, 1.16][weapon],
     q = sin((pi * reload) / 1.35);
+  actionPart.position.z =
+    weapon < 2
+      ? k * 0.049
+      : weapon === 2
+        ? 0.105 * sin(pi * Math.min(1, (0.16 - kick) * 6.25))
+        : weapon === 3
+          ? k * 0.04
+          : -q * 0.12;
+  magazinePart.position.y = -q * (weapon === 3 ? 0.14 : 0.101);
   hand.position.set(
     0.209 + 0.006 * sin(step),
-    -0.203 + 0.005 * cos(step * 2) - q * 0.14,
+    -0.203 +
+      0.005 * cos(step * 2) -
+      q * 0.055 -
+      draw * 0.19 -
+      (weapon >= 2 ? 0.037 : 0),
     -0.622 + 0.054 * k,
   );
-  hand.rotation.set(0.035 + 0.23 * k - 0.45 * q, 0.27, 0.68 * q);
+  hand.rotation.set(
+    0.035 + 0.18 * k + 0.16 * q - draw * 0.28,
+    weapon >= 2 ? 0.185 : 0.27,
+    0.63 * q + draw * 0.31,
+  );
   flash.visible = weapon !== 0 && kick > 0.089;
   renderer.clearDepth();
   renderer.render(overlay, eye);
@@ -2667,11 +2940,18 @@ function view() {
   camera.rotation.order = "YXZ";
   if (ride?.stairs)
     camera.position.set(
-      0,
+      pos.x,
       eyeY - 3.84 * progress + 0.018 * sin(step * 2),
       -7.68 * progress,
     );
-  camera.rotation.set(-pitch - (ride?.stairs ? 0.36 * cos(yaw) : 0), -yaw, 0);
+  camera.rotation.set(
+    -pitch -
+      (ride?.stairs
+        ? 0.39 * cos(yaw) * Math.min(1, progress * 6, (1 - progress) * 6)
+        : 0),
+    -yaw,
+    0,
+  );
 
   if (mode === "intro") {
     camera.position.set(-2.2, 1.63, 14.4);
@@ -2748,6 +3028,7 @@ function frame(now) {
         18 * Math.max(0, Math.min(1, (7 - source.distanceTo(pos)) / 2));
     });
   }
+  landingView(self());
   renderer.render(
     self().trip?.stairs ? stairs : self().f ? underground : scene,
     camera,

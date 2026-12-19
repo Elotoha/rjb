@@ -19,7 +19,11 @@ export const exits = [
   [0, -60, 3, 4, -80],
   [0, -17, 1, 3, -48],
 ];
+export const cache = { x: 4, z: 14.25, f: 0 };
 export const annex = [
+  [4, 14.7, 3, 0.32],
+  [2.6, 13.95, 0.2, 1.5],
+  [5.4, 13.95, 0.2, 1.5],
   [-12.5, -29, 1, 28],
   [12.5, -29, 1, 28],
   [0, -42, 25, 1],
@@ -469,6 +473,12 @@ export function context(s, p) {
       choice = "item" + i;
     }
   });
+  if (
+    !p.inventory.length &&
+    dist(p, cache) < 1.48 &&
+    ray(s, p, cache.x - p.x, cache.z - p.z, 1) >= 1
+  )
+    return "cache";
   return choice;
 }
 function emit(s, kind, p, k) {
@@ -503,7 +513,15 @@ function use(s, p, key) {
   p.limitUntil = s.t + 1.6;
   p.limit = "";
   const inv = p.inventory;
-  if (key === "swap" && inv.length === 2) inv.reverse();
+  if (key === "swap" && inv.length > 1) {
+    inv.push(inv.shift());
+    return emit(s, "equip", p, inv[0].k);
+  }
+  const select = /^equip(\d+)$/.exec(key);
+  if (select && inv[+select[1]]) {
+    inv.unshift(inv.splice(+select[1], 1)[0]);
+    return emit(s, "equip", p, inv[0].k);
+  }
   if (key === "vest" && p.armor) {
     s.items.push({
       uid: ++s.seq,
@@ -515,27 +533,19 @@ function use(s, p, key) {
     });
     p.armor = 0;
   }
-  if (key === "gun1" && inv[1]) {
-    inv[1].starter = false;
+  const slot = key === "drop" ? 0 : Number(/^gun(\d+)$/.exec(key)?.[1]);
+  if (inv[slot]) {
+    const [weapon] = inv.splice(slot, 1);
+    weapon.starter = false;
     s.items.push({
       uid: ++s.seq,
       x: p.x,
       z: p.z,
       f: p.f,
       kind: "gun",
-      gun: inv.pop(),
+      gun: weapon,
     });
-  }
-  if ((key === "gun0" || key === "drop") && inv.length) {
-    inv[0].starter = false;
-    s.items.push({
-      uid: ++s.seq,
-      x: p.x,
-      z: p.z,
-      f: p.f,
-      kind: "gun",
-      gun: inv.shift(),
-    });
+    return;
   }
   if (key === "kit" && p.kits) {
     p.kits--;
@@ -558,7 +568,7 @@ function use(s, p, key) {
       caliber,
     });
   }
-  const pick = /^take(\d+)(:1)?$/.exec(key);
+  const pick = /^take(\d+)$/.exec(key);
   if (key !== "use" && !pick) return;
   const idx = pick ? s.items.findIndex((v) => v.uid === Number(pick[1])) : -1;
   if (pick && (idx < 0 || !inReach(s, p, s.items[idx]))) return;
@@ -567,6 +577,13 @@ function use(s, p, key) {
     const i = +c.slice(4);
     if (locked(s, p, i)) return;
     return ride(s, p, i);
+  }
+  if (c === "cache") {
+    if (fits(p, masses[1])) {
+      inv.push(gun(1));
+      emit(s, "pickup", p, "gun");
+    }
+    return;
   }
   if (!c) return;
   const i = +c.slice(4),
@@ -609,16 +626,8 @@ function use(s, p, key) {
     p.mags.push(k);
   }
   if (v.kind === "gun") {
-    const slot = pick?.[2] && inv.length ? 1 : 0;
-    const old = inv.length === 2 ? inv[slot] : null;
-    if (!fits(p, masses[v.gun.k] - (old ? masses[old.k] : 0), old ? 0 : 1))
-      return;
-    inv.splice(slot, old ? 1 : 0, v.gun);
-    if (old) {
-      old.starter = false;
-      v.gun = old;
-      return emit(s, "pickup", p, v.kind);
-    }
+    if (!fits(p, masses[v.gun.k])) return;
+    inv.unshift(v.gun);
   }
   emit(s, "pickup", p, v.kind);
   s.items.splice(i, 1);
@@ -726,7 +735,7 @@ function shoot(s, p) {
   } else if (target) damage(s, target, guns[k][3], p);
   for (const b of s.bots)
     if (b.type !== "vip" && dist(b, p) < (k === 0 ? 2 : 11))
-      b.noise = { x: p.x, z: p.z, until: s.t + 3 };
+      b.noise = { source: p.id, x: p.x, z: p.z, until: s.t + 3 };
   if (!w.n && p.mags.includes(w.k)) p.reload = 1.35;
 }
 // Fixed navigation points at the openings and intersections of each floor.
@@ -796,7 +805,7 @@ function brain(s, b, dt, players) {
         b.nextBark = s.t + 2.6;
       }
     } else if (!b.alert) emit(s, monster ? "charge" : "alert", b, b.type);
-    b.noise = { x: target.x, z: target.z, until: s.t + 3 };
+    b.noise = { source: target.id, x: target.x, z: target.z, until: s.t + 3 };
     if (b.weapon && !b.weapon.n && b.clips && b.cd <= 0) {
       b.clips--;
       b.weapon.n = guns[b.weapon.k][1];
@@ -842,17 +851,41 @@ function brain(s, b, dt, players) {
         !p.low &&
         dist(p, b) < (p.running ? 10 : b.type === 1 ? 7 : 4),
     );
-    if (heard) b.noise = { x: heard.x, z: heard.z, until: s.t + 2 };
+    if (heard)
+      b.noise = { source: heard.id, x: heard.x, z: heard.z, until: s.t + 2 };
+  }
+  if (monster && b.noise && !s.players[b.noise.source]?.hp) {
+    b.noise = null;
+    b.via = null;
+    b.wait = 0;
+    b.holdUntil = 0;
+    b.warnedId = null;
+    b.roam = null;
   }
   const search = b.noise?.until > s.t;
   if (monster) {
     b.chasing = !!(seen || search);
-    if (!b.chasing && (b.type === 0 || b.type === 2)) {
-      b.a += dt * 0.32;
-      return;
+    if (b.chasing) b.roam = null;
+    else if (b.type !== 3 && !b.roam) {
+      // Probe open directions on this side of closed doors, favouring long paths.
+      let best = 0;
+      b.turn = (b.turn || 0) + 1;
+      for (let i = 0; i < 12; i++) {
+        const angle = b.a + b.turn * 2.4 + (i * Math.PI) / 6,
+          dx = sin(angle),
+          dz = -cos(angle);
+        const range = ray(s, b, dx, dz, [5, 6, 7][b.type], 0.31) - 0.15;
+        const score = range * (1 - 0.055 * i);
+        if (score > best) {
+          b.roam = [b.x + dx * range, b.z + dz * range];
+          best = score;
+        }
+      }
+      if (!b.roam) return;
     }
+    b.resting = !b.chasing && b.wait > 0;
   }
-  const [x, z] = search ? [b.noise.x, b.noise.z] : b.path[b.goal];
+  const [x, z] = search ? [b.noise.x, b.noise.z] : b.roam || b.path[b.goal];
   let dx = x - b.x,
     dz = z - b.z;
   const r = hypot(dx, dz);
@@ -874,6 +907,10 @@ function brain(s, b, dt, players) {
       dz = b.via.z - b.z;
     }
   } else b.via = null;
+  if (b.roam && ray(s, b, dx, dz, 1, 0.31) < 1) {
+    b.roam = null;
+    return;
+  }
   if (!search && b.wait > 0) {
     b.wait -= dt;
     b.a += dt * 0.58;
@@ -881,7 +918,11 @@ function brain(s, b, dt, players) {
   }
   if (r < 0.21) {
     if (search) b.noise = null;
-    else {
+    else if (b.roam) {
+      b.roam = null;
+      b.wait = [3.6, 1.2, 2.4][b.type] + (b.turn % 3) * 0.52;
+      emit(s, "idle", b, b.type);
+    } else {
       b.goal = (b.goal + 1) % b.path.length;
       b.wait = monster ? 0.28 : 1.22;
       if (b.type === 3 && (z === -20 || z === -26)) ride(s, b, 3);
@@ -953,12 +994,12 @@ export function step(s, inputs, dt) {
       input.fire = false;
       input.key = "";
       const t = p.trip;
+      p.x = max(-0.85, min(0.85, p.x + (input.x || 0) * dt * 1.9));
       t.progress -=
         max(-1, min(1, input.z || 0)) * dt * (input.low ? 0.24 : 0.42);
       if (t.progress >= 1 || t.progress <= 0) {
         p.f = t.progress >= 1 ? 1 : 0;
-        p.x = 0;
-        p.z = p.f ? -8.5 : -9;
+        p.z = p.f ? -8.01 : -9.47;
         p.trip = null;
       }
       continue;
