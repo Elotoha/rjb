@@ -1,5 +1,17 @@
+import { artwork } from "./inventory-art.js";
 import {
+  inReach,
+  interact,
+  sectors,
+  locked,
   species,
+  kg,
+  masses,
+  magMass,
+  slots,
+  capacity,
+  reserve,
+  maxKg,
   atAnnex,
   world,
   join,
@@ -19,6 +31,35 @@ import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 const $ = (id) => document.getElementById(id);
+const prefs = {
+  sensitivity: 100,
+  precision: 85,
+  difficulty: 1,
+  graphics: -1,
+  haptic: true,
+  eco: false,
+  sprint: true,
+  invert: false,
+};
+try {
+  Object.assign(prefs, JSON.parse(localStorage.veillePrefs || "{}"));
+} catch {}
+$("prefs").onclick = () => {
+  for (const [id, v] of Object.entries(prefs))
+    $(id)[typeof v === "boolean" ? "checked" : "value"] = v;
+  $("options").hidden = false;
+};
+$("savePrefs").onclick = () => {
+  for (const [id, v] of Object.entries(prefs))
+    prefs[id] = typeof v === "boolean" ? $(id).checked : Number($(id).value);
+  try {
+    localStorage.veillePrefs = JSON.stringify(prefs);
+  } catch {}
+  $("options").hidden = true;
+  if (mode === "intro" && prefs.difficulty !== state.difficulty) load(index);
+};
+let pingAt = 0,
+  pingMs = 0;
 const pi = Math.PI,
   sin = Math.sin,
   cos = Math.cos,
@@ -576,8 +617,8 @@ function build() {
     posts.push([x, z]);
     for (const i of [-1, 1])
       for (const j of [-1, 1]) {
-        box(x + i * 1.1, 2.7, z + j * 1.1, 0.13, 5.4, 0.13, 0x29353a);
-        obstacles.push([x + i * 1.1, z + j * 1.1, 0.13, 0.13]);
+        box(x + i * 1.1, 2.7, z + j * 0.8, 0.13, 5.4, 0.13, 0x29353a);
+        obstacles.push([x + i * 1.1, z + j * 0.8, 0.13, 0.13]);
       }
     box(x, 2.88, z, 2.65, 0.24, 2.65, 0x454d50);
     box(x, 5.35, z, 2.8, 0.22, 2.8, 0x1d282e);
@@ -703,7 +744,11 @@ const move = { x: 0, y: 0 },
 function stick(id, control) {
   const el = $(id),
     knob = el.querySelector("i");
-  let pointer = null;
+  let pointer = null,
+    downAt = 0,
+    tapAt = -1000,
+    moved = false,
+    origin;
   function drag(e) {
     if (pointer !== e.pointerId) return;
     const rect = el.getBoundingClientRect(),
@@ -711,6 +756,8 @@ function stick(id, control) {
     const x = e.clientX - rect.left - rect.width / 2,
       y = e.clientY - rect.top - rect.height / 2;
     const len = Math.max(r, Math.hypot(x, y));
+    if (Math.hypot(e.clientX - origin.x, e.clientY - origin.y) > 12)
+      moved = true;
     control.x = x / len;
     control.y = y / len;
     knob.style.transform =
@@ -719,12 +766,22 @@ function stick(id, control) {
   el.onpointerdown = (e) => {
     if (pointer !== null) return;
     pointer = e.pointerId;
+    downAt = e.timeStamp;
+    control.run = downAt - tapAt < 330;
+    tapAt = -1000;
+    moved = false;
+    origin = { x: e.clientX, y: e.clientY };
     el.setPointerCapture(pointer);
     drag(e);
+  };
+  el.onpointerup = (e) => {
+    if (pointer === e.pointerId && !moved && e.timeStamp - downAt < 230)
+      tapAt = e.timeStamp;
   };
   el.onpointermove = drag;
   el.reset = () => {
     pointer = null;
+    control.run = false;
     control.x = control.y = 0;
     knob.style.transform = "";
   };
@@ -751,10 +808,17 @@ pad.onpointermove = (e) => {
     e.clientY - finger.clientY,
   );
   const factor =
-    (1.97 + 1.19 * Math.min(1, length / (innerHeight * 0.012))) / innerHeight;
+    ((prefs.sensitivity / 100) *
+      T.MathUtils.lerp(
+        (1.97 * prefs.precision) / 100,
+        3.16,
+        Math.min(1, length / (innerHeight * 0.012)),
+      )) /
+    innerHeight;
   yaw += (e.clientX - finger.clientX) * factor;
   pitch = clamp(
-    pitch + (e.clientY - finger.clientY) * factor * 0.68,
+    pitch +
+      (e.clientY - finger.clientY) * factor * (prefs.invert ? -0.68 : 0.68),
     -1.15,
     1.15,
   );
@@ -780,6 +844,10 @@ function crouch(value) {
 $("sneak").onclick = () => crouch(!low);
 onkeydown = (e) => {
   if (!window.playing) return;
+  if (!bag.hidden) {
+    if (e.code === "Escape") closeBag();
+    return;
+  }
   keys[e.code] = 1;
   if (e.repeat || !window.playing) return;
   if (e.code === "KeyF") command("use");
@@ -1002,7 +1070,7 @@ function bunkerMaterials() {
   });
   const pieces = [];
   for (const [x, y, z, w, h, d] of [
-    [0, -0.11, -23, 21, 0.22, 35],
+    [0, -0.11, -46, 21, 0.22, 81],
     ...rooms.map(([x, z, w, d]) => [x, 1.73, z, w, 3.46, d]),
   ]) {
     const g = new T.BoxGeometry(w, h, d).translate(x, y, z);
@@ -1018,10 +1086,128 @@ function bunkerMaterials() {
   underground.add(new T.Mesh(mergeGeometries(pieces), material));
   pieces.forEach((g) => g.dispose());
 }
+function sectorDetails(base) {
+  for (const x of [-3, 3]) {
+    for (const z of [-27, -35]) {
+      for (const side of [-1, 1]) {
+        const face = x + side * 0.25;
+        part(base, face, 1.66, z, 0.06, 1.38, 3.54, 0x327481);
+        for (let i = 0; i < 8; i++) {
+          part(
+            base,
+            face + side * 0.04,
+            1.75 + Math.sin(i) * 0.27,
+            z + Math.cos(i) * 0.44,
+            0.04,
+            0.034,
+            0.89,
+            0xb5e2e5,
+          ).rotation.x = i * 0.83;
+        }
+        for (const y of [0.91, 2.38])
+          part(base, face, y, z, 0.22, 0.11, 3.75, 0xa2b4bc);
+      }
+    }
+  }
+  for (const x of [-6, 0, 6]) {
+    for (const z of [-63.6, -85.6]) {
+      part(base, x, 1.48, z, 3.9, 2.94, 0.18, 0x18202b);
+      for (let j = 0; j < 15; j++)
+        part(
+          base,
+          x - 1.8 + j * 0.26,
+          1.45,
+          z + 0.11,
+          0.055,
+          2.86,
+          0.06,
+          z === -63.6 ? 0x86909b : 0x59462f,
+        );
+    }
+  }
+
+  for (const side of [-1, 1]) {
+    for (const z of [-8, -16]) {
+      for (let j = 0; j < 3; j++)
+        part(
+          base,
+          side * (8.4 + j * 0.38),
+          2.96,
+          z,
+          0.26,
+          0.26,
+          7.8,
+          j === 0 ? 0xc46532 : 0x758188,
+        );
+      for (let i = 0; i < 5; i++)
+        part(
+          base,
+          side * 8.83,
+          2.77,
+          z + i * 1.5 - 3,
+          1.5,
+          0.1,
+          0.16,
+          0x20232b,
+        );
+    }
+    for (const z of [-28, -34, -38]) {
+      part(base, side * 9.67, 1, z, 0.52, 1.93, 2.4, 0xd4e8e4);
+      part(base, side * 9.36, 1.41, z, 0.13, 0.8, 2.14, 0x184b54);
+      glow(underground, side * 9.2, 1.45, z, 1.8, 1, 0x71fffa, 0.8);
+      for (let j = 0; j < 7; j++)
+        part(
+          base,
+          side * 9.23,
+          1.23,
+          z - 0.8 + j * 0.25,
+          0.09,
+          0.38,
+          0.095,
+          j % 2 ? 0x77de98 : 0xabe4ff,
+        );
+    }
+    for (const z of [-60, -56, -52, -48]) {
+      for (let i = 0; i < 10; i++)
+        part(
+          base,
+          side * 8.12,
+          1.56,
+          z + i * 0.4 - 1.8,
+          0.075,
+          3.12,
+          0.075,
+          0x56595c,
+        );
+      part(base, side * 9, 0.39, z, 0.91, 0.26, 2, 0x545e52);
+      part(base, side * 8.12, 1, z, 0.09, 0.12, 4, 0x737177);
+    }
+    for (const z of [-79, -73]) {
+      part(base, side * 6, 1.5, z, 2, 3, 0.55, 0x353c30);
+      for (let j = 0; j < 7; j++)
+        part(base, side * 6, 0.3 + j * 0.4, z, 2.1, 0.07, 0.63, 0x68705b);
+      glow(underground, side * 6, 2.65, z + 0.36, 1.5, 0.4, 0xff3516, 0.9);
+    }
+  }
+  for (const [z, label] of [
+    [-21.9, "A   /   ÉNERGIE"],
+    [-39, "B   /   LABO"],
+    [-63, "C   /   DÉTENTION"],
+    [-85, "D   /   DIRECTION"],
+  ])
+    placard(underground, 0, 2.45, z, label, "#ffedbc");
+  for (const [x, z, , , end] of exits.slice(8))
+    for (const v of [z, end]) {
+      part(base, x, 0.025, v, 1.5, 0.04, 1.5, 0x212c31);
+      for (let i = 0; i < 8; i++)
+        part(base, x, 0.056, v - 0.64 + i * 0.18, 1.3, 0.03, 0.044, 0x647171);
+    }
+}
+
 function cellar() {
   const base = group(underground);
   bunkerMaterials();
-  part(base, 0, 3.54, -23, 21, 0.22, 35, 0x232e35);
+  part(base, 0, 3.54, -46, 21, 0.22, 81, 0x232e35);
   for (const [x, z, w, d] of rooms) {
     part(
       base,
@@ -1036,7 +1222,7 @@ function cellar() {
     part(base, x, 0.12, z, w + 0.08, 0.22, d + 0.08, 0x1b262f);
   }
   for (const x of [-6, 0, 6])
-    for (const z of [-10, -18, -27, -36]) {
+    for (const z of [-10, -18, -27, -36, -48, -54, -60, -70, -76, -82]) {
       const color = z < -23 ? 0xff9958 : 0x58e6ff;
       part(base, x, 3.36, z, 2.4, 0.11, 0.44, 0x151c24);
       tubes.push(new V(x, 3.02, z));
@@ -1097,7 +1283,7 @@ function cellar() {
       x,
       2.66,
       z + 0.24,
-      (z === -14 ? "A" : "B") + " • " + (x + 6) / 6 + "   AUTO",
+      "ABCD"[[-14, -31, -54, -76].indexOf(z)] + " • " + (x + 6) / 6 + "   AUTO",
       "#ffde98",
     );
   }
@@ -1125,13 +1311,14 @@ function cellar() {
   }
   for (const x of [-8, -4, 4, 8])
     part(base, x, 3.17, -23, 0.21, 0.23, 33, 0x864939);
+  sectorDetails(base);
   batchRigid(base);
-  for (const [x, z, a, b] of exits) {
+  for (const [x, z, a, b, end] of exits.slice(0, 8)) {
     if (!a && b === 1) stairEntry(underground, -6.5, -1);
     else if (!a) portal(underground, x, z, "↑ SURFACE");
     else {
-      portal(underground, x, z, "ASC. → B");
-      portal(underground, x, -26, "ASC. → A");
+      portal(underground, x, z, "ASC. → " + "ABCD"[b - 1]);
+      portal(underground, x, end, "ASC. → " + "ABCD"[a - 1]);
     }
   }
 }
@@ -1451,8 +1638,261 @@ const command = (id) => {
 };
 for (const id of ["use", "swap", "drop"]) $(id).onclick = () => command(id);
 function act() {
-  if (window.playing) trigger = true;
+  if (window.playing && bag.hidden) trigger = true;
 }
+const bag = $("inventory");
+let dragItem = null,
+  bagSignature = "",
+  pageGround = 0;
+function cancelDrag() {
+  dragItem = null;
+  $("ghost").hidden = true;
+  for (const el of bag.querySelectorAll(".target"))
+    el.classList.remove("target");
+}
+function closeBag() {
+  cancelDrag();
+  bag.hidden = true;
+}
+function bagAction(action) {
+  if (socket) {
+    key = action;
+    return;
+  }
+  interact(state, self(), action);
+  renderState(0);
+  drawBag();
+}
+function drawBag() {
+  if (bag.hidden) return;
+  const p = self();
+  if (!p.hp || p.trip) {
+    closeBag();
+    return;
+  }
+  if (dragItem) return;
+  const held = [],
+    ground = [];
+  for (const [i, w] of p.inventory.entries()) {
+    held.push([
+      "gun" + i,
+      guns[w.k][0],
+      (i ? "Réserve" : "Équipé") + " · " + w.n + "/" + guns[w.k][1],
+    ]);
+  }
+  for (const k of p.mags)
+    held.push(["ammo" + k, "Chargeur", guns[k][0] + " · " + guns[k][1]]);
+  for (let j = 0; j < p.kits; j++) held.push(["kit", "Soin", "Utiliser"]);
+  if (p.armor) held.push(["vest", "Armure", "Protection · " + p.armor + "/5"]);
+  for (const v of state.items)
+    if (inReach(state, p, v)) {
+      ground.push([
+        "take" + v.uid,
+        v.gun
+          ? guns[v.gun.k][0]
+          : {
+              ammo: "Chargeur",
+              med: "Soin",
+              pack: "Sac perdu",
+              card: "Carte magnétique",
+              generator: "Générateur",
+              armor: "Armure",
+            }[v.kind],
+        v.gun
+          ? v.gun.n + " tirs · " + masses[v.gun.k] + " kg"
+          : v.kind === "pack"
+            ? v.weapons.length + " arme(s) · " + v.kits + " soin(s)"
+            : v.kind === "generator"
+              ? "Activer"
+              : v.caliber != null
+                ? guns[v.caliber][0]
+                : "Ramasser",
+      ]);
+    }
+  const pages = Math.max(1, Math.ceil(ground.length / 12));
+  pageGround = Math.min(pageGround, pages - 1);
+  const sig = JSON.stringify([
+    held,
+    ground,
+    pageGround,
+    state.card,
+    state.power,
+    p.hp,
+    p.limit,
+    p.reload > 0,
+  ]);
+  if (sig === bagSignature) return;
+  $("inspect").hidden = true;
+  $("itemInfo").textContent =
+    "Touche pour examiner · Glisse pour prendre ou déposer";
+  bagSignature = sig;
+  $("loadLabel").textContent =
+    "SUR MOI   " +
+    slots(p) +
+    "/" +
+    capacity +
+    "   ·   " +
+    kg(p).toFixed(1) +
+    "/" +
+    maxKg +
+    " kg";
+  $("bagInfo").textContent =
+    (p.limit || "Temps réel") +
+    "   /   Vie " +
+    p.hp +
+    "/5" +
+    (state.power ? "   /   Courant actif" : "") +
+    (state.card ? "   /   Carte D" : "") +
+    (p.reload ? "   /   Recharge…" : "");
+  $("pageGround").hidden = pages === 1;
+  $("pageGround").textContent = pageGround + 1 + "/" + pages + " ›";
+  for (const [el, list, empty] of [
+    [$("held"), held, "Sac vide"],
+    [
+      $("ground"),
+      ground.slice(pageGround * 12, pageGround * 12 + 12),
+      "Aucun objet à portée",
+    ],
+  ]) {
+    el.textContent = "";
+    for (const [action, title, subtitle] of list) {
+      const button = document.createElement("button");
+      button.dataset.action = action;
+      const v = action.startsWith("take")
+        ? state.items.find((i) => i.uid === Number(action.slice(4)))
+        : null;
+      const kind =
+        v?.kind ??
+        (action === "kit"
+          ? "med"
+          : action === "vest"
+            ? "armor"
+            : action.startsWith("gun")
+              ? "gun"
+              : "ammo");
+      const k = v
+        ? (v.gun?.k ?? v.caliber)
+        : kind === "gun"
+          ? p.inventory[+action.slice(3)].k
+          : Number(action.slice(4));
+      const weight =
+        kind === "gun"
+          ? masses[k]
+          : kind === "ammo"
+            ? magMass[k]
+            : kind === "armor"
+              ? 3
+              : kind === "med"
+                ? 0.48
+                : null;
+      const label =
+        title +
+        " · " +
+        subtitle +
+        (weight && !(v && v.gun) ? " · " + weight + " kg" : "");
+      button.setAttribute("aria-label", label);
+      const img = document.createElement("img");
+      img.draggable = false;
+      img.alt = "";
+      img.src = artwork(kind, k);
+      button.append(img);
+      if (action === "gun0") {
+        const badge = document.createElement("b");
+        badge.textContent = "ÉQUIPÉ";
+        button.append(badge);
+      }
+      el.append(button);
+    }
+    for (let j = list.length; j < capacity; j++)
+      el.append(document.createElement("i"));
+  }
+}
+$("bag").onclick = () => {
+  if (!window.playing || self().trip || !self().hp) return;
+  $("move").reset();
+  pad.reset();
+  trigger = false;
+  key = "";
+  for (const k in keys) keys[k] = 0;
+  bag.hidden = false;
+  pageGround = 0;
+  bagSignature = "";
+  drawBag();
+};
+$("closeBag").onclick = closeBag;
+$("pageGround").onclick = () => {
+  pageGround += 1;
+  if (
+    pageGround * 12 >=
+    state.items.filter((v) => inReach(state, self(), v)).length
+  )
+    pageGround = 0;
+  drawBag();
+};
+bag.onpointerdown = (e) => {
+  const item = e.target.closest("[data-action]");
+  if (!item || dragItem) return;
+  dragItem = {
+    id: e.pointerId,
+    x: e.clientX,
+    y: e.clientY,
+    action: item.dataset.action,
+    from: item.parentNode.id,
+  };
+  bag.setPointerCapture(e.pointerId);
+  $("ghost").replaceChildren(item.querySelector("img").cloneNode());
+  $("itemInfo").textContent = item.getAttribute("aria-label");
+  $("inspect").hidden = true;
+};
+bag.onpointermove = (e) => {
+  const d = dragItem;
+  if (!d || d.id !== e.pointerId) return;
+  if (Math.hypot(d.x - e.clientX, d.y - e.clientY) > 7) d.drag = true;
+  if (!d.drag) return;
+  const ghost = $("ghost");
+  ghost.hidden = false;
+  ghost.style.left = e.clientX + "px";
+  ghost.style.top = e.clientY + "px";
+  for (const area of bag.querySelectorAll("[data-area]"))
+    area.classList.toggle(
+      "target",
+      area.contains(document.elementFromPoint(e.clientX, e.clientY)) &&
+        area.dataset.area !== d.from,
+    );
+};
+bag.onpointerup = (e) => {
+  const d = dragItem;
+  if (!d || d.id !== e.pointerId) return;
+  const over = document.elementFromPoint(e.clientX, e.clientY);
+  const to = over?.closest("[data-area]")?.dataset.area;
+  cancelDrag();
+  if (!d.drag) {
+    const label =
+      d.from === "ground"
+        ? "PRENDRE"
+        : d.action === "kit"
+          ? "SE SOIGNER"
+          : d.action === "gun1"
+            ? "ÉQUIPER"
+            : "";
+    $("inspect").hidden = !label;
+    $("inspect").textContent = label;
+    $("inspect").onclick = () =>
+      bagAction(
+        d.from === "ground" ? d.action : d.action === "kit" ? "heal" : "swap",
+      );
+  } else if (to && to !== d.from) {
+    const dest = over.closest("[data-action]")?.dataset.action;
+    bagAction(d.action + (d.from === "ground" && dest === "gun1" ? ":1" : ""));
+  } else if (
+    to === "held" &&
+    d.action.startsWith("gun") &&
+    self().inventory.length === 2
+  )
+    bagAction("swap");
+};
+bag.onpointercancel = cancelDrag;
+
 function load(n, remote) {
   for (const obj of [
     ...loot.filter(Boolean),
@@ -1470,7 +1910,7 @@ function load(n, remote) {
   explosions = [];
   index = n;
   mission = missions[n];
-  state = remote || world(n, "solo");
+  state = remote || world(n, "solo", prefs.difficulty);
   if (!remote) {
     myId = "local";
     join(state, myId, "Agent", "#7cd481");
@@ -1533,6 +1973,7 @@ $("connect").onclick = () => {
       $("tint").value ||
       ["#8fc3be", "#bd845e", "#baad80"][Math.floor(Math.random() * 3)],
     level: index,
+    difficulty: prefs.difficulty,
   });
   disconnect();
   $("info").textContent = "Connexion…";
@@ -1540,7 +1981,12 @@ $("connect").onclick = () => {
   const ws = (socket = new WebSocket(
     "wss://veille-salles.elom75.workers.dev/room/" + room + "?" + q,
   ));
+  pingAt = pingMs = 0;
   ws.onmessage = (e) => {
+    if (e.data === "pong") {
+      if (socket === ws) pingMs = Math.round(performance.now() - pingAt);
+      return;
+    }
     if (socket !== ws) return;
     const split = e.data.indexOf(" "),
       id = e.data.slice(0, split),
@@ -1548,7 +1994,12 @@ $("connect").onclick = () => {
     $("connect").disabled = false;
     if (!r.started) {
       $("fields").hidden = $("connect").hidden = true;
-      $("roomTitle").textContent = room + " • " + r.state.mode.toUpperCase();
+      $("roomTitle").textContent =
+        room +
+        " • " +
+        r.state.mode.toUpperCase() +
+        " • " +
+        ["Facile", "Normal", "Difficile"][r.state.difficulty];
       $("info").textContent =
         Object.values(r.state.players)
           .map((p) => p.name + (p.id === r.host ? " ★" : ""))
@@ -1649,6 +2100,10 @@ function effects() {
             : "IMPACT";
           damageTime = 1.05;
           hurt = 0.45;
+          if (prefs.haptic) {
+            if (window.VeilleFeedback) window.VeilleFeedback.impact();
+            else navigator.vibrate?.(55);
+          }
         } else hit = 0.18;
         break;
       case "miss":
@@ -1730,7 +2185,25 @@ function actors(dt) {
     n.body.rotation.x = 0;
     n.root.rotation.y = turnToward(n.root.rotation.y, -b.a, dt, 9);
     if (n.animate) {
-      n.animate(seconds);
+      n.animate(seconds * (b.chasing ? 1.5 : 1));
+      if (b.type === 0) {
+        n.flight =
+          (n.flight ?? 0) +
+          ((b.chasing ? 1 : 0) - (n.flight ?? 0)) * Math.min(1, dt * 9);
+        n.body.rotation.z = pi * (1 - n.flight);
+        n.body.position.y =
+          2.93 -
+          1.46 * n.flight -
+          1.45 * Math.cos(n.body.rotation.z) +
+          0.15 * sin(seconds * 14) * n.flight;
+      }
+      if (b.type === 3) {
+        n.body.rotation.x +=
+          ((b.chasing ? 0 : -1.21) - n.body.rotation.x) * Math.min(1, dt * 5);
+        n.body.rotation.z = 0.12 * sin(seconds * 4);
+      }
+      if (b.type === 2 && !b.chasing) n.body.scale.y = 0.59;
+      else n.body.scale.y = 1;
       n.stride = (n.stride || 0) + Math.hypot(dx, dz) * blend;
       if (n.stride > 0.8) {
         n.stride = 0;
@@ -1750,14 +2223,47 @@ function actors(dt) {
 function drawItems() {
   for (const obj of loot) if (obj) obj.visible = false;
   state.items.forEach((v, i) => {
-    if (v.f !== self().f) return;
+    if (v.f !== self().f || Math.hypot(v.x - pos.x, v.z - pos.z) > 20) return;
     const k = v.gun?.k ?? v.kind;
     let obj = loot[i];
     if (!obj || obj.key !== k) {
       obj?.removeFromParent();
       obj = loot[i] = group(deck(v.f));
       obj.key = k;
-      if (v.gun) {
+      if (k === "armor" || k === "pack") {
+        part(
+          obj,
+          0,
+          0.4,
+          0,
+          0.66,
+          0.68,
+          0.39,
+          k === "armor" ? 0x277ac0 : 0xb97826,
+          padded,
+        );
+        for (const y of [0.23, 0.4, 0.57])
+          part(obj, 0, y, 0, 0.69, 0.07, 0.45, 0x243241);
+        glow(
+          obj,
+          0,
+          0.42,
+          0,
+          1.3,
+          1.3,
+          k === "armor" ? 0x229aff : 0xff9d20,
+          0.72,
+        );
+      } else if (k === "generator") {
+        part(obj, 0, 0.49, 0, 1.04, 0.98, 0.69, 0xb78827);
+        for (let j = 0; j < 6; j++)
+          part(obj, 0, 0.16 + j * 0.1, 0, 0.77, 0.048, 0.73, 0x15191a);
+        glow(obj, 0, 0.95, 0.37, 0.45, 0.45, 0xff3519, 1.4);
+      } else if (k === "card") {
+        part(obj, 0, 0.56, 0, 0.54, 0.35, 0.04, 0xa4ebff);
+        part(obj, 0, 0.63, 0, 0.54, 0.061, 0.05, 0x202530);
+        glow(obj, 0, 0.56, 0, 1.1, 1.1, 0x36efff, 0.8);
+      } else if (v.gun) {
         part(obj, 0, 0.24, 0, 0.62 + k * 0.09, 0.14, 0.17, 0x647688);
         part(obj, -0.16, 0.14, 0, 0.13, 0.25, 0.14, 0x222933);
         part(obj, 0.39, 0.25, 0, 0.34, 0.075, 0.075, 0x171d24);
@@ -1833,43 +2339,63 @@ function renderState(dt) {
   if (!p.reload && reload > 0) sound.reload(0);
   reload = p.reload;
   hp = p.hp;
-  $("health").textContent = "VIE " + hp + "/5";
+
   $("fill").style.width = hp * 20 + "%";
   $("ammo").textContent = reload
     ? "RECHARGE"
     : w
-      ? w.n + " + " + w.reserve
+      ? w.n + " + " + reserve(p, k)
       : "—";
   $("swap").textContent = w
     ? guns[k][0] + (p.inventory[1] ? " ⇄" : "")
     : "Désarmé";
+  $("shield").style.width = p.armor * 20 + "%";
+  $("mag").style.width = w ? (w.n / guns[k][1]) * 100 + "%" : "0%";
+  $("health").textContent = "♥ " + hp + "   ◆ " + p.armor;
   $("drop").disabled = !w;
+  $("bag").textContent = "SAC · " + slots(p) + "/12";
+  $("energy").style.width = p.stamina * 100 + "%";
+  $("energy").style.background = p.tired ? "#ff6441" : "#7efcd4";
+  $("move").querySelector("b").textContent = p.running ? "COURSE" : "MARCHER";
+  $("ping").textContent = !socket ? "" : pingMs ? pingMs + " ms" : "…";
+  $("ping").style.color =
+    pingMs > 220 ? "#ff6767" : pingMs > 110 ? "#ffd789" : "#94ffcf";
+  sound.tension(p, state.bots, dt);
+
   const c = context(state, p);
   $("use").hidden = !c || !!p.trip;
   if (c) {
     const item = state.items[+c.slice(4)];
-    $("use").textContent = c.startsWith("lift")
-      ? p.f
-        ? "Ascenseur • " +
-          (c === "lift0" || c === "lift1" ? "Surface" : p.f === 1 ? "B" : "A")
-        : "Descendre"
-      : item.gun
+    if (c.startsWith("lift")) {
+      const i = +c.slice(4),
+        [, , a, b] = exits[i];
+      $("use").textContent =
+        locked(state, p, i) ||
+        (i >= 8 ? "Passage • " : "Asc. • ") + sectors[p.f === a ? b : a];
+    } else
+      $("use").textContent = item.gun
         ? guns[item.gun.k][0]
-        : item.kind === "ammo"
-          ? "Munitions"
-          : "Soins";
+        : {
+            pack: "Récupérer le sac",
+            armor: "Armure",
+            ammo: "Chargeur",
+            med: "Soins",
+            generator: "Démarrer le groupe",
+            card: "Carte magnétique",
+          }[item.kind];
   }
   $("notice").textContent = p.trip
     ? p.trip.stairs
       ? "ESCALIER • MAISON / A"
-      : "ASCENSEUR • " + Math.ceil(p.trip.left)
+      : (p.trip.secret ? "PASSAGE • " : "ASCENSEUR • ") + Math.ceil(p.trip.left)
     : !hp
       ? "RETOUR • " + Math.ceil(p.respawn)
       : "";
+  if (p.limit && c) $("notice").textContent = p.limit;
   if (damageTime > 0 && hp && !p.trip) $("notice").textContent = damageLabel;
   damageTime -= dt;
   $("zone").textContent =
-    (p.f ? "SOUS-SOL " + (p.f === 1 ? "A" : "B") : mission.name) +
+    (p.f ? "ABCD"[p.f - 1] + " • " + sectors[p.f] : mission.name) +
     " • " +
     (state.mode === "solo" ? "SOLO" : Object.keys(state.players).length + "/6");
   const inside = Object.values(state.players).filter(atAnnex).length;
@@ -1880,7 +2406,11 @@ function renderState(dt) {
         ? state.mode === "solo"
           ? "Rejoins l’annexe"
           : "Annexe • " + inside + "/" + Object.keys(state.players).length
-        : "Cible en costume • Sous-sol B";
+        : !state.power
+          ? "Activer un générateur • A"
+          : !state.card
+            ? "Carte magnétique • C"
+            : "Cible en costume • D";
   $("dot").style.background = hit ? "#ff785f" : "white";
   $("wound").style.opacity = hurt * 2;
   hurt = Math.max(0, hurt - dt);
@@ -1898,6 +2428,10 @@ function renderState(dt) {
   radar();
 }
 function tick(dt) {
+  if (!bag.hidden) {
+    drawBag();
+    trigger = false;
+  }
   yaw += ((keys.ArrowRight || 0) - (keys.ArrowLeft || 0)) * dt * 2.4;
   pitch = clamp(
     pitch + ((keys.ArrowDown || 0) - (keys.ArrowUp || 0)) * dt * 1.48,
@@ -1913,11 +2447,16 @@ function tick(dt) {
     x: cos(yaw) * x + sin(yaw) * f,
     z: sin(yaw) * x - cos(yaw) * f,
     fire: trigger,
+    run: prefs.sprint && (move.run || !!keys.ShiftLeft),
     low,
     key,
   };
   if (socket) {
     if (performance.now() - lastSend >= 54 && socket.readyState === 1) {
+      if (performance.now() - pingAt > 2500) {
+        pingAt = performance.now();
+        socket.send("ping");
+      }
       socket.send(JSON.stringify(input));
       lastSend = performance.now();
       trigger = false;
@@ -1940,18 +2479,22 @@ function radar() {
     c = $("map").getContext("2d");
   c.setTransform(1, 0, 0, 1, 0, 0);
   c.clearRect(0, 0, 240, 300);
-  const scale = p.f ? 7.9 : 5;
-  c.setTransform(scale, 0, 0, scale, 120, p.f ? 330 : 216);
+  const scale = p.f >= 3 ? 6.4 : p.f ? 7.9 : 5;
+  c.setTransform(scale, 0, 0, scale, 120, p.f >= 3 ? 566 : p.f ? 330 : 216);
   c.fillStyle = "#77939c";
   for (const [x, z, w, d] of walls[p.f ? 3 : index])
     c.fillRect(x - w / 2, z - d / 2, w, d);
-  for (const [x, z, a, b] of exits)
+  for (const [x, z, a, b, end] of exits.slice(0, 8))
     if (p.f === a || p.f === b) {
       c.fillStyle = "#5af0ee";
-      c.fillRect(x - 1, (p.f === 2 && a === 1 ? -26 : z) - 1, 2, 2);
+      c.fillRect(x - 1, (p.f === b ? (end ?? z) : z) - 1, 2, 2);
     }
   c.fillStyle = "#ffda65";
   if (!p.f && state.mode !== "combat" && state.taken) c.fillRect(-1, -37, 2, 2);
+  c.fillStyle = "#ff943e";
+  for (const item of state.items)
+    if (item.kind === "pack" && p.f === item.f)
+      c.fillRect(item.x - 1, item.z - 1, 2, 2);
   c.translate(p.x, p.z);
   c.rotate(yaw);
   c.fillStyle = "white";
@@ -1980,6 +2523,7 @@ function drawHand() {
   renderer.render(overlay, eye);
 }
 function panel(screenMode) {
+  closeBag();
   mode = screenMode;
   sound.state(screenMode);
   window.playing = screenMode === "play";
@@ -2001,7 +2545,7 @@ function panel(screenMode) {
   const content = {
     intro: [
       "VEILLE",
-      "Trouve l’homme en costume au fond du sous-sol B puis rejoins l’annexe au nord.<br>Glisse sur la zone droite pour viser. Rond rouge pour tirer. Accès bleus sur la carte.",
+      "Trouve l’homme en costume dans le bunker D puis rejoins l’annexe au nord.<br>Générateur A • Carte C • Bunker D. Course par double appui sur le stick gauche.",
       "INFILTRER　›",
     ],
     pause: [
@@ -2111,6 +2655,14 @@ load(clamp(unlocked | 0, 0, 2));
 panel("intro");
 let previous = performance.now();
 function frame(now) {
+  if (
+    now > previous &&
+    now - previous <
+      (document.hidden ? 900 : !window.playing ? 48 : prefs.eco ? 32 : 15)
+  ) {
+    requestAnimationFrame(frame);
+    return;
+  }
   const dt = clamp((now - previous) / 1000, 0, 0.05);
   const elapsed = (now - previous) / 1000;
   previous = now;
@@ -2123,6 +2675,8 @@ function frame(now) {
     elapsed,
     camera,
     window.playing,
+    prefs.eco ? 0 : prefs.graphics,
+    !!self().f,
   );
   drops.setDrawRange(0, rainCount * 2);
   if (rainCount) rainfall(dt);

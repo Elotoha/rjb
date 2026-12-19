@@ -2,23 +2,40 @@
 
 Jeu d’infiltration 3D jouable hors ligne en français pour Android 8 ou plus récent. Utiliser une version à jour d’Android System WebView avec WebGL accéléré.
 
-[Télécharger Veille 2.2 pour Android](https://github.com/Elotoha/rjb/raw/main/downloads/Veille-2.2.apk)
+[Télécharger Veille 2.3 pour Android](https://github.com/Elotoha/rjb/raw/main/downloads/Veille-2.3.apk)
 
 ## Mises à jour
 
-Installer la version 2.2 manuellement depuis la version 1.2 ou antérieure pour activer la vérification. À chaque ouverture, Veille consulte le numéro publié sur GitHub. Si une version plus récente est détectée, **Mettre à jour** ouvre le téléchargement dans le navigateur. Ouvrir ensuite l’APK téléchargé et confirmer la mise à jour dans Android. **Plus tard** ferme le jeu et la demande revient au prochain lancement.
+Installer la version 2.3 manuellement depuis la version 1.2 ou antérieure pour activer la vérification. À chaque ouverture, Veille consulte le numéro publié sur GitHub. Si une version plus récente est détectée, **Mettre à jour** ouvre le téléchargement dans le navigateur. Ouvrir ensuite l’APK téléchargé et confirmer la mise à jour dans Android. **Plus tard** ferme le jeu et la demande revient au prochain lancement.
 
 Sans réseau, le jeu démarre après un délai maximal de 4,5 secondes si aucune mise à jour obligatoire n’a déjà été détectée. Une version requise connue reste obligatoire même hors ligne.
 
 ## Jouer
 
-Déplacez-vous avec le stick gauche et glissez sur la moitié droite pour viser. La caméra s’arrête dès que le doigt s’immobilise. Seul un appui direct sur le rond rouge tire au tactile. La mitrailleuse tire quatre balles par rafale si le chargeur le permet. La recharge est automatique tant qu’il reste des munitions.
+En paysage, déplacez-vous avec le stick gauche. Un glissement simple reste une marche même au-delà du cercle. Pour courir, touchez le stick une fois puis appuyez de nouveau dans les 330 ms et maintenez en glissant. La jauge verte mesure l’endurance. Après épuisement, il faut en récupérer au moins 30 %. Accroupissez-vous pour marcher discrètement.
 
-Chaque agent commence avec un pistolet. Approchez-vous d’une arme et touchez son nom pour la prendre. Avec deux armes, celle en main est échangée. Touchez l’arme équipée en bas de l’écran pour changer d’arme ou **Poser** pour la laisser sur place. La mitrailleuse lourde ralentit fortement la marche. Le lance-grenades peut tuer le tireur et ses alliés à courte distance.
+Glissez sur la moitié droite pour viser. Seul un appui sur le rond rouge tire au tactile. La mitrailleuse tire par rafale de quatre balles. La jauge jaune indique le remplissage de l’arme et le chiffre après le signe + indique les balles en réserve dans les chargeurs compatibles. Le rechargement est automatique. Le lance-grenades peut tuer le tireur et ses alliés à courte distance.
 
-Dans les trois missions, l’homme en costume patrouille dans la salle du fond du sous-sol B. Aucun marqueur ne révèle sa position. Après son élimination, le jaune indique l’annexe au nord. Contournez la villa à pied ou descendez l’escalier au fond de la maison en avançant entre les montants. Vous pouvez faire demi-tour à tout moment. Les accès sont indiqués en bleu. Dans le sous-sol A, suivez le balisage turquoise jusqu’à l’un des deux transferts vers B. Dans B, les couloirs orange mènent à l’ascenseur central qui remonte dans l’annexe. Les caisses rouges rendent de la vie, les caisses dorées donnent des munitions.
+Le menu **Réglages** conserve la sensibilité de visée, la précision des gestes fins, l’inversion verticale, la course par double appui, les vibrations et la difficulté. Le nombre de gardes est fixé à la création de la mission. En réseau, le choix de l’hôte s’applique à tous. Les profils graphiques Bas, Moyen, Élevé et Auto permettent d’adapter le rendu. L’économie de batterie limite le rendu à environ 30 images/s en qualité basse. Le mode normal vise 60 images/s selon l’appareil.
 
-Les gardes enquêtent sur les tirs et les pas proches. Accroupissez-vous pour rester discret. Les monstres restent sous terre. Les chauves-souris et les chiens peuvent profiter d’une porte ouverte. Les loups-garous et le serpent peuvent déclencher les portes, le serpent peut aussi changer de secteur par ascenseur. Les ennemis sont en nombre fini. Les corps des ennemis, les armes posées et les impacts restent pendant la partie.
+## Sac et survie
+
+Le bouton **Sac** ouvre deux panneaux en temps réel, y compris en solo. Glissez du sol vers le sac pour prendre un objet et dans l’autre sens pour le déposer. Les objets à portée sont à moins de 1,48 m et accessibles sans traverser un obstacle. Les autres agents peuvent les ramasser. Touchez une illustration pour consulter ses détails. Le bouton du bas permet de se soigner, de prendre un objet ou d’équiper une arme. L’arme en main a un contour turquoise.
+
+Le sac contient 12 cases, 18 kg au maximum et deux armes au plus. Chaque chargeur, soin, arme ou gilet prend une case. La charge ralentit les déplacements. Une mitrailleuse pèse 10,5 kg. Les chargeurs restent séparés de l’arme déposée. Le gilet bleu absorbe cinq points de dégâts.
+
+Après une élimination, vous revenez au départ en 2,5 secondes. En solo, vos objets restent dans un sac orange sur le lieu de votre mort. En le récupérant, vous remplacez votre équipement et les affaires prises entre-temps restent au sol. Le niveau, les ennemis morts et la progression des accès sont conservés pendant la mission.
+
+## Les quatre secteurs
+
+Sur chaque carte, descendez l’escalier au fond de la maison ou rejoignez l’annexe par le jardin. Les accès principaux sont en bleu. L’homme en costume n’a aucun marqueur.
+
+1. **A · Maintenance** — activez un des deux générateurs pour alimenter les accès profonds.
+2. **B · Laboratoire** — longez les vitres endommagées et cherchez les deux ascenseurs du fond. L’ascenseur central communique avec l’annexe.
+3. **C · Détention** — récupérez une carte magnétique près des cellules pour déverrouiller la suite.
+4. **D · Bunker** — franchissez les postes des gardes d’élite et cherchez la cible dans la salle du fond. Revenez dans l’annexe après son élimination.
+
+Des grilles au sol dissimulent deux raccourcis entre secteurs. Le courant et les autorisations sont partagés en réseau. Les monstres restent sous terre. Les chauves-souris attendent au plafond, les chiens réagissent aux pas, les loups-garous guettent à couvert et le serpent peut changer de secteur par ascenseur. Ils chargent à la vue ou au bruit et recherchent la dernière position détectée.
 
 ## Jouer ensemble
 
@@ -26,7 +43,7 @@ Les gardes enquêtent sur les tirs et les pas proches. Accroupissez-vous pour re
 2. Sur les autres téléphones, entrez le même nom. Le premier arrivé est marqué d’une étoile et choisit quand **Lancer**. Jusqu’à six personnes peuvent participer, même après le départ.
 3. En **Coop**, éliminez la cible et retrouvez-vous tous vivants dans l’annexe. Le tir allié est actif. Les morts reviennent au départ après 2,5 secondes. En **Combat**, le premier à éliminer dix autres joueurs gagne. Les éliminations de gardes et les suicides ne comptent pas.
 
-Les joueurs ressemblent aux gardes, avec une petite touche de couleur sur la tenue. Aucun nom ne flotte au-dessus des personnages. Le menu pause affiche les participants, mais la simulation continue en réseau. Si l’hôte quitte le salon, le joueur suivant prend la main.
+La latence approximative est affichée en millisecondes. Les joueurs ressemblent aux gardes, avec une petite touche de couleur sur la tenue. Aucun nom ne flotte au-dessus des personnages. Le menu pause affiche les participants, mais la simulation continue en réseau. Si l’hôte quitte le salon, le joueur suivant prend la main.
 
 Le nom de salle est la seule clé d’accès. Choisissez un nom difficile à deviner et évitez les données personnelles. Le Worker reçoit le nom de salle, le pseudo, la couleur et les commandes. Une salle existe en mémoire pendant la session. Une fois la dernière connexion fermée ou le serveur redémarré, elle est réinitialisée. Le solo reste disponible hors connexion.
 
@@ -42,11 +59,11 @@ Le menu **Son**, accessible depuis l’accueil et la pause, permet de régler s�
 
 **The Glass Corridor** et **La règle du silence** alternent uniquement en mission, à la fin de chaque morceau et au début d’une nouvelle tentative. La pause suspend la lecture. Les alertes radio en français atténuent la musique. Au casque, le déplacement des gardes est audible en stéréo. Les murs étouffent les sons. Les bruitages varient entre herbe, dalles, parquet et tapis.
 
-La Villa des Pins est sous la pluie, le Domaine du Lac est plus lumineux et la Résidence des Brumes est enveloppée de brouillard. La résolution, le nombre de particules et la fréquence de calcul des ombres s’adaptent à la cadence de rendu. Les gardes ralentissent, marquent des pauses et prennent le temps de faire demi-tour.
+La Villa des Pins est sous la pluie, le Domaine du Lac est plus lumineux et la Résidence des Brumes est enveloppée de brouillard. En mode automatique, la résolution, le nombre de particules et la fréquence de calcul des ombres s’adaptent à la cadence de rendu. Les gardes ralentissent, marquent des pauses et prennent le temps de faire demi-tour.
 
-Les deux MP3 et les 58 sons de la banque sont embarqués. Les crédits et les informations sur les voix de synthèse figurent dans [les crédits sonores](sound/CREDITS.txt).
+Les deux MP3, les illustrations vectorielles et les banques de bruitages sont embarqués. Les crédits et les informations sur les voix de synthèse figurent dans [les crédits sonores](sound/CREDITS.txt).
 
-## Construire la version 2.2
+## Construire la version 2.3
 
 Installer Java 21, Node.js avec npm, zip, les outils Android Build Tools 35.0.0 et la plateforme Android 35. Placer le compilateur Eclipse ECJ 3.38.0 sous `$SDK/ecj.jar`. Exécuter depuis la racine du dépôt en adaptant les chemins.
 
@@ -62,6 +79,6 @@ Le script produit `build/Veille.apk` signé avec une clé de développement loca
 
 Pour chaque livraison, augmenter les attributs Android `versionCode` et `versionName`, puis exécuter `./build.sh --release` avec Python 3 disponible. La commande compare la signature à celle de la version 1.2 et prépare le nouvel APK et `downloads/latest.txt`. Publier ces deux fichiers ensemble avec le code sur la branche `main`. Vérifier ensuite que le lien de téléchargement de la nouvelle version retourne bien le fichier signé.
 
-La page de jeu compilée se trouve dans `build/assets`. Dans un navigateur, ZQSD ou WASD déplacent le personnage, les flèches orientent la caméra, E déclenche le tir, F interagit, R change d’arme, G pose l’arme, C bascule la posture et Échap met en pause.
+La page de jeu compilée se trouve dans `build/assets`. Dans un navigateur, ZQSD ou WASD déplacent le personnage, Maj active la course, les flèches orientent la caméra, E déclenche le tir, F interagit, R change d’arme, G pose l’arme, C bascule la posture et Échap met en pause.
 
 Le moteur Three.js est distribué sous licence MIT. Sa licence est incluse dans les ressources de l’APK.

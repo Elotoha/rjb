@@ -3,15 +3,21 @@ export const guns = [
   ["Silencieux", 10, 0.96, 1, 0.29],
   ["Pistolet", 8, 1, 2, 0.26],
   ["Chasse", 5, 0.78, 2, 0.71],
-  ["Mitrailleuse", 36, 0.48, 1, 0.47],
+  ["Mitrailleuse", 36, 0.73, 1, 0.47],
   ["Grenade", 3, 0.67, 5, 1.1],
 ];
 export const species = ["Chauve-souris", "Chien", "Loup-garou", "Serpent"];
 export const exits = [
   [0, -9, 0, 1],
   [0, -36, 0, 2],
-  [-6, -20, 1, 2],
-  [6, -20, 1, 2],
+  [-6, -20, 1, 2, -26],
+  [6, -20, 1, 2, -26],
+  [-6, -37, 2, 3, -47],
+  [6, -37, 2, 3, -47],
+  [-6, -61, 3, 4, -69],
+  [6, -61, 3, 4, -69],
+  [0, -60, 3, 4, -80],
+  [0, -17, 1, 3, -48],
 ];
 export const annex = [
   [-12.5, -29, 1, 28],
@@ -51,6 +57,31 @@ for (const [x, z, length] of [
   [8.65, -34.9, 2.7],
 ])
   rooms.push([x, z, length, 0.34]);
+export const sectors = [
+  "Surface",
+  "Maintenance",
+  "Laboratoire",
+  "Détention",
+  "Bunker",
+];
+export const gateFloor = (i) => 1 + Math.floor(i / 3);
+for (const z of [-54, -76]) {
+  rooms.push(
+    [-10.3, z, 0.6, 20],
+    [10.3, z, 0.6, 20],
+    [0, z - 10, 21, 0.5],
+    [0, z + 10, 21, 0.5],
+  );
+  for (const x of [-9, -3, 3, 9]) rooms.push([x, z, 2, 0.35]);
+  for (const x of [-6, 0, 6]) gates.push([x, z, 4, 0.35]);
+  for (const x of [-3, 3]) rooms.push([x, z, 0.4, 12]);
+  if (z === -54)
+    for (const x of [-9, 9])
+      for (const offset of [-6, -2, 2, 6]) rooms.push([x, z + offset, 2, 0.22]);
+  else
+    for (const x of [-6, 6])
+      rooms.push([x, z - 3, 2, 0.55], [x, z + 3, 2, 0.55]);
+}
 export const walls = [
   ...layouts.map((l) => l.walls.filter((_, i) => i !== 2).concat(annex)),
   rooms,
@@ -58,11 +89,24 @@ export const walls = [
 ];
 const { sin, cos, hypot, abs, min, max, atan2, PI } = Math;
 const dist = (a, b) => (a.f === b.f ? hypot(a.x - b.x, a.z - b.z) : Infinity);
-export function ray(s, p, dx, dz, maxD = 40, r = 0, ignoreDoors = false) {
+export function ray(
+  s,
+  p,
+  dx,
+  dz,
+  maxD = 40,
+  r = 0,
+  ignoreDoors = false,
+  shot = null,
+) {
   const ix = 1 / (dx || 1e-8),
     iz = 1 / (dz || 1e-8);
   const blocks = walls[p.f ? 3 : s.level];
-  for (let i = 0; i < blocks.length + (p.f && !ignoreDoors ? 6 : 0); i++) {
+  for (
+    let i = 0;
+    i < blocks.length + (p.f && !ignoreDoors ? gates.length : 0);
+    i++
+  ) {
     if (i >= blocks.length && s.lifted[i - blocks.length] >= 1) continue;
     const [x, z, w, d] =
       i < blocks.length ? blocks[i] : gates[i - blocks.length];
@@ -71,6 +115,21 @@ export function ray(s, p, dx, dz, maxD = 40, r = 0, ignoreDoors = false) {
       a = (w / 2 + r) * abs(ix),
       b = (d / 2 + r) * abs(iz);
     const t = max(0, u - a, v - b);
+    if (p.f === 3 && r > 0 && i === 0) {
+      const edge = 8.08 - r;
+      if (dx > 0) maxD = min(maxD, max(0, (edge - p.x) / dx));
+      if (dx < 0) maxD = min(maxD, max(0, (-edge - p.x) / dx));
+    }
+    if (
+      shot &&
+      !p.f &&
+      d === 1 &&
+      w >= 2 &&
+      z >= 5 &&
+      z <= 10 &&
+      shot.eye + shot.slope * (shot.slope >= 0 ? t : min(u + a, v + b)) > 1.84
+    )
+      continue;
     if (t <= min(u + a, v + b)) maxD = min(t, maxD);
   }
   return maxD;
@@ -85,10 +144,48 @@ function move(s, p, x, z) {
 }
 export const atAnnex = (p) =>
   p.hp && !p.f && p.z < -30.4 && p.z > -40 && abs(p.x) < 7;
-const gun = (k) => ({ k, n: guns[k][1], reserve: guns[k][1] * 3 });
-export function world(level, mode) {
+const gun = (k) => ({ k, n: guns[k][1] });
+export const masses = [1.15, 0.9, 3.3, 10.5, 5.1],
+  magMass = [0.23, 0.21, 0.4, 1.35, 1.05];
+export const capacity = 12,
+  maxKg = 18;
+export const slots = (p) =>
+  p.inventory.length + p.kits + p.mags.length + Number(!!p.armor);
+export const kg = (p) =>
+  p.inventory.reduce((n, w) => n + masses[w.k], 0) +
+  p.kits * 0.48 +
+  p.mags.reduce((n, k) => n + magMass[k], 0) +
+  (p.armor ? 3 : 0);
+export const reserve = (p, k) =>
+  p.mags.filter((m) => m === k).length * guns[k][1];
+function fits(p, weight, extra = 1) {
+  if (slots(p) + extra > capacity || kg(p) + weight > maxKg) {
+    p.limit = slots(p) + extra > capacity ? "Sac plein" : "Trop lourd";
+    return false;
+  }
+  return true;
+}
+function spill(s, p, contents) {
+  for (const gun of contents.weapons)
+    s.items.push({ uid: ++s.seq, x: p.x, z: p.z, f: p.f, kind: "gun", gun });
+  for (const caliber of contents.mags)
+    s.items.push({
+      uid: ++s.seq,
+      x: p.x,
+      z: p.z,
+      f: p.f,
+      kind: "ammo",
+      caliber,
+    });
+  for (let i = 0; i < contents.kits; i++)
+    s.items.push({ uid: ++s.seq, x: p.x, z: p.z, f: p.f, kind: "med" });
+}
+export function world(level, mode, difficulty = 1) {
   const s = {
     level,
+    difficulty,
+    power: false,
+    card: false,
     mode,
     t: 0,
     players: {},
@@ -115,7 +212,10 @@ export function world(level, mode) {
       wait: 0,
       id: "b" + s.bots.length,
     });
-  for (const [x, z, b, d] of layouts[level].routes)
+  for (const [x, z, b, d] of layouts[level].routes.slice(
+    0,
+    difficulty === 0 ? 1 : undefined,
+  ))
     bot(
       "guard",
       0,
@@ -137,19 +237,94 @@ export function world(level, mode) {
   );
   bot(
     "vip",
-    2,
+    4,
     [
-      [-8, -37.4],
-      [-4.3, -37.4],
-      [-4.3, -38.7],
-      [-8, -38.7],
+      [-8, -83],
+      [-4, -83],
+      [-4, -84],
+      [-8, -84],
+    ],
+    1,
+  );
+  bot(
+    "elite",
+    4,
+    [
+      [0, -72],
+      [0, -82],
+    ],
+    4,
+  );
+  if (difficulty > 0)
+    bot(
+      "elite",
+      4,
+      [
+        [8, -81],
+        [8, -71],
+      ],
+      4,
+    );
+  if (difficulty === 2) {
+    bot(
+      "guard",
+      0,
+      [
+        [9, -18],
+        [-9, -18],
+      ],
+      2,
+    );
+    bot(
+      "guard",
+      0,
+      [
+        [6, -8],
+        [-6, -8],
+      ],
+      2,
+    );
+    bot(
+      "elite",
+      4,
+      [
+        [-8, -82],
+        [-8, -72],
+      ],
+      4,
+    );
+  }
+  bot(
+    2,
+    3,
+    [
+      [0, -56],
+      [0, -51],
+    ],
+    7,
+  );
+  bot(
+    1,
+    3,
+    [
+      [-6, -57],
+      [-6, -55],
+    ],
+    3,
+  );
+  bot(
+    0,
+    3,
+    [
+      [6, -51],
+      [6, -53],
     ],
     1,
   );
   for (const [k, f, x, z] of [
     [0, 1, -6, -10],
-    [0, 2, 6, -36],
-    [1, 1, 0, -18],
+    [0, 2, 6, -32],
+    [1, 1, 1.6, -13],
     [1, 2, -6, -30.4],
     [2, 1, -6, -14.8],
     [2, 2, 0, -30.4],
@@ -169,7 +344,7 @@ export function world(level, mode) {
     3,
     2,
     [
-      [6, -33],
+      [6, -32.6],
       [6, -26],
       [6, -9],
       [6, -20],
@@ -177,6 +352,19 @@ export function world(level, mode) {
     28,
   );
   for (const [f, x, z, k] of [
+    [1, -6, -17, "generator"],
+    [1, 6, -12, "generator"],
+    [3, -6, -52, "card"],
+    [3, 6, -57, "card"],
+    [3, 0, -57, "med"],
+    [3, 6, -50, "ammo"],
+    [4, 0, -73, "ammo"],
+    [4, 6, -82, "med"],
+    [0, 0, 13.4, "armor"],
+    [1, 6, -9, "armor"],
+    [2, 0, -33, "armor"],
+    [3, -6, -58, "armor"],
+    [4, 6, -71, "armor"],
     [0, 1, 11, 0],
     [0, -1, 11, 2],
     [0, 3, 12, 3],
@@ -192,12 +380,23 @@ export function world(level, mode) {
     [0, 0, -28, "med"],
   ])
     s.items.push({
+      uid: ++s.seq,
       x,
       z,
       f,
       kind: typeof k === "number" ? "gun" : k,
       gun: typeof k === "number" ? gun(k) : null,
     });
+  for (const item of [...s.items])
+    if (item.gun)
+      s.items.push({
+        uid: ++s.seq,
+        kind: "ammo",
+        caliber: item.gun.k,
+        x: item.x + 0.43,
+        z: item.z + 0.28,
+        f: item.f,
+      });
   return s;
 }
 const spawn = (p, s) => {
@@ -214,6 +413,9 @@ const spawn = (p, s) => {
           ? 12.42
           : 11.44,
     f: 0,
+    stamina: 1,
+    running: false,
+    tired: false,
     hp: 5,
     shield: 1.6,
     reload: 0,
@@ -232,6 +434,9 @@ export function join(s, id, name, color) {
     name,
     color,
     inventory: [{ ...gun(1), starter: true }],
+    mags: [1, 1, 1],
+    armor: 0,
+    kits: 1,
     score: 0,
     a: 0,
     pitch: 0,
@@ -245,7 +450,7 @@ export function context(s, p) {
     choice = "";
   exits.forEach(([x, z, a, b], i) => {
     if (i === 0) return;
-    const d = hypot(p.x - x, p.z - (a === 1 && p.f === 2 ? -26 : z));
+    const d = hypot(p.x - x, p.z - (p.f === b ? (exits[i][4] ?? z) : z));
     if ((p.f === a || p.f === b) && d < best) {
       best = d;
       choice = "lift" + i;
@@ -253,7 +458,10 @@ export function context(s, p) {
   });
   s.items.forEach((v, i) => {
     const d = dist(p, v);
-    if (d < best && ray(s, p, v.x - p.x, v.z - p.z, 1) >= 1) {
+    if (
+      (d < best || (v.kind === "pack" && d <= best)) &&
+      ray(s, p, v.x - p.x, v.z - p.z, 1) >= 1
+    ) {
       best = d;
       choice = "item" + i;
     }
@@ -267,37 +475,137 @@ function ride(s, p, i) {
   const [x, z, a, b] = exits[i];
   p.trip = {
     f: p.f === a ? b : a,
+    secret: i >= 8,
     left: 1.65,
     x,
-    z: a === 1 && p.f === 1 ? -26 : z,
+    z: p.f === a ? (exits[i][4] ?? z) : z,
   };
   emit(s, "lift", p, i);
 }
+export function locked(s, p, i) {
+  if (p.f !== exits[i][2]) return "";
+  if (i >= 4 && !s.power) return "Générateur requis • A";
+  if (i >= 6 && i <= 8 && !s.card) return "Carte requise • C";
+  return "";
+}
+export function inReach(s, p, v) {
+  return dist(p, v) <= 1.48 && ray(s, p, v.x - p.x, v.z - p.z, 1) >= 1;
+}
+export function interact(s, p, key) {
+  if (!p.hp || p.trip || s.winner) return;
+  use(s, p, key);
+}
 function use(s, p, key) {
   if (p.reload || p.burst || p.trip) return;
+  p.limitUntil = s.t + 1.6;
+  p.limit = "";
   const inv = p.inventory;
   if (key === "swap" && inv.length === 2) inv.reverse();
-  if (key === "drop" && inv.length) {
-    inv[0].starter = false;
-    s.items.push({ x: p.x, z: p.z, f: p.f, kind: "gun", gun: inv.shift() });
+  if (key === "vest" && p.armor) {
+    s.items.push({
+      uid: ++s.seq,
+      x: p.x,
+      z: p.z,
+      f: p.f,
+      kind: "armor",
+      points: p.armor,
+    });
+    p.armor = 0;
   }
-  if (key !== "use") return;
-  const c = context(s, p);
-  if (c.startsWith("lift")) return ride(s, p, +c.slice(4));
+  if (key === "gun1" && inv[1]) {
+    inv[1].starter = false;
+    s.items.push({
+      uid: ++s.seq,
+      x: p.x,
+      z: p.z,
+      f: p.f,
+      kind: "gun",
+      gun: inv.pop(),
+    });
+  }
+  if ((key === "gun0" || key === "drop") && inv.length) {
+    inv[0].starter = false;
+    s.items.push({
+      uid: ++s.seq,
+      x: p.x,
+      z: p.z,
+      f: p.f,
+      kind: "gun",
+      gun: inv.shift(),
+    });
+  }
+  if (key === "kit" && p.kits) {
+    p.kits--;
+    s.items.push({ uid: ++s.seq, x: p.x, z: p.z, f: p.f, kind: "med" });
+  }
+  if (key === "heal" && p.kits && p.hp < 5) {
+    p.kits--;
+    p.hp = 5;
+  }
+  const mag = /^ammo(\d+)$/.exec(key);
+  if (mag && p.mags.includes(+mag[1])) {
+    const caliber = +mag[1];
+    p.mags.splice(p.mags.indexOf(caliber), 1);
+    s.items.push({
+      uid: ++s.seq,
+      x: p.x,
+      z: p.z,
+      f: p.f,
+      kind: "ammo",
+      caliber,
+    });
+  }
+  const pick = /^take(\d+)(:1)?$/.exec(key);
+  if (key !== "use" && !pick) return;
+  const idx = pick ? s.items.findIndex((v) => v.uid === Number(pick[1])) : -1;
+  if (pick && (idx < 0 || !inReach(s, p, s.items[idx]))) return;
+  const c = pick ? "item" + idx : context(s, p);
+  if (c.startsWith("lift")) {
+    const i = +c.slice(4);
+    if (locked(s, p, i)) return;
+    return ride(s, p, i);
+  }
   if (!c) return;
   const i = +c.slice(4),
     v = s.items[i];
-  if (v.kind === "med") {
-    if (p.hp >= 5) return;
-    p.hp = 5;
+  if (v.kind === "armor") {
+    if (p.armor || !fits(p, 3)) return;
+    p.armor = v.points || 5;
   }
+  if (v.kind === "pack") {
+    if (p.armor) {
+      s.items.push({
+        uid: ++s.seq,
+        x: p.x,
+        z: p.z,
+        f: p.f,
+        kind: "armor",
+        points: p.armor,
+      });
+      p.armor = 0;
+    }
+    spill(s, p, { weapons: inv, mags: p.mags, kits: p.kits });
+    p.inventory = v.weapons;
+    p.mags = v.mags;
+    p.kits = v.kits;
+  }
+  if (v.kind === "med") {
+    if (!fits(p, 0.48)) return;
+    p.kits++;
+  }
+  if (v.kind === "generator") s.power = true;
+  if (v.kind === "card") s.card = true;
   if (v.kind === "ammo") {
-    if (!inv.length) return;
-    for (const w of inv) w.reserve += guns[w.k][1] * 2;
+    const k = v.caliber ?? inv[0]?.k;
+    if (k === undefined || !fits(p, magMass[k])) return;
+    p.mags.push(k);
   }
   if (v.kind === "gun") {
-    const old = inv.length === 2 ? inv.shift() : null;
-    inv.unshift(v.gun);
+    const slot = pick?.[2] && inv.length ? 1 : 0;
+    const old = inv.length === 2 ? inv[slot] : null;
+    if (!fits(p, masses[v.gun.k] - (old ? masses[old.k] : 0), old ? 0 : 1))
+      return;
+    inv.splice(slot, old ? 1 : 0, v.gun);
     if (old) {
       old.starter = false;
       v.gun = old;
@@ -308,14 +616,33 @@ function use(s, p, key) {
 }
 function damage(s, p, n, by) {
   if (s.winner || !p.hp || p.trip || (p.shield > 0 && by !== p)) return;
+  if (p.armor > 0) {
+    const blocked = min(n, p.armor);
+    n -= blocked;
+    p.armor -= blocked;
+  }
   p.hp = max(0, p.hp - n);
   emit(s, "hit", p, typeof by?.type === "number" ? by.type : -1);
   if (p.hp) return;
   emit(s, "fall", p);
   if (p.type === "vip") s.taken = true;
   if (p.inventory) {
-    if (s.mode === "solo") s.winner = "dead";
-    else p.respawn = 2.5;
+    if (s.mode === "solo" && (p.kits || p.inventory.length || p.mags.length)) {
+      s.items.push({
+        uid: ++s.seq,
+        x: p.x,
+        z: p.z,
+        f: p.f,
+        kind: "pack",
+        weapons: p.inventory.splice(0),
+        kits: p.kits,
+        mags: p.mags.splice(0),
+      });
+      p.kits = 0;
+    }
+    p.running = false;
+    p.moving = false;
+    p.respawn = 2.5;
     if (s.mode === "combat" && by?.inventory && by !== p && ++by.score >= 10)
       s.winner = by.name;
   }
@@ -328,7 +655,8 @@ function shoot(s, p) {
   w.n--;
   emit(s, "shot", p, k);
   const actors = [...s.bots, ...Object.values(s.players)];
-  let d = ray(s, p, dx, dz, 22),
+  const shot = { eye: p.low ? 1.05 : 1.6, slope: -Math.tan(p.pitch) };
+  let d = ray(s, p, dx, dz, 22, 0, false, shot),
     target = null;
   const eye = p.low ? 1.05 : 1.6;
   if (p.pitch > 0) d = min(d, eye / Math.tan(p.pitch));
@@ -343,8 +671,8 @@ function shoot(s, p) {
       t > d ||
       abs(x * dz - z * dx) > 0.45 + t * (k === 2 ? 0.116 : 0.02) ||
       h < -0.2 ||
-      h > (b.type === 3 ? 3 : 2.1) ||
-      ray(s, p, x, z, 1) < 1
+      h > (b.type === 3 || b.type === 0 ? 3.36 : 2.1) ||
+      ray(s, p, x, z, 1, 0, false, { eye, slope: shot.slope * t }) < 1
     )
       continue;
     if (k === 2) {
@@ -370,19 +698,23 @@ function shoot(s, p) {
         damage(s, b, dist(impact, b) < 2.65 ? 10 : 3, p);
   } else if (target) damage(s, target, guns[k][3], p);
   for (const b of s.bots)
-    if (b.type === "guard" && dist(b, p) < (k === 0 ? 2 : 11))
+    if (b.type !== "vip" && dist(b, p) < (k === 0 ? 2 : 11))
       b.noise = { x: p.x, z: p.z, until: s.t + 3 };
-  if (!w.n && w.reserve) p.reload = 1.35;
+  if (!w.n && p.mags.includes(w.k)) p.reload = 1.35;
 }
 // Fixed navigation points at the openings and intersections of each floor.
 function detour(s, b, x, z) {
   const grid = b.f ? [-6, 0, 6] : [-10.6, -6, 0, 6, 10.6];
   const rows =
-    b.f === 1
-      ? [-7.5, -20.9]
-      : b.f === 2
-        ? [-25, -38]
-        : [12, 7, 3, -2, -8, -13, -18, -27, -32];
+    b.f === 4
+      ? [-84, -81, -77, -75, -71, -68]
+      : b.f === 3
+        ? [-62, -56, -52, -46]
+        : b.f === 1
+          ? [-7.5, -20.9]
+          : b.f === 2
+            ? [-25, -38]
+            : [12, 7, 3, -2, -8, -13, -18, -27, -32];
   const points = rows.flatMap((z) => grid.map((x) => ({ x, z })));
   if (!b.f)
     for (const x of [-6, 0, 6]) for (const z of [-5, 1]) points.push({ x, z });
@@ -406,8 +738,7 @@ function brain(s, b, dt, players) {
     tower = b.type === "tower";
   b.cd -= dt;
   const visible = (p) =>
-    monster ||
-    dist(b, p) < 1.9 ||
+    dist(b, p) < (monster ? 1.2 : 1.9) ||
     b.alert ||
     Math.cos(atan2(p.x - b.x, b.z - p.z) - b.a) > 0.7;
   const target = players
@@ -416,7 +747,7 @@ function brain(s, b, dt, players) {
         p.hp &&
         !p.trip &&
         b.f === p.f &&
-        (monster || !p.f) &&
+        (monster || b.type === "elite" || !p.f) &&
         dist(b, p) < (tower ? 12 : 10) * (p.low ? 0.77 : 1) &&
         visible(p) &&
         ray(s, b, p.x - b.x, p.z - b.z, 1) >= 1,
@@ -445,13 +776,25 @@ function brain(s, b, dt, players) {
       : -Math.sign(b.x) * (2.06 + 0.54 * sin(s.t * 0.65));
     return;
   }
-  if (!seen && b.type === "guard") {
+  if (!seen && (monster || b.type === "guard" || b.type === "elite")) {
     const heard = players.find(
-      (p) => p.hp && p.moving && !p.low && dist(p, b) < 4,
+      (p) =>
+        p.hp &&
+        !p.trip &&
+        p.moving &&
+        !p.low &&
+        dist(p, b) < (p.running ? 10 : b.type === 1 ? 7 : 4),
     );
     if (heard) b.noise = { x: heard.x, z: heard.z, until: s.t + 2 };
   }
   const search = b.noise?.until > s.t;
+  if (monster) {
+    b.chasing = !!(seen || search);
+    if (!b.chasing && (b.type === 0 || b.type === 2)) {
+      b.a += dt * 0.32;
+      return;
+    }
+  }
   const [x, z] = search ? [b.noise.x, b.noise.z] : b.path[b.goal];
   let dx = x - b.x,
     dz = z - b.z;
@@ -492,7 +835,9 @@ function brain(s, b, dt, players) {
   b.a += max(-dt * 4, min(dt * 4, atan2(sin(diff), cos(diff))));
   if (seen && (!monster || r < 0.84)) return;
   const speed = monster
-    ? [2.4, 2.7, 1.9, 1.48][b.type]
+    ? b.chasing
+      ? [4.4, 5, 4.2, 3.3][b.type]
+      : 1.25
     : search
       ? 2
       : b.type === "vip"
@@ -521,22 +866,30 @@ export function step(s, inputs, dt) {
     const near = [...players, ...s.bots].some(
       (b) =>
         b.hp &&
-        b.f &&
+        b.f === gateFloor(i) &&
         abs(b.z - z) < 1.8 &&
         abs(b.x - x) < 2.1 &&
-        (b.inventory || b.type >= 2 || (was && abs(b.z - z) < 0.6)),
+        (b.inventory ||
+          b.type === "elite" ||
+          b.type >= 2 ||
+          (was && abs(b.z - z) < 0.6)),
     );
     s.open[i] = near ? 1 : max(0, was - dt);
     s.lifted[i] = min(1, max(0, s.lifted[i] + (s.open[i] ? 1 : -1) * dt * 4));
-    if (!!was !== !!s.open[i]) emit(s, "door", { x, z, f: i < 3 ? 1 : 2 });
+    if (!!was !== !!s.open[i]) emit(s, "door", { x, z, f: gateFloor(i) });
   }
   for (const p of players) {
     const input = inputs[p.id] || {};
+    if (p.limit && p.limitUntil < s.t) p.limit = "";
     if (!p.hp) {
       input.fire = false;
       input.key = "";
-      if ((p.respawn -= dt) <= 0 && s.mode !== "solo") spawn(p, s);
+      if ((p.respawn -= dt) <= 0) spawn(p, s);
       continue;
+    }
+    if (p.trip) {
+      p.running = false;
+      p.moving = false;
     }
     if (p.trip?.stairs) {
       input.fire = false;
@@ -570,8 +923,16 @@ export function step(s, inputs, dt) {
     if (p.trip) continue;
     const w = p.inventory[0];
     const len = hypot(input.x || 0, input.z || 0);
+    if (p.stamina > 0.3) p.tired = false;
+    p.running = !!input.run && !p.low && !p.tired && len > 0.85;
+    p.stamina = min(1, max(0, p.stamina + dt * (p.running ? -0.17 : 0.115)));
+    if (!p.stamina) p.tired = true;
     const speed =
-      (dt * (p.low ? 1.95 : 3.85) * (w ? guns[w.k][2] : 1)) / max(1, len);
+      (dt *
+        (1 - (0.46 * kg(p)) / maxKg) *
+        (p.low ? 1.95 : p.running ? 6.25 : 3.85) *
+        (w ? guns[w.k][2] : 1)) /
+      max(1, len);
     p.moving = !!len;
     if (len) move(s, p, input.x * speed, input.z * speed);
     if (
@@ -587,12 +948,15 @@ export function step(s, inputs, dt) {
       input.fire = false;
       continue;
     }
-    if (!w.n && w.reserve && !p.reload) p.reload = 1.35;
+    if (!w.n && p.mags.includes(w.k) && !p.reload) p.reload = 1.35;
     if (p.reload > 0) {
       p.reload = max(0, p.reload - dt);
       if (!p.reload) {
-        w.n = min(w.reserve, guns[w.k][1]);
-        w.reserve -= w.n;
+        const index = p.mags.indexOf(w.k);
+        if (index >= 0) {
+          p.mags.splice(index, 1);
+          w.n = guns[w.k][1];
+        }
       }
     }
     if (input.fire && !p.reload && p.cd <= 0 && w.n) {

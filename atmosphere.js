@@ -250,14 +250,19 @@ export function atmosphere(scene, renderer, moon, resize) {
         s.vel.set(random() * 4 - 2, random() * 3.8, random() * 4 - 2);
       }
     },
-    update(dt, t, elapsed, camera, playing) {
-      if (playing && elapsed < 0.5) {
+    update(dt, t, elapsed, camera, playing, preset = -1, below = false) {
+      if (preset >= 0 && quality !== preset) {
+        quality = preset;
+        resize([0.62, 0.8, 1][quality]);
+      }
+
+      if (preset < 0 && playing && elapsed < 0.5) {
         total += elapsed;
         frames++;
         if (total > 2.6) {
           const fps = frames / total;
           const next = T.MathUtils.clamp(
-            quality + (fps < 28 ? -1 : fps > 48 ? 1 : 0),
+            quality + (fps < 43 ? -1 : fps > 56 ? 1 : 0),
             0,
             2,
           );
@@ -268,6 +273,7 @@ export function atmosphere(scene, renderer, moon, resize) {
           frames = total = 0;
         }
       }
+      if (below) return 0;
       if (++counter % [6, 3, 2][quality] === 0) moon.shadow.needsUpdate = true;
       flash.intensity *= Math.exp(-dt * 33);
       sky.position.copy(camera.position);

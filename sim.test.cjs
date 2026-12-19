@@ -70,7 +70,9 @@ for (let i = 0; i < 3; i++) {
   assert.equal(p.inventory[0].k, 4);
   p.z = 14;
   play(s, { fire: true, a: Math.PI });
-  assert.equal(s.winner, "dead");
+  assert.equal(p.hp, 0);
+  wait(s, 65);
+  assert.equal(p.hp, 5);
   assert(s.events.some((e) => e.kind === "boom"));
 }
 for (const mode of ["coop", "combat"]) {
@@ -146,15 +148,151 @@ for (let level = 0; level < 3; level++) {
   const s = world(level, "solo"),
     vip = s.bots.find((b) => b.type === "vip");
   for (const b of s.bots.filter((b) => b.f)) {
-    for (const [x, z, a, f] of sim.exports.exits) {
+    for (const [x, z, a, f, end] of sim.exports.exits) {
       if (b.f === a || b.f === f)
-        assert(
-          Math.hypot(b.x - x, b.z - (a === 1 && b.f === 2 ? -26 : z)) >= 4,
-        );
+        assert(Math.hypot(b.x - x, b.z - (b.f === f ? (end ?? z) : z)) >= 4);
     }
   }
   const start = vip.x;
   wait(s, 75);
-  assert(vip.f === 2 && vip.z < -36 && vip.x > start + 1);
+  assert(vip.f === 4 && vip.z < -36 && vip.x > start + 1);
+}
+for (const level of [0, 1, 2]) {
+  const counts = [0, 1, 2].map(
+    (n) =>
+      world(level, "solo", n).bots.filter((b) =>
+        ["guard", "elite", "tower"].includes(b.type),
+      ).length,
+  );
+  assert(counts[0] < counts[1] && counts[1] < counts[2]);
+  for (const sign of [-1, 1]) {
+    const s = world(level, "solo"),
+      p = join(s, "a");
+    const target = s.bots.find(
+      (b) => b.type === "tower" && Math.sign(b.x) === sign,
+    );
+    play(s, {
+      a: Math.atan2(target.x, p.z - target.z),
+      pitch: -0.19,
+      fire: true,
+    });
+    assert.equal(target.hp, 0);
+  }
+}
+{
+  const s = world(0, "solo"),
+    p = join(s, "a");
+  s.bots = [];
+  for (let i = 0; i < 165; i++) play(s, { x: 1, z: 0, run: true });
+  assert(p.tired && !p.running);
+  wait(s, 100);
+  assert(!p.tired);
+  function take(f, x, z) {
+    Object.assign(p, { f, x, z });
+    play(s, { key: "use" });
+    wait(s, 44);
+  }
+  take(2, 6, -37);
+  assert.equal(p.f, 2);
+  take(1, -6, -17);
+  assert(s.power);
+  take(2, 6, -37);
+  assert.equal(p.f, 3);
+  take(3, 6, -61);
+  assert.equal(p.f, 3);
+  take(3, 6, -57);
+  assert(s.card);
+  take(3, 6, -61);
+  assert.equal(p.f, 4);
+  take(4, 6, -69);
+  assert.equal(p.f, 3);
+  take(3, 0, -60);
+  assert.equal(p.f, 4);
+  take(4, 0, -80);
+  assert.equal(p.f, 3);
+  take(3, 0, -48);
+  assert.equal(p.f, 1);
+}
+{
+  const s = world(0, "coop"),
+    a = join(s, "a"),
+    b = join(s, "b");
+  s.bots = [];
+  const { interact } = sim.exports;
+  for (const key of ["kit", "ammo1"]) {
+    interact(s, a, key);
+    const id = s.items.at(-1).uid;
+    interact(s, b, "take" + id);
+    interact(s, b, "take" + id);
+  }
+  assert.equal(b.kits, 2);
+  assert.equal(a.kits, 0);
+  assert.equal(sim.exports.reserve(a, 1), 16);
+  assert.equal(sim.exports.reserve(b, 1), 32);
+  const vest = s.items.find((v) => v.kind === "armor");
+  interact(s, a, "take" + vest.uid);
+  assert(!a.armor);
+  a.z = vest.z;
+  interact(s, a, "take" + vest.uid);
+  assert.equal(a.armor, 5);
+}
+{
+  const s = world(0, "solo"),
+    a = join(s, "a");
+  s.bots = [];
+  s.power = true;
+  a.x = -3;
+  a.z = 12;
+  play(s, { key: "use" });
+  a.z = 14;
+  play(s, { a: Math.PI, fire: true });
+  wait(s, 70);
+  assert.equal(a.inventory.length, 0);
+  assert.equal(a.kits, 0);
+  assert(s.power);
+  const pack = s.items.find((v) => v.kind === "pack");
+  assert(pack.x === -3 && pack.z === 14 && pack.weapons.length === 2);
+  a.x = -3;
+  a.z = 14;
+  play(s, { key: "use" });
+  assert.equal(a.inventory.length, 2);
+  assert.equal(a.kits, 1);
+}
+{
+  const s = world(0, "solo"),
+    a = join(s, "a");
+  const b = s.bots.find((b) => b.type === 0 && b.f === 1);
+  s.bots = [b];
+  Object.assign(a, { x: -6, z: -7, f: 1 });
+  b.a = 0;
+  wait(s, 1);
+  assert(!b.chasing);
+  play(s, { x: 0.9, z: 0 });
+  assert(b.chasing);
+}
+{
+  const { slots, kg, interact } = sim.exports;
+  const s = world(0, "solo"),
+    p = join(s, "a");
+  const take = (v) => {
+    Object.assign(p, { x: v.x, z: v.z, f: v.f });
+    interact(s, p, "take" + v.uid);
+  };
+  const heavy = s.items.filter((i) => i.gun?.k === 3);
+  take(heavy[0]);
+  interact(s, p, "gun1");
+  take(heavy[1]);
+  assert.equal(p.inventory.length, 1);
+  assert.equal(p.limit, "Trop lourd");
+  assert(kg(p) < 18);
+  const empty = world(0, "solo"),
+    q = join(empty, "b");
+  q.kits = 8;
+  assert.equal(slots(q), 12);
+  const med = empty.items.find((i) => i.kind === "med");
+  Object.assign(q, { x: med.x, z: med.z, f: med.f });
+  interact(empty, q, "take" + med.uid);
+  assert.equal(slots(q), 12);
+  assert(empty.items.includes(med));
 }
 console.log("Simulation OK");

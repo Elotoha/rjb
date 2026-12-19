@@ -424,12 +424,292 @@
         filter: brightness(1.7);
         transform: scale(0.94);
       }
+
+      #prefs {
+        position: absolute;
+        top: 20%;
+        right: calc(6% + 17vmin);
+        padding: 2.9vmin;
+        color: #abfce4;
+      }
+      #options {
+        position: fixed;
+        inset: 0;
+        background: #030d14f7;
+        display: grid;
+        place-items: center;
+        overflow: auto;
+        touch-action: pan-y;
+        z-index: 10;
+      }
+      #options article {
+        width: min(90vw, 148vmin);
+        padding: 4vmin;
+        background: #10232d;
+        border-left: 3px solid #89f4d6;
+      }
+      #choices {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 3vmin;
+        margin: 4vmin 0;
+      }
+      #choices label {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font: 3.1vmin Arial;
+      }
+      #choices input,
+      #choices select {
+        width: 44%;
+        font: 3vmin Arial;
+        accent-color: #89f4d6;
+        background: #071219;
+        color: white;
+        padding: 1vmin;
+      }
+      #choices input[type="checkbox"] {
+        height: 5vmin;
+      }
+      #options p {
+        font: 2.9vmin Arial;
+        color: #a6c2c7;
+        margin: 2vmin 0;
+      }
+      #options button {
+        padding: 2.4vmin;
+        color: #91f9df;
+      }
+      #endurance {
+        position: absolute;
+        top: 13%;
+        left: 41%;
+        width: 18%;
+        height: 1vmin;
+        background: #0007;
+      }
+      #energy {
+        height: 100%;
+        background: #75e8cb;
+      }
+      #ping {
+        position: absolute;
+        right: 11%;
+        top: 34%;
+        font: bold 2.6vmin monospace;
+      }
+      #supplies {
+        position: absolute;
+        left: 4%;
+        top: 19%;
+        display: flex;
+        gap: 1vmin;
+      }
+      #supplies button {
+        font: bold 2.5vmin Arial;
+        letter-spacing: 0;
+        padding: 2.2vmin;
+        color: #bcffed;
+      }
+      #alert {
+        margin-top: 6vmin;
+      }
+      #bars {
+        position: absolute;
+        left: 41%;
+        width: 18%;
+        top: 15%;
+        display: flex;
+        gap: 1vmin;
+      }
+      #bars div {
+        width: 50%;
+        background: #0009;
+        height: 1.1vmin;
+      }
+      #bars i {
+        display: block;
+        height: 100%;
+      }
+      #mag {
+        background: #ffcf77;
+      }
+      #shield {
+        background: #69baff;
+      }
+      #inventory {
+        position: fixed;
+        inset: 0;
+        background: linear-gradient(125deg, #061219f7, #0b1c25f2);
+        padding: 4vmin 6vw;
+        z-index: 10;
+        color: #e3efec;
+        font: 3vmin Arial;
+        touch-action: none;
+      }
+      #inventory header,
+      #inventory footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+      #inventory h2 {
+        color: #8bf1da;
+        font: bold 3.8vmin monospace;
+        letter-spacing: 0.13em;
+        margin: 0;
+      }
+      #inventory header button,
+      #pageGround {
+        font: bold 2.8vmin Arial;
+        padding: 2vmin 3vmin;
+        color: #96ecd6;
+      }
+      #packGrid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 3vmin;
+        margin: 3vmin 0;
+      }
+      #packGrid article {
+        background: #0b1c24;
+        border: 1px solid #28434f;
+        padding: 3vmin;
+        border-radius: 2vmin;
+        min-height: 60vmin;
+      }
+      #packGrid article.target {
+        background: #163738;
+        border-color: #96ecd6;
+      }
+      #packGrid h3 {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        height: 5vmin;
+        margin: 0 0 3vmin;
+        font: bold 3vmin monospace;
+        letter-spacing: 0.13em;
+        color: #93e5d5;
+      }
+      #packGrid article + article h3 {
+        color: #f3be7c;
+      }
+      #packGrid article div {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 1vmin;
+        color: #95afb9;
+      }
+      #packGrid article button[data-action] {
+        padding: 0.75vmin 1vmin;
+        background: #142f3b;
+        border: 0;
+        border-left: 0.65vmin solid #70d7c3;
+        border-radius: 1vmin;
+        text-align: left;
+        height: 11.5vmin;
+        font: bold 2.6vmin Arial;
+        letter-spacing: 0;
+      }
+      #packGrid article + article button[data-action] {
+        border-color: #e4ac68;
+      }
+      #packGrid i {
+        height: 11.5vmin;
+        border: 1px dashed #294552;
+        border-radius: 1vmin;
+        background: #091921;
+      }
+      #packGrid span {
+        display: block;
+        color: #a6c5cc;
+        font: 2.22vmin Arial;
+        margin-top: 0.85vmin;
+      }
+      #inventory footer {
+        color: #b4c7cc;
+        font-size: 2.9vmin;
+      }
+      #ghost {
+        position: fixed;
+        pointer-events: none;
+        transform: translate(-50%, -115%);
+        padding: 2vmin 4vmin;
+        background: #a0f4dc;
+        color: #0b282b;
+        box-shadow: 0 8px 26px #0009;
+        border-radius: 1vmin;
+        font-weight: bold;
+      }
+
+      #packGrid article button[data-action] {
+        display: grid;
+        place-items: center;
+        position: relative;
+        overflow: hidden;
+        padding: 0.6vmin;
+        background: radial-gradient(ellipse at 50% 70%, #294350, #112431);
+        border: 1px solid #385366;
+      }
+      #packGrid article button[data-action="gun0"] {
+        border: 2px solid #65ffe0;
+        background: radial-gradient(ellipse at 50% 75%, #1b585a, #102a36);
+      }
+      #packGrid img {
+        width: 100%;
+        height: 10vmin;
+        object-fit: contain;
+        pointer-events: none;
+      }
+      #packGrid [data-action="gun0"] img {
+        height: 8.1vmin;
+        margin-bottom: 1.75vmin;
+      }
+      #packGrid b {
+        color: #70ffdf;
+        font: bold 2vmin monospace;
+        letter-spacing: 0.12em;
+        position: absolute;
+        bottom: 0.22vmin;
+      }
+      #ghost {
+        padding: 0.4vmin 1vmin;
+        border: 1px solid #83eedf;
+        background: #143442;
+      }
+      #ghost img {
+        width: 20vmin;
+        height: 10vmin;
+        object-fit: contain;
+      }
+      #inventory footer {
+        height: 8vmin;
+        padding: 0 2vmin;
+        background: #142933;
+        color: #e3fcff;
+        border-radius: 1vmin;
+      }
+      #inspect {
+        padding: 1.5vmin 3vmin;
+        color: #062328;
+        background: #76efd4;
+        font-size: 2.7vmin;
+      }
     </style>
   </head>
   <body>
     <canvas id="world"></canvas>
     <div id="veil"></div>
     <div id="hud" hidden>
+      <div id="bars">
+        <div><i id="shield"></i></div>
+        <div><i id="mag"></i></div>
+      </div>
+      <div id="endurance"><div id="energy"></div></div>
+      <div id="ping"></div>
+      <div id="supplies"><button id="bag">SAC</button></div>
       <div id="wound"></div>
       <div id="status">
         <div id="zone"></div>
@@ -454,8 +734,30 @@
         <button id="sneak">S’ACCROUPIR</button>
       </div>
     </div>
+    <section id="inventory" hidden>
+      <header>
+        <h2>INVENTAIRE</h2>
+        <div id="bagInfo"></div>
+        <button id="closeBag">RETOUR ×</button>
+      </header>
+      <div id="packGrid">
+        <article data-area="held">
+          <h3 id="loadLabel">SUR MOI</h3>
+          <div id="held"></div>
+        </article>
+        <article data-area="ground">
+          <h3>AU SOL · 1,5 M <button id="pageGround" hidden></button></h3>
+          <div id="ground"></div>
+        </article>
+      </div>
+      <footer>
+        <span id="itemInfo"></span><button hidden id="inspect"></button>
+      </footer>
+      <div id="ghost" hidden></div>
+    </section>
     <section id="menu">
-      <button id="mixToggle">SON</button><button id="skin"></button>
+      <button id="prefs">RÉGLAGES</button><button id="mixToggle">SON</button
+      ><button id="skin"></button>
       <small id="tag">OPÉRATION NOCTURNE</small>
       <h1 id="title">VEILLE</h1>
       <h2 id="name">Initialisation…</h2>
@@ -464,6 +766,49 @@
         <button id="net">RÉSEAU</button><button id="go">INFILTRER　›</button
         ><button id="retry" hidden>RECOMMENCER</button>
       </div>
+    </section>
+    <section id="options" hidden>
+      <article>
+        <small>RÉGLAGES / AGENT</small>
+        <div id="choices">
+          <label
+            >Visée <input type="range" min="35" max="190" id="sensitivity"
+          /></label>
+          <label
+            >Gestes fins <input type="range" min="25" max="140" id="precision"
+          /></label>
+          <label
+            >Difficulté
+            <select id="difficulty">
+              <option value="0">Facile</option>
+              <option value="1">Normal</option>
+              <option value="2">Difficile</option>
+            </select></label
+          >
+          <label
+            >Graphismes
+            <select id="graphics">
+              <option value="-1">Auto</option>
+              <option value="0">Bas</option>
+              <option value="1">Moyen</option>
+              <option value="2">Élevé</option>
+            </select></label
+          >
+          <label>Vibrations <input type="checkbox" id="haptic" /></label>
+          <label>Économie batterie <input type="checkbox" id="eco" /></label>
+          <label
+            >Double appui course <input type="checkbox" id="sprint"
+          /></label>
+          <label
+            >Inverser axe vertical <input type="checkbox" id="invert"
+          /></label>
+        </div>
+        <p>
+          La difficulté s’applique à la prochaine mission. En réseau, l’hôte
+          choisit.
+        </p>
+        <button id="savePrefs">ENREGISTRER</button>
+      </article>
     </section>
     <section id="lobby" hidden>
       <div class="roomPanel">

@@ -265,11 +265,107 @@ function step(p, quiet, actor) {
   if (!self && !actor.vip && Math.random() < 0.36)
     play("click0", 0.095, at, rate, 0.115);
 }
+let exertion = 0,
+  nextBreath = 0,
+  nextPipe = 0,
+  nextHeart = 0,
+  lastSpace = "",
+  scoreLayer;
+function tone(freq, end, duration, amount, pan = 0) {
+  if (!ctx || !playing || hidden) return;
+  const now = ctx.currentTime,
+    o = ctx.createOscillator(),
+    v = ctx.createGain(),
+    side = ctx.createStereoPanner();
+  side.pan.value = pan;
+  o.frequency.setValueAtTime(freq, now);
+  o.frequency.exponentialRampToValueAtTime(end, now + duration);
+  v.gain.setValueAtTime(0.0001, now);
+  v.gain.exponentialRampToValueAtTime(amount, now + 0.03);
+  v.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+  o.connect(v).connect(side).connect(buses.fx);
+  o.start();
+  o.stop(now + duration);
+}
+function breath() {
+  const now = ctx.currentTime,
+    src = ctx.createBufferSource(),
+    bp = ctx.createBiquadFilter(),
+    v = ctx.createGain();
+  src.buffer = bank;
+  bp.type = "bandpass";
+  bp.frequency.setValueAtTime(1650, now);
+  bp.frequency.exponentialRampToValueAtTime(420, now + 0.65);
+  v.gain.setValueAtTime(0, now);
+  v.gain.linearRampToValueAtTime(0.95 * exertion, now + 0.14);
+  v.gain.linearRampToValueAtTime(0, now + 0.68);
+  src.connect(bp).connect(v).connect(buses.fx);
+  src.start(now, cues.wind[0] + Math.random() * 2, 0.7);
+}
+
 export const sound = {
+  tension(p, bots, dt) {
+    if (!bank || !playing || hidden) return;
+    const now = ctx.currentTime;
+    exertion = clamp(exertion + dt * (p.running ? 0.45 : -0.19), 0, 1);
+    if (exertion > 0.12 && now > nextBreath) {
+      breath();
+      nextBreath = now + 1.6 - 0.7 * exertion;
+    }
+    let nearest = Infinity;
+    for (const b of bots)
+      if (typeof b.type === "number" && b.hp && b.f === p.f && !b.trip)
+        nearest = Math.min(nearest, Math.hypot(p.x - b.x, p.z - b.z));
+    if (nearest < 7 && now > nextHeart) {
+      play("pulse", 0.28, null, 1.08);
+      nextHeart = now + 0.44 + nearest * 0.095;
+    }
+    if (p.f && now > nextPipe) {
+      const side = Math.random() > 0.5 ? 0.75 : -0.75;
+      play("click2", 0.31, null, 0.48, 0, "weather", side);
+      play("brass1", 0.18, null, 0.28, 0.14, "weather", side);
+      tone(320, 73, 1.4, 0.046, side);
+      tone(485, 112, 1.3, 0.025, side);
+      nextPipe = now + 5 + Math.random() * 8;
+    }
+    const space = p.f + ":" + indoors + ":" + (Math.abs(p.x) < 3);
+    if (space !== lastSpace) {
+      ramp(
+        echo,
+        p.f
+          ? [0, 0.42, 0.3, 0.56, 0.38][p.f] + (Math.abs(p.x) < 3 ? 0.065 : 0)
+          : indoors
+            ? 0.24
+            : 0.08,
+      );
+      lastSpace = space;
+    }
+    if (!scoreLayer) {
+      scoreLayer = ctx.createGain();
+      scoreLayer.gain.value = 0;
+      scoreLayer.connect(master);
+      for (const f of [46, 46.6, 69, 92.4]) {
+        const o = ctx.createOscillator();
+        o.frequency.value = f;
+        o.connect(scoreLayer);
+        o.start();
+      }
+    }
+    ramp(
+      scoreLayer,
+      levels.music *
+        0.00042 *
+        (danger ? 1 : nearest < 8 ? 0.65 : p.f ? 0.19 : 0),
+      0.5,
+    );
+  },
+
   reset(level, id, pos, ray) {
     mission = { entry: level.entry, id };
     listener = pos;
     sight = ray;
+    exertion = 0;
+    lastSpace = "";
     stride = 0;
     angle = 0;
     indoors = danger = false;
@@ -280,6 +376,7 @@ export const sound = {
   },
   state(state) {
     playing = state === "play";
+    if (!playing && scoreLayer) ramp(scoreLayer, 0, 0.03);
     if (playing) {
       if (!ctx || ctx.state !== "running") unlock();
       play("go", 0.23);
@@ -386,6 +483,8 @@ export const sound = {
       return;
     }
     if (kind === "boom") {
+      if (listener && Math.hypot(listener.x - p.x, listener.z - p.z) < 8)
+        tone(4300, 3650, 2.4, 0.044);
       play("thunder", 1.3, p, 1.76);
       play("shot3", 1.2, p, 0.48);
       return;

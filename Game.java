@@ -112,6 +112,12 @@ public class Game extends Activity {
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
         addContentView(view, new android.view.ViewGroup.LayoutParams(-1, -1));
+        view.addJavascriptInterface(new Object() {
+            @android.webkit.JavascriptInterface public void impact() {
+                android.os.Vibrator v=(android.os.Vibrator)getSystemService(VIBRATOR_SERVICE);
+                if (v!=null && v.hasVibrator()) v.vibrate(android.os.VibrationEffect.createOneShot(55,150));
+            }
+        }, "VeilleFeedback");
         view.loadUrl("file:///android_asset/index.html");
     }
 

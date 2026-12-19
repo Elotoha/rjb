@@ -26,6 +26,9 @@ export class Room {
       this.state = world(
         Math.min(2, Math.max(0, Number(u.get("level")) | 0)),
         u.get("mode") === "combat" ? "combat" : "coop",
+        ["0", "2"].includes(u.get("difficulty"))
+          ? Number(u.get("difficulty"))
+          : 1,
       );
       this.started = false;
       this.marks = [];
@@ -57,6 +60,10 @@ export class Room {
         !this.clients.has(id)
       )
         return;
+      if (e.data === "ping") {
+        ws.send("pong");
+        return;
+      }
       if (e.data === "start" && id === this.host() && !this.started) {
         this.started = true;
         this.last = Date.now();
@@ -86,6 +93,7 @@ export class Room {
         a: m.a,
         pitch: m.pitch,
         low: !!m.low,
+        run: !!m.run,
         fire: !!m.fire || old?.fire,
         key: (typeof m.key === "string" && m.key) || old?.key,
         time: last,
@@ -96,7 +104,14 @@ export class Room {
       const p = this.state.players[id];
       for (const gun of p.inventory)
         if (!gun.starter)
-          this.state.items.push({ x: p.x, z: p.z, f: p.f, kind: "gun", gun });
+          this.state.items.push({
+            uid: ++this.state.seq,
+            x: p.x,
+            z: p.z,
+            f: p.f,
+            kind: "gun",
+            gun,
+          });
       delete this.inputs[id];
       delete this.state.players[id];
       if (!this.clients.size) {
