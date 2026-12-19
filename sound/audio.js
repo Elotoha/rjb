@@ -1,3 +1,9 @@
+import combatBytes from "./combat.ogg";
+import combatCues from "./combat.json";
+const pitchFactor = (p) =>
+  p?.tiny ? 1 + (1 - (p.hp !== undefined ? sizeOf(p) : p.tiny)) * 1.4 : 1;
+import { sizeOf } from "../sim.js";
+let combat;
 import creatures from "./creatures.ogg";
 import wildlifeBytes from "./wildlife.ogg";
 import animalCues from "./wildlife.json";
@@ -170,6 +176,10 @@ function unlock() {
     echo.connect(delay).connect(wall).connect(buses.fx);
     wall.connect(feedback).connect(delay);
     ctx
+      .decodeAudioData(combatBytes.buffer.slice(0))
+      .then((buffer) => (combat = buffer))
+      .catch(() => ($("soundError").hidden = false));
+    ctx
       .decodeAudioData(wildlifeBytes.buffer.slice(0))
       .then((buffer) => (wildlife = buffer))
       .catch(() => ($("soundError").hidden = false));
@@ -213,14 +223,16 @@ function play(
   side = 0,
 ) {
   if (!bank || hidden || !levels[channel]) return;
-  const animal = animalCues[name];
+  const animal = animalCues[name],
+    effect = combatCues[name];
+  if (effect && !combat) return;
   if (animal && !wildlife) return;
-  const [start, duration] = animal || cues[name];
+  const [start, duration] = effect || animal || cues[name];
   const src = ctx.createBufferSource(),
     gain = ctx.createGain(),
     pan = ctx.createStereoPanner();
-  src.buffer = animal ? wildlife : bank;
-  src.playbackRate.value = rate * (p?.tiny ? 2.12 : 1);
+  src.buffer = effect ? combat : animal ? wildlife : bank;
+  src.playbackRate.value = rate * pitchFactor(p);
   let node = src;
   if (p) {
     const info = locate(p);
@@ -521,8 +533,22 @@ export const sound = {
     }
   },
   transform(tiny, p) {
-    if (!p) tone(tiny ? 130 : 1370, tiny ? 1790 : 155, 0.46, 0.19);
-    play("go", 0.43, p, tiny ? 1.67 : 0.66);
+    play(
+      tiny ? "reduce" : "grow",
+      p ? 0.64 : 0.44,
+      p ? { ...p, tiny: 0 } : null,
+    );
+  },
+  cry(p) {
+    play(
+      "pain" + (2 * p.k + Math.floor(Math.random() * 2)),
+      0.94,
+      p,
+      0.94 + Math.random() * 0.12,
+      0,
+      "voice",
+    );
+    play(pick("cloth"), 0.33, p, 0.77, 0.05);
   },
   death() {
     tone(153, 29, 1.22, 0.47);
@@ -653,9 +679,7 @@ export const sound = {
     const info = locate(p);
     voice.buffer = calls;
     voice.playbackRate.value =
-      (p.tiny ? 2.12 : 1) *
-      (distant ? 0.79 : 1) *
-      (0.96 + Math.random() * 0.08);
+      pitchFactor(p) * (distant ? 0.79 : 1) * (0.96 + Math.random() * 0.08);
     filter.frequency.value = info.wall ? 850 : info.behind ? 3800 : 10500;
     pan.pan.value = info.pan;
     volume.gain.value =

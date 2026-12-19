@@ -171,6 +171,8 @@ export class Room {
 
 // The server keeps patrol plans, timers and hearing targets private.
 const hidden = new Set([
+  "activeFloors",
+  "painAt",
   "weapon",
   "clips",
   "warnedId",

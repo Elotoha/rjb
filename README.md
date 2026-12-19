@@ -2,7 +2,11 @@
 
 Jeu d’infiltration 3D jouable hors ligne en français pour Android 8 ou plus récent. Utiliser une version à jour d’Android System WebView avec WebGL accéléré.
 
-[Télécharger Veille 2.7 pour Android](https://github.com/Elotoha/rjb/raw/main/downloads/Veille-2.7.apk)
+[Télécharger Veille 2.8 pour Android](https://github.com/Elotoha/rjb/raw/main/downloads/Veille-2.8.apk)
+
+[Tenues des gardes et des joueurs](docs/agents-2.8.jpg) · [Créatures du sous-sol](docs/monstres-2.8.jpg)
+
+Le bunker D accueille 4, 6 ou 8 gardes supplémentaires avant la salle finale, selon la difficulté. Une sentinelle patrouille dans chacun des secteurs A, B, C et E. Dès la première visite d’un secteur, gardes et créatures peuvent s’affronter, même si vous repartez. Les coups de feu, cris et grognements permettent de suivre les combats à l’oreille.
 
 Les gardes éliminés laissent leur pistolet, leurs chargeurs restants et un gilet usé. Touchez le pictogramme de proximité ou ouvrez le sac pour choisir parmi les objets au sol. Une meilleure armure remplace celle que vous portez et laisse la précédente sur place.
 
@@ -14,7 +18,7 @@ Sur les marches, vous pouvez tirer vers les deux paliers, changer d’arme et re
 
 ## Mises à jour
 
-Installer la version 2.7 manuellement depuis la version 1.2 ou antérieure pour activer la vérification. À chaque ouverture, Veille consulte le numéro publié sur GitHub. Si une version plus récente est détectée, **Mettre à jour** ouvre le téléchargement dans le navigateur. Ouvrir ensuite l’APK téléchargé et confirmer la mise à jour dans Android. **Plus tard** ferme le jeu et la demande revient au prochain lancement.
+Installer la version 2.8 manuellement depuis la version 1.2 ou antérieure pour activer la vérification. À chaque ouverture, Veille consulte le numéro publié sur GitHub. Si une version plus récente est détectée, **Mettre à jour** ouvre le téléchargement dans le navigateur. Ouvrir ensuite l’APK téléchargé et confirmer la mise à jour dans Android. **Plus tard** ferme le jeu et la demande revient au prochain lancement.
 
 Sans réseau, le jeu démarre après un délai maximal de 4,5 secondes si aucune mise à jour obligatoire n’a déjà été détectée. Une version requise connue reste obligatoire même hors ligne.
 
@@ -31,7 +35,7 @@ Le menu **Réglages** conserve la sensibilité de visée, la précision des gest
 
 Au départ, retournez-vous. Le Shrinker violet est à gauche de la position de départ sur la carte et l’Arc plasma bleu à droite. Chaque arme a sa batterie. Les batteries occupent chacune une case.
 
-- **Shrinker** — un tir réduit une cible à 20 % de sa taille pendant 12 secondes. Sa vitesse et ses dégâts sont divisés par cinq. Un joueur réduit voit le décor au ras du sol et peut être écrasé par un autre joueur de taille normale. Les petits monstres poussent des cris aigus.
+- **Shrinker** — la cible rétrécit en deux secondes, reste à 20 % pendant douze secondes puis retrouve sa taille en deux secondes. Deux sons distincts signalent les transitions. Vitesse et dégâts suivent la taille. Pendant ces seize secondes, le ramassage et le dépôt sont bloqués. Un joueur réduit voit le décor au ras du sol et peut être écrasé par un autre joueur de taille normale. Les petits monstres poussent des cris aigus.
 - **Arc plasma** — maintenez le rond rouge ou la touche E pour tirer. Une batterie fournit 50 impulsions. Le rayon est bloqué par les obstacles et touche aussi les alliés. Le compteur affiche la charge et le nombre de batteries en réserve.
 
 ## Sac et survie
@@ -65,7 +69,7 @@ Des grilles au sol dissimulent deux raccourcis entre secteurs. Le courant et les
 2. Sur les autres téléphones, entrez le même nom. Le premier arrivé est marqué d’une étoile et choisit quand **Lancer**. Jusqu’à six personnes peuvent participer, même après le départ.
 3. En **Coop**, éliminez la cible et retrouvez-vous tous vivants dans l’annexe. Le tir allié est actif. Les morts reviennent au départ après 2,5 secondes. En **Combat**, le premier à éliminer dix autres joueurs gagne. Les éliminations de gardes et les suicides ne comptent pas.
 
-La latence approximative est affichée en millisecondes. Les joueurs ressemblent aux gardes, avec une petite touche de couleur sur la tenue. Aucun nom ne flotte au-dessus des personnages. Le menu pause affiche les participants, mais la simulation continue en réseau. Si l’hôte quitte le salon, le joueur suivant prend la main.
+La latence approximative est affichée en millisecondes. Les joueurs portent une combinaison bleu nuit et un harnais à leur couleur. Les gardes portent un gilet kaki et une visière ambrée. Aucun nom ne flotte au-dessus des personnages. Le menu pause affiche les participants, mais la simulation continue en réseau. Si l’hôte quitte le salon, le joueur suivant prend la main.
 
 Le nom de salle est la seule clé d’accès. Choisissez un nom difficile à deviner et évitez les données personnelles. Le Worker reçoit le nom de salle, le pseudo, la couleur et les commandes. Une salle existe en mémoire pendant la session. Une fois la dernière connexion fermée ou le serveur redémarré, elle est réinitialisée. Le solo reste disponible hors connexion.
 
@@ -85,7 +89,7 @@ La Villa des Pins est sous la pluie, le Domaine du Lac est plus lumineux et la R
 
 Les deux MP3, les illustrations vectorielles et les banques de bruitages sont embarqués. Les crédits et les informations sur les voix de synthèse figurent dans [les crédits sonores](sound/CREDITS.txt).
 
-## Construire la version 2.7
+## Construire la version 2.8
 
 Installer Java 21, Node.js avec npm, zip, les outils Android Build Tools 35.0.0 et la plateforme Android 35. Placer le compilateur Eclipse ECJ 3.38.0 sous `$SDK/ecj.jar`. Exécuter depuis la racine du dépôt en adaptant les chemins.
 

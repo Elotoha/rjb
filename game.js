@@ -4,6 +4,9 @@ import {
   interact,
   sectors,
   sizeOf,
+  tinyDuration,
+  transitionTime,
+  lockedTransfer,
   stairPitch,
   landingZ,
   locked,
@@ -240,11 +243,19 @@ function batchRigid(node) {
   node.add(new T.Mesh(mergeGeometries(parts), combinedMaterial));
   parts.forEach((g) => g.dispose());
 }
-function agent(parent, guard = false) {
+function agent(parent, guard = false, playerColor = null, elite = false) {
+  const player = playerColor !== null;
+  const trim = player ? playerColor : elite ? 0xd28346 : 0xb29969;
   const root = group(parent),
     body = group(root),
     head = group(body, 0, 1.66, 0);
-  const cloth = guard ? 0x505c52 : 0x442d36,
+  const cloth = player
+      ? 0x243d57
+      : guard
+        ? elite
+          ? 0x494741
+          : 0x505c52
+        : 0x442d36,
     dark = 0x19232b,
     skin = 0xc08463;
   part(body, 0, 1.18, 0, 0.47, 0.74, 0.305, cloth, padded);
@@ -266,7 +277,49 @@ function agent(parent, guard = false) {
   part(head, 0, -0.091, -0.15, 0.082, 0.009, 0.013, 0x743c30);
   part(body, 0, 0.917, 0, 0.466, 0.115, 0.359, dark, padded);
   part(body, 0, 0.926, -0.183, 0.095, 0.064, 0.021, 0xb69b69);
-  if (guard) {
+  if (player) {
+    // Navy field jacket, hood, neck gaiter and the player's coloured harness.
+    part(head, 0, 0.048, 0.045, 0.36, 0.418, 0.342, cloth, padded);
+    part(head, 0, 0.036, -0.149, 0.312, 0.105, 0.093, 0x16353f, padded);
+    part(head, 0, 0.049, -0.194, 0.24, 0.023, 0.013, 0x66afbe);
+    part(head, 0, -0.077, -0.13, 0.263, 0.147, 0.152, 0x161e29, padded);
+    part(body, 0, 1.486, 0.084, 0.53, 0.19, 0.42, 0x304f6b, padded);
+    part(body, 0, 1.24, 0.185, 0.36, 0.46, 0.17, 0x152939, padded);
+    for (const z of [-0.169, 0.272]) {
+      part(body, 0, 1.27, z, 0.072, 0.51, 0.025, trim).rotation.z = -0.66;
+      part(body, 0, 1.31, z, 0.29, 0.034, 0.024, trim);
+    }
+  } else if (guard) {
+    part(head, 0, 0.11, 0, 0.362, 0.258, 0.374, cloth, padded);
+    part(head, 0, 0.107, -0.193, 0.134, 0.078, 0.052, 0x111921);
+    for (const s of [-1, 1]) {
+      part(head, s * 0.169, 0.006, 0.02, 0.062, 0.157, 0.128, 0x353834, padded);
+      part(
+        head,
+        s * 0.075,
+        0.02,
+        -0.179,
+        0.122,
+        0.061,
+        0.033,
+        0x59402a,
+        padded,
+      );
+      part(head, s * 0.074, 0.029, -0.196, 0.092, 0.008, 0.009, 0xe39c4d);
+      part(
+        body,
+        s * 0.176,
+        1.398,
+        -0.153,
+        0.069,
+        0.29,
+        0.067,
+        cloth,
+      ).rotation.z = s * 0.16;
+      part(body, s * 0.226, 1.03, 0, 0.095, 0.154, 0.166, cloth, padded);
+    }
+    for (let i = 0; i < 4; i++)
+      part(head, 0, -0.038 - i * 0.018, -0.192, 0.128, 0.009, 0.014, 0x495353);
     part(head, 0, 0.058, -0.079, 0.346, 0.042, 0.32, dark);
     part(head, 0, 0.026, -0.156, 0.26, 0.079, 0.04, 0x39251a);
     part(head, 0, -0.065, -0.124, 0.246, 0.136, 0.134, dark, padded);
@@ -330,7 +383,15 @@ function agent(parent, guard = false) {
     if (guard) {
       part(shin, 0, -0.023, -0.081, 0.157, 0.15, 0.105, 0x2a3235, padded);
       part(leg, s * 0.09, -0.176, 0, 0.071, 0.185, 0.191, dark);
-      part(arm, s * 0.066, -0.112, 0, 0.036, 0.083, 0.117, 0xc5944d);
+      part(arm, s * 0.066, -0.112, 0, 0.036, 0.083, 0.117, trim);
+      if (player) {
+        part(arm, 0, -0.14, 0, 0.177, 0.065, 0.208, trim, padded);
+        part(leg, 0, -0.281, 0, 0.222, 0.036, 0.254, 0x101920);
+      } else {
+        part(arm, 0, -0.067, 0, 0.202, 0.191, 0.239, dark, padded);
+        part(arm, s * 0.092, -0.069, 0, 0.019, 0.053, 0.136, trim);
+        part(leg, s * 0.118, -0.165, 0, 0.055, 0.139, 0.161, cloth);
+      }
     }
     part(arm, 0, -0.133, 0, 0.165, 0.391, 0.196, cloth, padded);
     part(elbow, 0, -0.129, 0, 0.14, 0.331, 0.156, cloth, padded);
@@ -896,7 +957,7 @@ const torch = new T.PointLight(0xffe6bc, 12, 8);
 underground.add(torch, new T.HemisphereLight(0x949eae, 0x293342, 0.89));
 const movers = [];
 
-function placard(parent, x, y, z, label, color) {
+function placard(parent, x, y, z, label, color, facing = 0) {
   const c = document.createElement("canvas");
   c.width = 512;
   c.height = 100;
@@ -906,12 +967,21 @@ function placard(parent, x, y, z, label, color) {
   pen.fillStyle = color;
   pen.textAlign = "center";
   pen.font = "bold 44px sans-serif";
-  pen.fillText(label, 256, 66);
+  pen.fillText(label, 256, 66, 470);
   const map = new T.CanvasTexture(c);
   map.colorSpace = T.SRGBColorSpace;
-  const sign = new T.Sprite(
-    new T.SpriteMaterial({ map, sizeAttenuation: true }),
-  );
+  const sign = facing
+    ? new T.Mesh(
+        plane,
+        new T.MeshBasicMaterial({
+          map,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+          polygonOffsetUnits: -1,
+        }),
+      )
+    : new T.Sprite(new T.SpriteMaterial({ map, sizeAttenuation: true }));
+  if (facing < 0) sign.rotation.y = pi;
   sign.scale.set(2.1, 0.41, 1);
   sign.position.set(x, y, z);
   parent.add(sign);
@@ -1006,6 +1076,7 @@ function stairEntry(parent, z, side) {
     z + side * 0.14,
     side === 1 ? "↓ ESCALIER • A" : "↑ MAISON",
     "#83ffec",
+    side,
   );
   glow(parent, 0, 2.54, z + side * 0.12, 2, 0.22, 0x89fffe, 0.7);
 }
@@ -1275,17 +1346,17 @@ function sectorDetails(base) {
       for (const x of [-9, 9]) {
         const mark = new T.Mesh(plane, mat);
         mark.scale.set(1.48, 1.48, 1);
-        mark.position.set(x, 1.76, z + side * 0.19);
+        mark.position.set(x, 1.76, z + side * 0.22);
         mark.rotation.y = side < 0 ? pi : 0;
         underground.add(mark);
       }
     // Along each partition the plaques face the aisle, clear of the door frame.
     for (const x of [-3, 3])
       for (const side of [-1, 1])
-        for (const dz of [-2.7, 2.7]) {
+        for (const dz of [-1.25, 1.25]) {
           const mark = new T.Mesh(plane, mat);
           mark.scale.set(1.34, 1.34, 1);
-          mark.position.set(x + side * 0.211, 1.8, z + dz);
+          mark.position.set(x + side * 0.24, 1.8, z + dz);
           mark.rotation.y = (side * pi) / 2;
           underground.add(mark);
         }
@@ -1312,12 +1383,11 @@ function sectorDetails(base) {
   }
   for (const [z, label] of [
     [-107.6, "−5   /   VIVARIUM"],
-    [-21.9, "A   /   ÉNERGIE"],
-    [-39, "B   /   LABO"],
+
     [-63, "C   /   DÉTENTION"],
     [-85, "D   /   DIRECTION"],
   ])
-    placard(underground, 0, 2.45, z, label, "#ffedbc");
+    placard(underground, 0, 2.4, z, label, "#ffedbc", 1);
   for (const [x, z, , , end] of exits.slice(8, 10))
     for (const v of [z, end]) {
       part(base, x, 0.025, v, 1.5, 0.04, 1.5, 0x212c31);
@@ -1396,19 +1466,21 @@ function cellar() {
     }
     batchRigid(door);
     movers.push(door);
-    placard(
-      underground,
-      x,
-      2.66,
-      z + 0.24,
-      "−" +
-        (1 + [-14, -31, -54, -76, -98].indexOf(z)) +
-        "   /   " +
-        (z === -98
-          ? ["MUE", "NIDS", "VENIN"][(x + 6) / 6]
-          : "SAS " + (2 + x / 6)),
-      "#ffde98",
-    );
+    for (const face of [-1, 1])
+      placard(
+        underground,
+        x,
+        2.78,
+        z + face * 0.34,
+        "−" +
+          (1 + [-14, -31, -54, -76, -98].indexOf(z)) +
+          "   /   " +
+          (z === -98
+            ? ["MUE", "NIDS", "VENIN"][(x + 6) / 6]
+            : "SAS " + (2 + x / 6)),
+        "#ffde98",
+        face,
+      );
   }
   for (const [i, x] of [-6, 0, 6].entries()) {
     for (const [z, labels] of [
@@ -1422,6 +1494,7 @@ function cellar() {
         z,
         labels[i],
         z < -30 ? "#ffcd95" : "#83f3ff",
+        1,
       );
       for (const side of [-1, 1]) {
         const u = x + side * 1.52;
@@ -1660,49 +1733,220 @@ function monster(type) {
   const root = group(underground),
     body = group(root),
     legs = [];
-  const skin = [0x643e64, 0x624837, 0x443336][type];
+  const skin = [0x39303e, 0x523c30, 0x343338][type];
+  const fur = type === 1 ? 0x2d211b : 0x1d1b25;
+  const ivory = 0xcabda6;
+  const jaw = group(body),
+    tail = group(body);
+  function tuft(parent, x, y, z, width, height, lean, tilt, color = fur) {
+    part(
+      parent,
+      x,
+      y,
+      z,
+      width,
+      height,
+      width * 0.8,
+      color,
+      thorn,
+    ).rotation.set(lean, 0, tilt);
+  }
   const head = (y, z, r) => {
     part(body, 0, y, z, r, 0.89 * r, r, skin, dome);
     for (const s of [-1, 1]) {
-      part(body, s * r * 0.26, y + r * 0.35, z, 0.12, 0.27, 0.11, skin, padded);
-      glow(
+      tuft(
         body,
-        s * r * 0.215,
-        y + 0.04,
-        z - r * 0.44,
-        0.2,
+        s * r * 0.31,
+        y + r * 0.48,
+        z,
+        r * 0.38,
+        r * 0.74,
         0.17,
-        0xff3814,
-        1.5,
+        -s * 0.29,
+      );
+      tuft(
+        body,
+        s * r * 0.31,
+        y + r * 0.49,
+        z - r * 0.09,
+        r * 0.19,
+        r * 0.5,
+        0.08,
+        -s * 0.29,
+        0x774944,
       );
       part(
         body,
-        s * r * 0.2,
-        y - 0.12,
-        z - r * 0.44,
-        0.043,
-        0.19,
-        0.05,
-        0xffe8c1,
+        s * r * 0.215,
+        y + r * 0.17,
+        z - r * 0.41,
+        r * 0.45,
+        r * 0.16,
+        r * 0.22,
+        fur,
+        scute,
+      ).rotation.z = s * 0.32;
+      part(
+        body,
+        s * r * 0.208,
+        y + r * 0.069,
+        z - r * 0.457,
+        0.049,
+        0.022,
+        0.03,
+        0xffb860,
+        dome,
       );
+      glow(
+        body,
+        s * r * 0.208,
+        y + r * 0.069,
+        z - r * 0.48,
+        0.105,
+        0.07,
+        0xff5322,
+        0.82,
+      );
+      for (let j = 0; j < 3; j++)
+        tuft(
+          body,
+          s * (0.42 + 0.04 * j) * r,
+          y + (0.1 - 0.17 * j) * r,
+          z,
+          r * 0.24,
+          r * 0.54,
+          2.38,
+          -s * 0.5,
+          skin,
+        );
     }
+    const length = r * (type === 0 ? 0.37 : 0.79);
+    jaw.position.set(0, y - r * 0.22, z - r * 0.34);
+    part(
+      body,
+      0,
+      y - r * 0.118,
+      z - r * 0.59,
+      r * 0.53,
+      r * 0.32,
+      length,
+      skin,
+      padded,
+    );
+    part(
+      body,
+      0,
+      y - r * 0.088,
+      z - r * 0.585 - length * 0.44,
+      r * 0.38,
+      r * 0.18,
+      r * 0.19,
+      0x15141a,
+      scute,
+    );
+    part(
+      jaw,
+      0,
+      -r * 0.11,
+      -length * 0.38,
+      r * 0.46,
+      r * 0.16,
+      length,
+      fur,
+      padded,
+    );
+    part(
+      jaw,
+      0,
+      -r * 0.044,
+      -length * 0.43,
+      r * 0.31,
+      0.023,
+      length * 0.79,
+      0x802d39,
+    );
+    for (const side of [-1, 1]) {
+      tuft(
+        body,
+        side * r * 0.159,
+        y - r * 0.32,
+        z - r * 0.56 - length * 0.33,
+        r * 0.084,
+        r * 0.29,
+        pi + 0.13,
+        side * 0.08,
+        ivory,
+      );
+      for (let j = 0; j < 3; j++)
+        tuft(
+          jaw,
+          side * r * 0.176,
+          0,
+          -length * (0.35 + 0.19 * j),
+          r * 0.054,
+          r * 0.14,
+          -0.25,
+          0,
+          ivory,
+        );
+    }
+    batchRigid(jaw);
   };
   if (type === 0) {
-    head(1.47, 0, 0.3);
+    head(1.47, 0, 0.255);
+    part(body, 0, 1.34, 0.04, 0.22, 0.33, 0.2, fur, padded);
     for (const s of [-1, 1]) {
       const wing = group(body, 0, 1.44, 0);
-      for (let i = 0; i < 4; i++)
-        part(
+      const points = [
+        [0, 0, 0],
+        [0.34, 0.29, -0.06],
+        [0.81, 0.15, 0.06],
+        [0.6, 0.06, 0.09],
+        [0.56, -0.1, 0.16],
+        [0.39, -0.035, 0.13],
+        [0.31, -0.2, 0.19],
+        [0.18, -0.116, 0.13],
+        [0.06, -0.22, 0.14],
+      ];
+      const geo = new T.BufferGeometry();
+      geo.setAttribute(
+        "position",
+        new T.Float32BufferAttribute(
+          points.flatMap(([x, y, z]) => [x * s, y, z]),
+          3,
+        ),
+      );
+      geo.setIndex([
+        0, 1, 8, 1, 2, 3, 1, 3, 4, 1, 4, 5, 1, 5, 6, 1, 6, 7, 1, 7, 8,
+      ]);
+      geo.computeVertexNormals();
+      wing.add(
+        new T.Mesh(
+          geo,
+          new T.MeshPhongMaterial({
+            color: 0x512d40,
+            flatShading: true,
+            side: T.DoubleSide,
+          }),
+        ),
+      );
+      for (const i of [0, 2, 4, 6, 8]) {
+        const end = new V(points[i][0] * s, ...points[i].slice(1)),
+          start = new V(0.34 * s, 0.29, -0.06);
+        const bone = part(
           wing,
-          s * (0.16 + 0.124 * i),
-          i * 0.052,
           0,
-          0.19,
-          0.034,
-          0.53 - 0.09 * i,
-          skin,
-          dome,
+          0,
+          0,
+          0.019,
+          0.019,
+          start.distanceTo(end),
+          0x241e29,
         );
+        bone.position.copy(start).lerp(end, 0.5);
+        bone.lookAt(end);
+      }
+      tuft(wing, 0.34 * s, 0.35, -0.06, 0.044, 0.16, -0.4, -s * 0.42, ivory);
       batchRigid(wing);
       legs.push(wing);
     }
@@ -1720,17 +1964,75 @@ function monster(type) {
       padded,
     );
     head(wolf ? 1.98 : 0.88, wolf ? -0.22 : -0.45, wolf ? 0.61 : 0.43);
-    part(
-      body,
-      0,
-      wolf ? 1.89 : 0.78,
-      wolf ? -0.5 : -0.68,
-      0.28,
-      0.21,
-      0.31,
-      0x231e21,
-      dome,
-    );
+    if (wolf) {
+      part(body, 0, 1.56, 0.035, 1.04, 0.7, 0.69, fur, padded);
+      for (const side of [-1, 1]) {
+        for (let j = 0; j < 6; j++) {
+          tuft(
+            body,
+            side * (0.22 + 0.053 * j),
+            1.81 - j * 0.046,
+            0.06,
+            0.178,
+            0.58,
+            0.46,
+            -side * (0.26 + j * 0.12),
+            j % 2 ? skin : fur,
+          );
+          tuft(
+            body,
+            side * (0.09 + 0.048 * j),
+            1.51 - j * 0.035,
+            -0.291,
+            0.145,
+            0.38,
+            pi + 0.29,
+            side * 0.36,
+            0x544849,
+          );
+        }
+        part(
+          body,
+          side * 0.2,
+          1.335,
+          -0.325,
+          0.311,
+          0.176,
+          0.092,
+          0x554747,
+          padded,
+        ).rotation.z = side * 0.29;
+      }
+    } else {
+      part(body, 0, 0.725, -0.23, 0.57, 0.53, 0.58, fur, padded);
+      part(
+        body,
+        0,
+        0.73,
+        -0.46,
+        0.508,
+        0.128,
+        0.455,
+        0x1a2327,
+        tube,
+      ).rotation.x = 0.64;
+      for (let j = 0; j < 7; j++)
+        tuft(
+          body,
+          0,
+          0.894 - j * 0.018,
+          -0.22 + j * 0.093,
+          0.11,
+          0.21,
+          0.78,
+          0,
+        );
+      tail.position.set(0, 0.691, 0.416);
+      part(tail, 0, 0.11, 0.207, 0.093, 0.535, 0.096, fur, padded).rotation.x =
+        1.09;
+      tuft(tail, 0, 0.284, 0.53, 0.087, 0.33, 0.92, 0.17, skin);
+      batchRigid(tail);
+    }
     for (const s of [-1, 1])
       for (const f of [-1, 1]) {
         const arm = wolf && f > 0;
@@ -1763,6 +2065,53 @@ function monster(type) {
           0x241d21,
           padded,
         );
+        part(
+          leg,
+          0,
+          -length * 0.48,
+          f * 0.037,
+          wolf ? 0.26 : 0.15,
+          0.2,
+          0.208,
+          fur,
+          padded,
+        );
+        if (arm) {
+          part(
+            leg,
+            0,
+            -0.8,
+            -0.046,
+            0.227,
+            0.427,
+            0.25,
+            fur,
+            padded,
+          ).rotation.x = 0.29;
+          for (let j = 0; j < 4; j++)
+            tuft(
+              leg,
+              s * 0.115,
+              -0.25 - j * 0.13,
+              0.09,
+              0.092,
+              0.271,
+              0.76,
+              -s * 0.59,
+            );
+        }
+        for (const j of [-1, 0, 1])
+          tuft(
+            leg,
+            j * 0.058,
+            -length + 0.04,
+            -0.2,
+            0.041,
+            arm ? 0.236 : 0.12,
+            arm ? 3.81 : -1.64,
+            0.11 * j,
+            ivory,
+          );
         batchRigid(leg);
         legs.push(leg);
       }
@@ -1772,7 +2121,9 @@ function monster(type) {
   return {
     root,
     body,
-    animate(t) {
+    animate(t, b) {
+      jaw.rotation.x = (b.chasing ? 0.48 : 0.18) + 0.115 * sin(t * 6);
+      tail.rotation.y = 0.4 * sin(t * 4);
       body.position.y = type === 0 ? 0.34 * sin(t * 5) : 0.035 * sin(t * 5);
 
       legs.forEach((l, i) => {
@@ -2225,6 +2576,7 @@ function closeBag() {
   bag.hidden = true;
 }
 function bagAction(action) {
+  if (lockedTransfer(self(), action)) return;
   if (socket) {
     key = action;
     return;
@@ -2240,6 +2592,7 @@ function drawBag() {
     closeBag();
     return;
   }
+  if (dragItem && p.tiny && dragItem.from === "ground") cancelDrag();
   if (dragItem) return;
   const held = [],
     ground = [];
@@ -2295,12 +2648,14 @@ function drawBag() {
     state.power,
     p.hp,
     p.limit,
+    !!p.tiny,
     p.reload > 0,
   ]);
   if (sig === bagSignature) return;
   $("inspect").hidden = true;
-  $("itemInfo").textContent =
-    "Touche pour examiner · Glisse pour prendre ou déposer";
+  $("itemInfo").textContent = p.tiny
+    ? "Taille réduite · Ramassage et dépôt bloqués"
+    : "Touche pour examiner · Glisse pour prendre ou déposer";
   bagSignature = sig;
   $("loadLabel").textContent =
     "SUR MOI   " +
@@ -2462,7 +2817,7 @@ bag.onpointerup = (e) => {
           : d.action.startsWith("gun") && d.action !== "gun0"
             ? "ÉQUIPER"
             : "";
-    $("inspect").hidden = !label;
+    $("inspect").hidden = !label || !!(self().tiny && d.from === "ground");
     $("inspect").textContent = label;
     $("inspect").onclick = () =>
       bagAction(
@@ -2715,6 +3070,9 @@ function effects() {
       case "beam":
         traceBeam(e, me);
         break;
+      case "cry":
+        sound.cry(e);
+        break;
       case "shrink":
       case "restore":
         sound.transform(e.kind === "shrink", me ? null : e);
@@ -2751,7 +3109,7 @@ function effects() {
             if (window.VeilleFeedback) window.VeilleFeedback.impact();
             else navigator.vibrate?.(55);
           }
-        } else hit = 0.18;
+        } else if (e.by === myId) hit = 0.18;
         break;
       case "miss":
         if (me) sound.miss();
@@ -2781,18 +3139,14 @@ function model(b) {
   const npc =
     typeof b.type === "number"
       ? monster(b.type)
-      : agent(deck(b.f), b.type !== "vip");
-  if (b.inventory)
-    part(
-      npc.body,
-      0,
-      1.32,
-      -0.21,
-      0.17,
-      0.04,
-      0.025,
-      Number.parseInt(b.color.slice(1), 16),
-    );
+      : agent(
+          deck(b.f),
+          b.type !== "vip",
+          b.inventory
+            ? Number.parseInt((b.color || "#79c7ce").slice(1), 16)
+            : null,
+          b.type === "elite",
+        );
   npc.vip = b.type === "vip";
   npc.root.position.set(b.x, b.y || 0, b.z);
   npc.body.traverse((o) => {
@@ -2808,7 +3162,8 @@ function actors(dt) {
     active.add(b.id);
     let n = figures.get(b.id);
     if (!n) {
-      if (b.f === 5 && p.f !== 5) continue;
+      if (b.f !== p.f && !b.trip?.stairs && !(p.trip?.stairs && b.f <= 1))
+        continue;
       n = model(b);
       figures.set(b.id, n);
     }
@@ -2861,6 +3216,9 @@ function actors(dt) {
       }
       if (b.type === 2 && b.resting) n.body.scale.y = 0.59;
       else n.body.scale.y = 1;
+      if (b.type === 2)
+        n.body.rotation.x = -0.14 + (b.chasing ? 0.036 * sin(seconds * 11) : 0);
+      if (b.type === 1) n.body.rotation.x = 0.037 * sin(seconds * 14);
       n.stride = (n.stride || 0) + Math.hypot(dx, dz) * blend;
       if (n.stride > 0.8) {
         n.stride = 0;
@@ -3035,7 +3393,10 @@ function renderState(dt) {
   sound.depth(p.trip?.stairs ? 1 : p.f);
   const seen = state.bots.some(
     (b) =>
-      b.hp && b.alert && b.f === p.f && Math.hypot(p.x - b.x, p.z - b.z) < 10,
+      b.hp &&
+      b.aimingAt === myId &&
+      b.f === p.f &&
+      Math.hypot(p.x - b.x, p.z - b.z) < 10,
   );
   sound.update(
     p.hp,
@@ -3070,7 +3431,11 @@ function renderState(dt) {
   $("mini").hidden = !hp || !p.tiny;
   if (p.tiny)
     $("mini").textContent =
-      "TAILLE " +
+      (p.tiny > tinyDuration - transitionTime
+        ? "RÉDUCTION "
+        : p.tiny <= transitionTime
+          ? "CROISSANCE "
+          : "TAILLE ") +
       Math.round(sizeOf(p) * 100) +
       " %   •   " +
       Math.ceil(p.tiny) +
@@ -3104,7 +3469,7 @@ function renderState(dt) {
   $("shield").style.width = p.armor * 20 + "%";
 
   $("health").textContent = "♥ " + hp + "   ◆ " + p.armor;
-  $("drop").disabled = !w;
+  $("drop").disabled = !w || !!p.tiny;
   $("bag").textContent = "SAC · " + slots(p) + "/12";
   $("energy").style.width = p.stamina * 100 + "%";
   $("energy").style.background = p.tired ? "#ff6441" : "#7efcd4";
@@ -3115,7 +3480,7 @@ function renderState(dt) {
   sound.tension(p, state.bots, dt);
 
   const c = context(state, p);
-  $("use").hidden = !c || !!p.trip;
+  $("use").hidden = !c || !!p.trip || (!!p.tiny && !c.startsWith("lift"));
   $("use").dataset.action = c.startsWith("item")
     ? "take" + state.items[+c.slice(4)].uid
     : c;

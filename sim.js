@@ -8,8 +8,23 @@ export const guns = [
   ["Shrinker", 6, 0.94, 0, 0.52],
   ["Arc plasma", 50, 0.75, 3, 0.1],
 ];
-export const tinyDuration = 12;
-export const sizeOf = (b) => (b.tiny > 0 ? 0.2 : 1);
+export const transitionTime = 2,
+  tinyDuration = 12 + 2 * transitionTime;
+export function sizeOf(b) {
+  if (!b.tiny) return 1;
+  const factor = min(
+    1,
+    b.tiny / transitionTime,
+    (tinyDuration - b.tiny) / transitionTime,
+  );
+  return 1 - 0.8 * max(0, factor);
+}
+export function lockedTransfer(p, key) {
+  return (
+    !!p.tiny &&
+    /^(drop|gun[0-9]+|kit|ammo[0-9]+|vest|cache|take[0-9]+)$/.test(key)
+  );
+}
 export const species = ["Chauve-souris", "Chien", "Loup-garou", "Serpent"];
 export const landingZ = [-9.48, -8];
 export const stairPitch = (progress, yaw) =>
@@ -214,6 +229,7 @@ export function world(level, mode, difficulty = 1) {
     players: {},
     items: [],
     bots: [],
+    activeFloors: {},
     events: [],
     lifted: gates.map(() => 0),
     open: gates.map(() => 0),
@@ -320,6 +336,42 @@ export function world(level, mode, difficulty = 1) {
       4,
     );
   }
+  // The checkpoints stand clear of the lift exits and leave the centre route open.
+  const sentries = [
+    [-8, -74.7, -8, -71],
+    [8, -74.7, 8, -71],
+    [-1.6, -71, -1.6, -74.8],
+    [1.6, -71, 1.6, -74.8],
+    [-4.3, -74.7, -4.3, -70.5],
+    [4.3, -74.7, 4.3, -70.5],
+    [-1.45, -74.8, -1.45, -68],
+    [1.45, -74.8, 1.45, -68],
+  ];
+  for (const [x, z, u, v] of sentries.slice(0, 4 + 2 * difficulty))
+    bot(
+      "elite",
+      4,
+      [
+        [x, z],
+        [u, v],
+      ],
+      4,
+    );
+  for (const [f, x, z, u, v] of [
+    [1, 6, -15.5, 6, -11],
+    [2, 1.7, -32, 1.7, -27],
+    [3, -6, -55, -6, -50],
+    [5, 6, -94, 6, -99],
+  ])
+    bot(
+      "elite",
+      f,
+      [
+        [x, z],
+        [u, v],
+      ],
+      3,
+    );
   bot(
     2,
     3,
@@ -539,7 +591,7 @@ function emit(s, kind, p, k) {
     y: p.y || 0,
     id: p.id,
     k,
-    tiny: p.tiny > 0 || undefined,
+    tiny: p.tiny ? sizeOf(p) : undefined,
   });
 }
 function ride(s, p, i) {
@@ -571,6 +623,10 @@ function use(s, p, key) {
     return;
   p.limitUntil = s.t + 1.6;
   p.limit = "";
+  if (lockedTransfer(p, key)) {
+    p.limit = "Objets bloqués pendant la réduction";
+    return;
+  }
   const inv = p.inventory;
   if (key === "swap" && inv.length > 1) {
     inv.push(inv.shift());
@@ -638,6 +694,10 @@ function use(s, p, key) {
     const i = +c.slice(4);
     if (locked(s, p, i)) return;
     return ride(s, p, i);
+  }
+  if (p.tiny && c && !c.startsWith("lift")) {
+    p.limit = "Objets bloqués pendant la réduction";
+    return;
   }
   if (c === "cache") {
     if (fits(p, masses[1])) {
@@ -709,6 +769,11 @@ function damage(s, p, n, by) {
   }
   p.hp = max(0, Math.round((p.hp - n) * 100) / 100);
   emit(s, "hit", p, typeof by?.type === "number" ? by.type : -1);
+  s.events[s.events.length - 1].by = by?.id;
+  if (p.weapon && (!p.hp || s.t >= (p.painAt || 0))) {
+    emit(s, "cry", p, p.hp ? 0 : 1);
+    p.painAt = s.t + 1.25;
+  }
   if (p.hp) return;
   if (p.trip?.stairs) {
     // Leave the pack on the nearest reachable landing.
@@ -889,9 +954,13 @@ function shoot(s, p) {
       if (d < 4) damage(s, b, d < 2.65 ? 10 : 3, p);
     }
   } else if (target && k === 5) {
-    target.tiny = tinyDuration;
+    // A repeat hit extends the hold or reverses growth without a sudden jump.
+    const previous = target.tiny || 0;
+    target.tiny = previous
+      ? max(previous, tinyDuration - min(previous, transitionTime))
+      : tinyDuration;
     target.squeak = 0;
-    emit(s, "shrink", target, target.type);
+    if (previous < transitionTime) emit(s, "shrink", target, target.type);
   } else if (target) damage(s, target, guns[k][3], p);
   for (const b of s.bots) {
     const source =
@@ -936,7 +1005,7 @@ function detour(s, b, x, z) {
   }
   return { x, z, until: s.t + 0.6 };
 }
-function brain(s, b, dt, players) {
+function brain(s, b, dt, players, opposition) {
   if (!b.hp) return;
   if (b.trip) return transit(s, b, dt);
   const monster = typeof b.type === "number",
@@ -946,7 +1015,8 @@ function brain(s, b, dt, players) {
     dist(b, p) < (monster ? 1.2 : 1.9) ||
     b.alert ||
     Math.cos(atan2(p.x - b.x, b.z - p.z) - b.a) > 0.7;
-  const target = players
+  const candidates = opposition ? players.concat(opposition) : players;
+  const target = candidates
     .filter(
       (p) =>
         p.hp &&
@@ -959,6 +1029,7 @@ function brain(s, b, dt, players) {
     )
     .sort((a, c) => dist(a, b) - dist(c, b))[0];
   const seen = target && b.type !== "vip";
+  b.aimingAt = seen ? target.id : undefined;
   if (seen) {
     if (b.type === 1) {
       if (b.warnedId !== target.id || s.t > b.lastSeen + 3) {
@@ -974,6 +1045,7 @@ function brain(s, b, dt, players) {
         b.nextBark = s.t + 2.6;
       }
     } else if (!b.alert) emit(s, monster ? "charge" : "alert", b, b.type);
+
     b.noise = { source: target.id, x: target.x, z: target.z, until: s.t + 3 };
     if (b.weapon && !b.weapon.n && b.clips && b.cd <= 0) {
       b.clips--;
@@ -995,9 +1067,12 @@ function brain(s, b, dt, players) {
         }
       }
       emit(s, monster ? "bite" : "shot", b, monster ? b.type : b.weapon.k);
+      if (b.weapon && !target.inventory) {
+        target.noise = { source: b.id, x: b.x, z: b.z, until: s.t + 3 };
+      }
       if (monster || Math.random() < max(0.14, 0.42 - dist(b, target) * 0.025))
         damage(s, target, monster && b.type >= 2 ? 2 : 1, b);
-      else emit(s, "miss", target);
+      else if (target.inventory) emit(s, "miss", target);
     }
   }
   b.alert = !!seen;
@@ -1023,7 +1098,12 @@ function brain(s, b, dt, players) {
     if (heard)
       b.noise = { source: heard.id, x: heard.x, z: heard.z, until: s.t + 2 };
   }
-  if (monster && b.noise && !s.players[b.noise.source]?.hp) {
+  if (
+    monster &&
+    b.noise &&
+    !s.players[b.noise.source]?.hp &&
+    !opposition?.some((o) => o.id === b.noise.source && o.hp)
+  ) {
     b.noise = null;
     b.via = null;
     b.wait = 0;
@@ -1166,8 +1246,10 @@ export function step(s, inputs, dt) {
   const players = Object.values(s.players);
   for (const b of [...players, ...s.bots]) {
     if (!b.hp || !b.tiny) continue;
-    b.tiny = max(0, b.tiny - dt);
-    if (!b.tiny) emit(s, "restore", b);
+    const before = b.tiny;
+    b.tiny = max(0, Math.round((before - dt) * 1e6) / 1e6);
+    if (before > transitionTime && b.tiny <= transitionTime)
+      emit(s, "restore", b);
     else if (typeof b.type === "number" && (b.squeak -= dt) <= 0) {
       emit(s, "idle", b, b.type);
       b.squeak = 0.7 + Math.random() * 0.55;
@@ -1269,7 +1351,7 @@ export function step(s, inputs, dt) {
     fireWeapon(s, p, input, dt);
   }
   for (const p of players) {
-    if (!p.hp || !p.tiny || (p.trip && !p.trip.stairs)) continue;
+    if (!p.hp || sizeOf(p) > 0.201 || (p.trip && !p.trip.stairs)) continue;
     for (const other of players) {
       if (!other.hp || other.tiny || (other.trip && !other.trip.stairs))
         continue;
@@ -1287,7 +1369,16 @@ export function step(s, inputs, dt) {
       }
     }
   }
-  for (const b of s.bots) brain(s, b, dt, players);
+  // Enable local fights on first visit, then keep them alive even after the player leaves.
+  for (const p of players) if (p.f) s.activeFloors[p.f] = true;
+  const forces = {};
+  for (const b of s.bots) {
+    if (!b.hp || !s.activeFloors[b.f] || b.type === "vip") continue;
+    const squads = forces[b.f] || (forces[b.f] = [[], []]);
+    squads[Number(typeof b.type === "number")].push(b);
+  }
+  for (const b of s.bots)
+    brain(s, b, dt, players, forces[b.f]?.[Number(typeof b.type !== "number")]);
   if (
     !s.winner &&
     s.mode !== "combat" &&

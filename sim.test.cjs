@@ -470,13 +470,38 @@ for (const [f, z, a, pitch, blocked] of [
   play(s, { fire: true });
   assert.equal(q.tiny, sim.exports.tinyDuration);
   assert.equal(q.hp, 5);
+  const { sizeOf, interact } = sim.exports;
+  assert.equal(sizeOf(q), 1);
+  const before = JSON.stringify(q.inventory),
+    count = s.items.length;
+  for (const key of ["gun0", "drop", "kit", "ammo1"]) interact(s, q, key);
+  assert.equal(JSON.stringify(q.inventory), before);
+  assert.equal(count, s.items.length);
+  const gun = s.items.find((i) => i.gun);
+  Object.assign(q, { x: gun.x, z: gun.z });
+  interact(s, q, "take" + gun.uid);
+  assert(s.items.includes(gun));
+  Object.assign(q, { x: 0, z: 10 });
+  wait(s, 25);
+  assert(Math.abs(sizeOf(q) - 0.6) < 0.00001);
+  wait(s, 25);
+  assert(Math.abs(sizeOf(q) - 0.2) < 0.00001);
   assert(s.events.some((e) => e.kind === "beam" && e.k === 5));
   step(s, { a: { x: 1, z: 0 }, b: { x: 1, z: 0 } }, 0.04);
   assert(q.x > 0 && q.x < p.x * 0.25);
   step(s, { b: { fire: true, a: Math.PI } }, 0.04);
   assert.equal(p.hp, 4.6);
-  wait(s, 310);
+  wait(s, 298);
+  assert.equal(q.tiny, 2);
+  assert.equal(s.events.filter((e) => e.kind === "restore").length, 1);
+  wait(s, 25);
+  assert(Math.abs(sizeOf(q) - 0.6) < 0.00001);
+  interact(s, q, "drop");
+  assert.equal(q.inventory.length, 1);
+  wait(s, 25);
   assert.equal(q.tiny, 0);
+  interact(s, q, "drop");
+  assert.equal(q.inventory.length, 0);
   assert(s.events.some((e) => e.kind === "restore"));
   Object.assign(q, { x: p.x, z: p.z + 0.18, tiny: 4 });
   step(s, {}, 0.04);
@@ -499,7 +524,7 @@ for (const type of ["guard", 0, 1, 2, 3]) {
   });
   play(s, { fire: true });
   assert(b.tiny > 0);
-  if (type === 3) assert.equal(p.hp, 4.6);
+  if (type === 3) assert.equal(p.hp, 3);
   wait(s, 3);
   if (type !== "guard")
     assert(s.events.some((e) => e.kind === "idle" && e.tiny));
@@ -547,5 +572,38 @@ for (const type of ["guard", 0, 1, 2, 3]) {
   wait(s, 36);
   assert.equal(p.inventory[0].n, 50);
   assert(!p.mags.length);
+}
+{
+  const s = world(0, "coop"),
+    p = join(s, "a");
+  Object.assign(p, { x: 6, z: -90, f: 5 });
+  const g = s.bots.find((b) => b.f === 5 && b.type === "elite");
+  const snake = s.bots.find((b) => b.f === 5 && b.type === 3);
+  Object.assign(g, { x: 0, z: -95, a: 0 });
+  Object.assign(snake, { x: 0, z: -96, a: Math.PI });
+  s.bots = [g, snake];
+  wait(s, 1);
+  assert.equal(g.aimingAt, snake.id);
+  assert.equal(snake.aimingAt, g.id);
+  assert.equal(g.hp, 1);
+  for (const kind of ["shot", "bite", "cry"])
+    assert(s.events.some((e) => e.kind === kind));
+  wait(s, 35);
+  assert(!g.hp);
+  assert(!s.taken);
+}
+{
+  const s = world(0, "solo"),
+    p = join(s, "a");
+  Object.assign(p, { f: 1, x: 0, z: -9, shield: 0 });
+  const b = s.bots.find((b) => b.type === 2);
+  Object.assign(b, { f: 1, x: 0, z: -10, a: Math.PI, tiny: 15.04 });
+  s.bots = [b];
+  wait(s, 1);
+  assert.equal(p.hp, 3.8);
+  b.cd = 0;
+  b.tiny = 5;
+  wait(s, 1);
+  assert.equal(p.hp, 3.4);
 }
 console.log("Simulation OK");
