@@ -27,3 +27,15 @@ CC BY 3.0 — https://creativecommons.org/licenses/by/3.0/
 Veille 2.8 — combat.ogg regroupe quatre cris de gardes créés par synthèse de formants et deux effets originaux de transformation de deux secondes.
 dread.ogg — Création originale pour Veille. Synthèse de pas dans l’eau et sur le métal, verre, frottements, respirations, décharges, vapeur, plainte et chœur du Sanctuaire.
 village.ogg — Création originale pour Veille. Cloche inharmonique, coups sur le bois, grincement, radio parasite et envol synthétisés.
+
+Veille 3.2 — patrol.ogg
+Les sifflements et fredonnements sont des compositions originales synthétisées. Pas recadrés, filtrés, normalisés et mixés avec un léger frottement de semelle. Variations de hauteur et de volume dans le jeu.
+Sources des enregistrements (variantes 1 à 3) et crédits détaillés
+https://github.com/luanti-org/minetest_game/tree/master/mods/default/sounds
+https://github.com/luanti-org/minetest_game/blob/master/mods/default/README.md
+CC BY 3.0 https://creativecommons.org/licenses/by/3.0/
+• Erdie, default_hard_footstep, https://freesound.org/people/Erdie/sounds/41579/
+• AGFX, default_water_footstep, https://freesound.org/people/AGFX/packs/1253/
+CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/
+• mypantsfelldown, default_metal_footstep, https://freesound.org/people/mypantsfelldown/sounds/398937/
+• worthahep88, default_sand_footstep, https://freesound.org/people/worthahep88/sounds/319224/

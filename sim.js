@@ -1,3 +1,11 @@
+import {
+  towers,
+  towerZ,
+  deckY,
+  blindDistance,
+  towerHit,
+  beneathTower,
+} from "./towers.js";
 import { hamlets, litStreet } from "./village.js";
 import layouts from "./layout.json";
 export const guns = [
@@ -189,6 +197,7 @@ export function ray(
 ) {
   const ix = 1 / (dx || 1e-8),
     iz = 1 / (dz || 1e-8);
+  if (shot && !p.f) maxD = towerHit(p, shot.eye, dx, shot.slope, dz, maxD);
   const blocks = p.f ? floorBlocks[p.f] : walls[s.level];
   const small = p.inventory && sizeOf(p) < 0.29;
   const first = (p.f - 1) * 3;
@@ -435,7 +444,7 @@ export function world(level, mode, difficulty = 1) {
       ],
       2,
     );
-  for (const x of [-10.48, 10.48]) bot("tower", 0, [[x, 2.05]], 2, 3);
+  for (const x of towers) bot("tower", 0, [[x, towerZ]], 2, deckY);
   bot(
     "guard",
     0,
@@ -1437,13 +1446,34 @@ function lightSpot(s, p) {
   const slope = Math.tan(p.pitch);
   const height = slope > 0 ? eye : 3.4 - eye;
   const reach = min(10, height / (abs(slope) || 0.0001));
-  const d = ray(s, p, x, z, reach);
+  const d = ray(s, p, x, z, reach, 0, false, { eye, slope: -slope });
   if (d >= 9.99 || (!p.f && slope < 0 && d >= reach)) return;
-  return { x: p.x + x * (d - 0.09), z: p.z + z * (d - 0.09), f: p.f };
+  return {
+    spotY: eye - slope * d,
+    x: p.x + x * (d - 0.09),
+    z: p.z + z * (d - 0.09),
+    f: p.f,
+  };
 }
 function turn(b, x, z, dt) {
   const diff = atan2(x - b.x, b.z - z) - b.a;
   b.a += max(-dt * 3.1, min(dt * 3.1, atan2(sin(diff), cos(diff))));
+}
+export function sightStart(b, p, dx, dz) {
+  return b.type === "tower"
+    ? blindDistance(
+        dx,
+        dz,
+        b.y + 1.6 * sizeOf(b),
+        p.spotY ?? (p.low ? 1.02 : 1.62) * sizeOf(p),
+      )
+    : 0;
+}
+function unobstructed(s, b, p) {
+  const dx = p.x - b.x,
+    dz = p.z - b.z;
+  // For the unnormalised segment the target is at parameter one.
+  return sightStart(b, p, dx, dz) < 1 && ray(s, b, dx, dz, 1) >= 1;
 }
 function observe(s, b, players, dt) {
   const attention = (b.attention ||= {});
@@ -1452,8 +1482,7 @@ function observe(s, b, players, dt) {
   for (const p of players) {
     const d = dist(b, p);
     const front = cos(atan2(p.x - b.x, b.z - p.z) - b.a);
-    const clear =
-      p.hp && !p.trip && d < 13 && ray(s, b, p.x - b.x, p.z - b.z, 1) >= 1;
+    const clear = p.hp && !p.trip && d < 13 && unobstructed(s, b, p);
     const sees =
       clear && d < sightRange(b, p) && (front > cos(sightAngle(b)) || d < 0.95);
     let amount = attention[p.id] || 0;
@@ -1476,9 +1505,10 @@ function observe(s, b, players, dt) {
     const spot = p.lightSpot;
     if (
       spot &&
+      !beneathTower(b, p) &&
       dist(b, spot) < 9 &&
       cos(atan2(spot.x - b.x, b.z - spot.z) - b.a) > 0.05 &&
-      ray(s, b, spot.x - b.x, spot.z - b.z, 1) >= 1
+      unobstructed(s, b, spot)
     )
       investigate(s, b, p.id, spot, "light");
     else if (
@@ -1780,6 +1810,60 @@ function fireWeapon(s, p, input, dt) {
     shoot(s, p);
   }
 }
+// One shared performance per sector. Never use player proximity to cancel
+// a tune: a hidden agent can listen without revealing their position.
+function patrolTunes(s, players) {
+  const guards = s.bots.filter((b) => b.hp && b.weapon);
+  const busy = new Set();
+  for (const b of guards)
+    if (
+      b.alert ||
+      b.cue ||
+      b.noise?.until > s.t ||
+      Object.keys(b.attention || {}).length
+    )
+      busy.add(b.f);
+  for (const b of s.bots)
+    if (
+      b.song &&
+      (!b.hp ||
+        busy.has(b.f) ||
+        b.trip ||
+        b.tiny ||
+        s.t - b.song.start > 3.5 ||
+        guards.some((g) => g !== b && dist(g, b) < 6))
+    )
+      delete b.song;
+  s.nextTune ??= {};
+  for (const f of new Set(
+    players.filter((p) => p.hp && !p.trip).map((p) => p.f),
+  )) {
+    if (busy.has(f)) {
+      s.nextTune[f] = max(s.nextTune[f] || 0, s.t + 8);
+      continue;
+    }
+    s.nextTune[f] ??= s.t + 6 + Math.random() * 5;
+    if (s.t < s.nextTune[f]) continue;
+    s.nextTune[f] = s.t + 2;
+    const alone = guards.filter(
+      (g) =>
+        g.f === f &&
+        !g.trip &&
+        !g.tiny &&
+        players.some((p) => dist(p, g) < 12) &&
+        !guards.some((other) => other !== g && dist(g, other) < 6),
+    );
+    if (!alone.length) continue;
+    const singer = alone[Math.floor(Math.random() * alone.length)];
+    singer.song = {
+      start: s.t,
+      cue:
+        (Math.random() < 0.54 ? "whistle" : "hum") +
+        Math.floor(Math.random() * 4),
+    };
+    s.nextTune[f] = s.t + 23 + Math.random() * 16;
+  }
+}
 export function step(s, inputs, dt) {
   if (s.winner) return;
   s.t += dt;
@@ -1993,6 +2077,7 @@ export function step(s, inputs, dt) {
   }
   for (const b of s.bots)
     brain(s, b, dt, players, forces[b.f]?.[Number(typeof b.type !== "number")]);
+  patrolTunes(s, players);
   if (
     !s.winner &&
     s.mode !== "combat" &&

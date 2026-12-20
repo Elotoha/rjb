@@ -1,3 +1,13 @@
+import patrolBytes from "./patrol.ogg";
+import patrolCues from "./patrol.json";
+let patrolBank, performanceCue;
+function stopTune() {
+  if (!performanceCue) return;
+  const { gain, src } = performanceCue;
+  gain.gain.setTargetAtTime(0, ctx.currentTime, 0.009);
+  src.stop(ctx.currentTime + 0.045);
+  performanceCue = null;
+}
 import { building, hamlets } from "../village.js";
 import streetBytes from "./village.ogg";
 import streetCues from "./village.json";
@@ -193,6 +203,10 @@ function unlock() {
     echo.connect(delay).connect(wall).connect(buses.fx);
     wall.connect(feedback).connect(delay);
     ctx
+      .decodeAudioData(patrolBytes.buffer.slice(0))
+      .then((b) => (patrolBank = b))
+      .catch(() => ($("soundError").hidden = false));
+    ctx
       .decodeAudioData(streetBytes.buffer.slice(0))
       .then((b) => (townBank = b))
       .catch(() => ($("soundError").hidden = false));
@@ -248,6 +262,8 @@ function play(
   side = 0,
 ) {
   if (!bank || hidden || !levels[channel]) return;
+  const patrol = patrolCues[name];
+  if (patrol && !patrolBank) return;
   const streetCue = streetCues[name];
   if (streetCue && !townBank) return;
   const newCue = dreadCues[name];
@@ -257,19 +273,21 @@ function play(
   if (effect && !combat) return;
   if (animal && !wildlife) return;
   const [start, duration] =
-    streetCue || newCue || effect || animal || cues[name];
+    patrol || streetCue || newCue || effect || animal || cues[name];
   const src = ctx.createBufferSource(),
     gain = ctx.createGain(),
     pan = ctx.createStereoPanner();
-  src.buffer = streetCue
-    ? townBank
-    : newCue
-      ? library
-      : effect
-        ? combat
-        : animal
-          ? wildlife
-          : bank;
+  src.buffer = patrol
+    ? patrolBank
+    : streetCue
+      ? townBank
+      : newCue
+        ? library
+        : effect
+          ? combat
+          : animal
+            ? wildlife
+            : bank;
   src.playbackRate.value = rate * pitchFactor(p);
   let node = src;
   if (p) {
@@ -289,6 +307,7 @@ function play(
   node.connect(gain).connect(pan).connect(buses[channel]);
   if (channel === "fx") pan.connect(echo);
   src.start(ctx.currentTime + wait, start, duration);
+  return { src, gain, pan };
 }
 function radio(i, p) {
   if (!bank || !levels.voice || ctx.currentTime < nextCall) return;
@@ -297,48 +316,38 @@ function radio(i, p) {
   play("radio" + i, 0.78, p, 0.94 + Math.random() * 0.09, 0.11, "voice");
   fadeMusic();
 }
+let lastFoot = 0;
 function step(p, quiet, actor) {
-  const kind = floor(p);
   const self = !actor;
-  const at = self ? null : p;
-  const side = self ? foot * 0.19 : 0;
+  const distance = self ? 0 : Math.hypot(listener.x - p.x, listener.z - p.z);
+  if (distance >= 13) return;
+  const kind = floor(p);
+  const surface =
+    below === 6
+      ? "water"
+      : below === 4 || below === 8
+        ? "metal"
+        : kind === "grass" || kind === "rug"
+          ? "sand"
+          : "hard";
+  const last = self ? lastFoot : actor.previousSole || 0;
+  const sample = (last + 1 + Math.floor(Math.random() * 2)) % 3;
+  if (self) lastFoot = sample;
+  else actor.previousSole = sample;
+  const volume =
+    (self ? (quiet ? 0.029 : 0.085) : actor.vip ? 0.22 : 0.47) *
+    Math.min(1, (13 - distance) / 5);
+  const at = self ? null : p,
+    side = self ? foot * 0.15 : 0;
   const rate =
-    (self ? 1 : actor.vip ? 1.13 : 0.9) * (0.93 + Math.random() * 0.14);
-  const amount = self ? (quiet ? 0.038 : 0.115) : actor.vip ? 0.36 : 0.68;
-  if (below === 6 || below === 4 || below === 8)
-    play(
-      below === 6 ? "water" : "metal",
-      amount * 1.3,
-      at,
-      rate,
-      0,
-      "fx",
-      side,
-    );
-  if (!self && mini < 0.9) {
-    play("fall", 0.78, at, 0.46);
-    tone(83, 32, 0.48, 0.12, side);
-  }
-  play(
-    pick(kind),
-    amount * (0.82 + Math.random() * 0.25),
-    at,
-    rate * (self ? 0.91 : 1),
-    0,
-    "fx",
-    side,
-  );
-  play(
-    pick("cloth"),
-    amount * (self ? 0.48 : 0.29),
-    at,
-    rate,
-    0.035 + Math.random() * 0.04,
-    "fx",
-    -side,
-  );
-  if (!self && !actor.vip && Math.random() < 0.36)
-    play("click0", 0.095, at, rate, 0.115);
+    (self ? 1 : actor.vip ? 1.06 : 0.92) *
+    (0.96 + Math.random() * 0.08) *
+    (kind === "wood" ? 0.93 : 1);
+  play("sole" + surface + sample, volume, at, rate, 0, "fx", side);
+  if (surface !== "hard")
+    play("solehard" + sample, volume * 0.31, at, rate, 0.018, "fx", side);
+  play(pick("cloth"), volume * 0.17, at, rate, 0.055, "fx", -side);
+  if (!self && mini < 0.9) play("solehard" + sample, 0.6, at, 0.54, 0.04);
 }
 let exertion = 0,
   nextBreath = 0,
@@ -383,6 +392,23 @@ export const sound = {
     if (!bank || !playing || hidden) return;
     const now = ctx.currentTime;
     mini = sizeOf(p);
+    const singer = bots.find((b) => b.song && b.f === p.f && !p.trip && b.hp);
+    if (performanceCue?.song !== singer?.song.start || !singer) {
+      stopTune();
+      if (singer && patrolBank) {
+        const track = play(singer.song.cue, 0.33, singer, 1, 0, "voice");
+        if (track) performanceCue = { ...track, song: singer.song.start };
+      }
+    }
+    if (performanceCue && singer) {
+      const info = locate(singer);
+      performanceCue.pan.pan.setTargetAtTime(info.pan, now, 0.06);
+      performanceCue.gain.gain.setTargetAtTime(
+        0.32 * (info.wall ? 0.28 : 1) * clamp((14 - info.distance) / 10, 0, 1),
+        now,
+        0.06,
+      );
+    }
     if (!p.f && !p.trip && Math.abs(p.x) > 12) {
       const h = building(mission.id, p),
         town = hamlets[mission.id];
@@ -477,19 +503,11 @@ export const sound = {
       nextHeart = now + 0.44 + Math.min(4, nearest) * 0.095;
     }
     if (p.trip?.stairs) {
-      const step = Math.floor(p.trip.progress * 24);
-      if (step !== this.lastStep) {
-        play(
-          pick("stone"),
-          0.15,
-          null,
-          0.82 + Math.random() * 0.18,
-          0,
-          "fx",
-          step % 2 ? 0.18 : -0.18,
-        );
-        play(pick("chip"), 0.059, null, 0.59, 0.12);
-        this.lastStep = step;
+      const stair = Math.floor(p.trip.progress * 12);
+      if (stair !== this.lastStep) {
+        foot *= -1;
+        step(listener, p.low);
+        this.lastStep = stair;
       }
     } else this.lastStep = -1;
     if (p.f > 0 && p.f < 5 && now > (this.nextRoom || 0)) {
@@ -571,6 +589,7 @@ export const sound = {
   },
   state(state) {
     playing = state === "play";
+    if (!playing) stopTune();
     if (!playing && scoreLayer) ramp(scoreLayer, 0, 0.03);
     if (playing) {
       if (!ctx || ctx.state !== "running") unlock();
@@ -587,6 +606,7 @@ export const sound = {
       indoors = !indoors;
       mixWeather();
     }
+    if (this.lastStep !== -1 && this.lastStep !== undefined) return;
     stride += distance;
     const length = (low ? 0.85 : 1.25) * strideScale;
     if (stride >= length) {

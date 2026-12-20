@@ -2,7 +2,9 @@
 
 Jeu d’infiltration 3D jouable hors ligne en français pour Android 8 ou plus récent. Utiliser une version à jour d’Android System WebView avec WebGL accéléré.
 
-[Télécharger Veille 3.1 pour Android](https://github.com/Elotoha/rjb/raw/main/downloads/Veille-3.1.apk)
+[Télécharger Veille 3.2 pour Android](https://github.com/Elotoha/rjb/raw/main/downloads/Veille-3.2.apk)
+
+En patrouille, les gardes isolés peuvent siffler ou chantonner. Ils se taisent au moindre soupçon. Leurs pas changent selon le sol et restent bien audibles à 6–8 mètres. Les pas du joueur sont plus discrets.
 
 ## Village de nuit
 
@@ -13,6 +15,8 @@ Au départ, partez à gauche ou à droite pour rejoindre les rues latérales. To
 [Plan du village](docs/village-3.1.jpg) · [Champ de vision](docs/soupcon-3.1.jpg) · [Chapelle](docs/chapelle-3.1.jpg)
 
 ### Échapper aux gardes
+
+Sous une tour, son plancher vous cache du garde qui la surveille, même lampe allumée. La paroi arrière bloque aussi sa vue. Les cônes au sol et sur le radar respectent ces angles morts. Les tirs restent audibles derrière une paroi et les autres gardes peuvent toujours vous voir.
 
 - Le cône turquoise indique la direction du regard. L’ambre signale une distraction ou un soupçon. En rouge, le garde a identifié une menace. Le pourcentage indique le soupçon envers votre personnage.
 - Dès que la jauge monte, passez derrière un obstacle. Marchez accroupi, lampe éteinte. Les lampadaires et la course accélèrent la détection. Au contact, la détection est immédiate.
@@ -43,7 +47,7 @@ Sur les marches, vous pouvez tirer vers les deux paliers, changer d’arme et re
 
 ## Mises à jour
 
-Installer la version 3.1 manuellement depuis la version 1.2 ou antérieure pour activer la vérification. À chaque ouverture, Veille consulte le numéro publié sur GitHub. Si une version plus récente est détectée, **Mettre à jour** ouvre le téléchargement dans le navigateur. Ouvrir ensuite l’APK téléchargé et confirmer la mise à jour dans Android. **Plus tard** ferme le jeu et la demande revient au prochain lancement.
+Installer la version 3.2 manuellement depuis la version 1.2 ou antérieure pour activer la vérification. À chaque ouverture, Veille consulte le numéro publié sur GitHub. Si une version plus récente est détectée, **Mettre à jour** ouvre le téléchargement dans le navigateur. Ouvrir ensuite l’APK téléchargé et confirmer la mise à jour dans Android. **Plus tard** ferme le jeu et la demande revient au prochain lancement.
 
 Sans réseau, le jeu démarre après un délai maximal de 4,5 secondes si aucune mise à jour obligatoire n’a déjà été détectée. Une version requise connue reste obligatoire même hors ligne.
 
@@ -118,7 +122,7 @@ La Villa des Pins est sous la pluie, le Domaine du Lac est plus lumineux et la R
 
 Les deux MP3, les illustrations vectorielles et les banques de bruitages sont embarqués. Les crédits et les informations sur les voix de synthèse figurent dans [les crédits sonores](sound/CREDITS.txt).
 
-## Construire la version 3.1
+## Construire la version 3.2
 
 Installer Java 21, Node.js avec npm, zip, les outils Android Build Tools 35.0.0 et la plateforme Android 35. Placer le compilateur Eclipse ECJ 3.38.0 sous `$SDK/ecj.jar`. Exécuter depuis la racine du dépôt en adaptant les chemins.
 

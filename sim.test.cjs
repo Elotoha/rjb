@@ -848,3 +848,79 @@ for (const level of [0, 1, 2]) {
   assert(!b.attention.a);
 }
 console.log("Accès, discrétion et suivi individuel OK");
+
+// A sentry can't see through its own deck, even at point blank range.
+for (const level of [0, 1, 2])
+  for (const side of [-1, 1]) {
+    const s = world(level, "coop"),
+      p = join(s, "a");
+    const b = s.bots.find((n) => n.type === "tower" && Math.sign(n.x) === side);
+    s.bots = [b];
+    const watch = (delta, low = false) => {
+      Object.assign(p, { x: b.x, z: b.z + delta, shield: 0 });
+      for (let i = 0; i < 45; i++) {
+        b.a = delta < 0 ? 0 : Math.PI;
+        play(s, { low, lamp: true, pitch: 0.94, a: b.a });
+      }
+    };
+    watch(0.5);
+    watch(-4);
+    watch(2.2);
+    watch(2.7, true);
+    assert.equal(p.hp, 5);
+    assert(
+      !b.alert && !b.attention.a && !s.events.some((e) => e.kind === "shot"),
+    );
+    assert(ray(s, b, 0, -4, 1) === 1); // the old planar check missed the rear wall
+    watch(4);
+    assert(b.alert && s.events.some((e) => e.kind === "shot"));
+    s.events = [];
+    watch(0.5);
+    assert(
+      !b.alert && !b.attention.a && !s.events.some((e) => e.kind === "shot"),
+    );
+    assert(
+      ray(s, { x: b.x, z: b.z + 1, f: 0 }, 0, -1, 2, 0, false, {
+        eye: 1.6,
+        slope: 2,
+      }) < 1,
+    );
+    assert(
+      ray(s, { x: b.x, z: b.z - 4, f: 0 }, 0, 1, 4, 0, false, {
+        eye: 1.6,
+        slope: 0.73,
+      }) < 4,
+    );
+  }
+console.log("Tours OK");
+{
+  const s = world(0, "solo"),
+    p = join(s, "a"),
+    b = s.bots.find((n) => n.type === "tower");
+  s.bots = [b];
+  Object.assign(p, { x: b.x, z: b.z + 0.6 });
+  b.a = Math.PI;
+  play(s, { a: Math.PI, lamp: true, pitch: 0.36 });
+  assert(p.lightSpot.z > b.z + 4);
+  assert(!b.cue && !b.attention.a);
+  play(s, { fire: true, pitch: 0, a: Math.PI });
+  assert.equal(b.cue, "shot");
+  wait(s, 35);
+  assert(!b.alert && !s.events.some((e) => e.kind === "shot" && e.id === b.id));
+}
+{
+  const { s, p, b } = patrol31();
+  s.nextTune = { 0: 0 };
+  wait(s, 1);
+  assert(b.song && /^(hum|whistle)/.test(b.song.cue));
+  play(s, { fire: true });
+  assert(!b.song);
+  const mate = { ...b, id: "mate", x: b.x + 2, attention: {} };
+  s.bots.push(mate);
+  wait(s, 150);
+  Object.assign(b, { x: 0, z: -17, a: Math.PI, noise: null, wait: 2 });
+  Object.assign(mate, { x: 1, z: -17, a: Math.PI, noise: null, wait: 2 });
+  s.nextTune[0] = 0;
+  wait(s, 1);
+  assert(!mate.song && !b.song);
+}

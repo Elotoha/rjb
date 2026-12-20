@@ -1,3 +1,4 @@
+import { towers, towerZ, shell } from "./towers.js";
 import { vision } from "./awareness.js";
 import { hamlets, building, litStreet } from "./village.js";
 import { streets } from "./streets.js";
@@ -695,18 +696,16 @@ function build() {
   }
   // Guérites surélevées et projecteurs du jardin.
   const posts = [];
-  for (const s of [-1, 1]) {
-    const x = s * 10.48,
-      z = 2.05;
+  for (const x of towers) {
+    const z = towerZ;
     posts.push([x, z]);
     for (const i of [-1, 1])
       for (const j of [-1, 1]) {
         box(x + i * 1.1, 2.7, z + j * 0.8, 0.13, 5.4, 0.13, 0x29353a);
         obstacles.push([x + i * 1.1, z + j * 0.8, 0.13, 0.13]);
       }
-    box(x, 2.88, z, 2.65, 0.24, 2.65, 0x454d50);
-    box(x, 5.35, z, 2.8, 0.22, 2.8, 0x1d282e);
-    box(x, 4.14, z - 1.11, 2.28, 2.24, 0.15, 0x273b4a);
+    for (const [u, y, v, w, h, d, color] of shell)
+      box(x + u, y, z + v, w, h, d, color);
     box(x, 3.54, z + 1.12, 2.3, 0.065, 0.09, 0x869395);
     lamp(x, 5.18, z + 1.2, 1.42, 0.09, 0xbdeeff);
     glow(stage, x, 5.15, z + 1.28, 3.5, 2, 0x8dd4ff, 0.7);
