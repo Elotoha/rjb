@@ -41,6 +41,11 @@ export const exits = [
   [0, -60, 3, 4, -80],
   [0, -17, 1, 3, -48],
   [-6, -32, 2, 5, -90],
+  [0, -101, 5, 6, -112],
+  [6, -128, 6, 7, -134],
+  [-6, -150, 7, 8, -156],
+  [0, -172, 8, 9, -178],
+  [6, -193, 9, 2, -28],
 ];
 export const cache = { x: 4, z: 14.25, f: 0 };
 export const annex = [
@@ -91,19 +96,54 @@ export const sectors = [
   "Détention",
   "Bunker",
   "Vivarium",
+  "Égouts",
+  "Complexe oublié",
+  "Réacteur",
+  "Sanctuaire",
 ];
 export const gateFloor = (i) => 1 + Math.floor(i / 3);
-for (const z of [-54, -76, -98]) {
+export const centers = [0, -14, -31, -54, -76, -98, -120, -142, -164, -186];
+export const ducts = [];
+for (const z of centers.slice(3)) {
   rooms.push(
-    [-10.3, z, 0.6, 20],
+    ...(z === -142
+      ? [
+          [-10.3, z - 1.6, 0.6, 16.8],
+          [-10.3, z + 9.1, 0.6, 1.8],
+          [-15, z + 7, 0.4, 6],
+          [-12.7, z + 4, 4.6, 0.4],
+          [-12.7, z + 10, 4.6, 0.4],
+        ]
+      : [[-10.3, z, 0.6, 20]]),
     [10.3, z, 0.6, 20],
     [0, z - 10, 21, 0.5],
     [0, z + 10, 21, 0.5],
   );
   for (const x of [-9, -3, 3, 9]) rooms.push([x, z, 2, 0.35]);
   for (const x of [-6, 0, 6]) gates.push([x, z, 4, 0.35]);
-  for (const x of [-3, 3]) rooms.push([x, z, 0.4, 12]);
-  if (z === -98) {
+  rooms.push([3, z, 0.4, 12]);
+  // Low service tunnel running through the left divider.
+  if (z === -98) rooms.push([-3, z, 0.4, 12]);
+  else rooms.push([-3, z - 1.6, 0.4, 8.8], [-3, z + 5.1, 0.4, 1.8]);
+  if (z !== -98) rooms.push([-3, z + 2.83, 3, 0.06], [-3, z + 4.17, 3, 0.06]);
+  if (z !== -98) ducts.push({ x: -3, z: z + 3.5, f: centers.indexOf(z) });
+  if (z <= -120) {
+    const f = centers.indexOf(z);
+    for (const side of [-1, 1]) {
+      if (f === 6)
+        rooms.push([side * 8, z + 2, 4, 0.5], [side * 4.5, z - 4, 2.6, 0.5]);
+      if (f === 7)
+        rooms.push(
+          [side * 5, z + 5, 3.55, 0.5],
+          [side * 8, z - 3, 4, 0.5],
+          [side * 5, z - 6, 3, 0.5],
+        );
+      if (f === 8) rooms.push([side * 6, z + 4, 2, 2], [side * 6, z - 4, 2, 2]);
+      if (f === 9)
+        for (const offset of [-5, -2, 2, 5])
+          rooms.push([side * 8, z + offset, 1, 1]);
+    }
+  } else if (z === -98) {
     // Broken sight lines and two cross corridors behind the three gates.
     for (const side of [-1, 1]) {
       rooms.push(
@@ -120,6 +160,15 @@ for (const z of [-54, -76, -98]) {
     for (const x of [-6, 6])
       rooms.push([x, z - 3, 2, 0.55], [x, z + 3, 2, 0.55]);
 }
+// Only geometry on this floor participates in collision tests.
+const floorBlocks = centers.map((z, f) =>
+  rooms.filter(([, a, , d]) => Math.abs(a - z) <= 10 + d / 2),
+);
+export const lowSpace = (p) =>
+  ducts.some(
+    (v) =>
+      v.f === p.f && Math.abs(v.x - p.x) < 1.86 && Math.abs(v.z - p.z) < 0.98,
+  );
 export const walls = [
   ...layouts.map((l) => l.walls.filter((_, i) => i !== 2).concat(annex)),
   rooms,
@@ -139,20 +188,72 @@ export function ray(
 ) {
   const ix = 1 / (dx || 1e-8),
     iz = 1 / (dz || 1e-8);
-  const blocks = walls[p.f ? 3 : s.level];
-  for (
-    let i = 0;
-    i < blocks.length + (p.f && !ignoreDoors ? gates.length : 0);
-    i++
-  ) {
-    if (i >= blocks.length && s.lifted[i - blocks.length] >= 1) continue;
+  const blocks = p.f ? floorBlocks[p.f] : walls[s.level];
+  const small = p.inventory && sizeOf(p) < 0.29;
+  const first = (p.f - 1) * 3;
+  if (p.f)
+    for (const obj of s.props || []) {
+      if (
+        (obj.kind === "vault" && (small || (shot && shot.eye < 0.56))) ||
+        obj.kind === "duct" ||
+        obj.f !== p.f ||
+        obj.broken ||
+        (obj.kind === "fuse" && !shot) ||
+        (obj.kind === "table" && small && !shot)
+      )
+        continue;
+      const w = obj.w * sizeOf(obj),
+        d = obj.d * sizeOf(obj);
+      const u = (obj.x - p.x) * ix,
+        v = (obj.z - p.z) * iz,
+        a = (w / 2 + r) * abs(ix),
+        b = (d / 2 + r) * abs(iz);
+      const t = max(0, u - a, v - b);
+      if (t > min(u + a, v + b) || t >= maxD) continue;
+      if (shot) {
+        const h = shot.eye + shot.slope * t;
+        if (
+          h > obj.h * sizeOf(obj) ||
+          h <
+            (obj.kind === "fuse"
+              ? 1
+              : obj.kind === "table"
+                ? 0.58 * sizeOf(obj)
+                : 0)
+        )
+          continue;
+      }
+      maxD = t;
+    }
+  if (p.f)
+    for (const vent of ducts)
+      if (vent.f === p.f) {
+        const u = (vent.x - p.x) * ix,
+          v = (vent.z - p.z) * iz;
+        const a = (1.5 + r) * abs(ix),
+          b = (0.7 + r) * abs(iz);
+        const t = max(0, u - a, v - b);
+        if (
+          t <= min(u + a, v + b) &&
+          !(shot ? shot.eye + t * shot.slope < 0.55 : small)
+        )
+          maxD = min(t, maxD);
+      }
+  for (let i = 0; i < blocks.length + (p.f && !ignoreDoors ? 3 : 0); i++) {
+    if (
+      i >= blocks.length &&
+      (s.lifted[first + i - blocks.length] >= 1 || (small && !shot))
+    )
+      continue;
     const [x, z, w, d] =
-      i < blocks.length ? blocks[i] : gates[i - blocks.length];
+      i < blocks.length ? blocks[i] : gates[first + i - blocks.length];
     const u = (x - p.x) * ix,
       v = (z - p.z) * iz,
       a = (w / 2 + r) * abs(ix),
       b = (d / 2 + r) * abs(iz);
     const t = max(0, u - a, v - b);
+    if (i >= blocks.length && shot && shot.eye + shot.slope * t < 0.39)
+      continue;
     if (p.f === 3 && r > 0 && i === 0) {
       const edge = 8.08 - r;
       if (dx > 0) maxD = min(maxD, max(0, (edge - p.x) / dx));
@@ -172,13 +273,16 @@ export function ray(
   }
   return maxD;
 }
+const radius = (p) => (p.type === 3 ? 0.79 : 0.31);
 function move(s, p, x, z) {
   if (x)
     p.x +=
-      Math.sign(x) * max(0, ray(s, p, Math.sign(x), 0, abs(x), 0.31) - 0.00001);
+      Math.sign(x) *
+      max(0, ray(s, p, Math.sign(x), 0, abs(x), radius(p)) - 0.00001);
   if (z)
     p.z +=
-      Math.sign(z) * max(0, ray(s, p, 0, Math.sign(z), abs(z), 0.31) - 0.00001);
+      Math.sign(z) *
+      max(0, ray(s, p, 0, Math.sign(z), abs(z), radius(p)) - 0.00001);
 }
 export const atAnnex = (p) =>
   p.hp && !p.f && p.z < -30.4 && p.z > -40 && abs(p.x) < 7;
@@ -230,12 +334,75 @@ export function world(level, mode, difficulty = 1) {
     items: [],
     bots: [],
     activeFloors: {},
+    props: [],
     events: [],
     lifted: gates.map(() => 0),
     open: gates.map(() => 0),
     winner: "",
     seq: 0,
   };
+  for (const [f, z] of centers.entries())
+    if (f) {
+      s.props.push({
+        f,
+        x: 2.66,
+        z: z - 2.7,
+        w: 0.23,
+        d: 0.65,
+        h: 1.9,
+        kind: "fuse",
+      });
+      if (f >= 3 && f !== 5)
+        s.props.push({
+          f,
+          x: -3,
+          z: z + 3.5,
+          w: 3,
+          d: 1.4,
+          h: 0.55,
+          kind: "duct",
+        });
+      if (f === 7)
+        s.props.push({
+          f,
+          x: -10.3,
+          z: z + 7.5,
+          w: 0.6,
+          d: 1.4,
+          h: 3.46,
+          kind: "vault",
+        });
+      if (f === 2 || f === 7)
+        s.props.push({
+          f,
+          x: -6,
+          z: z - 2,
+          w: 3.4,
+          d: 0.12,
+          h: 2.6,
+          kind: "glass",
+        });
+      if (f === 4 || f === 7 || f === 9)
+        s.props.push({
+          f,
+          x: f === 4 ? 6 : 0,
+          z: f === 4 ? z - 5 : z - 4.8,
+          w: 2.4,
+          d: 1.2,
+          h: 0.87,
+          kind: "table",
+        });
+      if (f === 6 || f === 8)
+        s.props.push({
+          f,
+          x: 0,
+          z: z - 4.5,
+          w: 0.83,
+          d: 0.83,
+          h: 1.35,
+          kind: "drum",
+        });
+    }
   const bot = (type, f, path, hp, y = 0) =>
     s.bots.push({
       type,
@@ -424,15 +591,15 @@ export function world(level, mode, difficulty = 1) {
     [
       [6, -32.6],
       [6, -26],
-      [6, -9],
+      [6, -10],
       [6, -20],
     ],
     28,
   );
   for (const sign of [-1, 1]) {
     for (const [x, z, u, v] of [
-      [6, -95.7, 5, -93],
-      [8, -101, 7, -106],
+      [6, -95.7, 4.3, -99.8],
+      [8, -101, 7, -104],
       [1.8, -106, 1.8, -99.5],
     ]) {
       bot(
@@ -446,6 +613,69 @@ export function world(level, mode, difficulty = 1) {
       );
     }
   }
+  bot(
+    3,
+    6,
+    [
+      [-5, -122],
+      [-5, -119],
+    ],
+    30,
+  );
+  bot(
+    1,
+    6,
+    [
+      [6, -117],
+      [6, -125],
+    ],
+    5,
+  );
+  bot(
+    0,
+    7,
+    [
+      [0, -138],
+      [0, -145],
+    ],
+    2,
+  );
+  bot(
+    2,
+    7,
+    [
+      [-6, -140],
+      [-6, -138],
+    ],
+    10,
+  );
+  bot(
+    "elite",
+    8,
+    [
+      [0, -160],
+      [0, -166],
+    ],
+    5,
+  );
+  bot(
+    2,
+    8,
+    [
+      [-5, -166],
+      [-5, -162],
+    ],
+    10,
+  );
+  bot(
+    3,
+    9,
+    [
+      [0, -188],
+      [0, -182],
+    ],
+    85,
+  );
   for (const [f, x, z, k] of [
     [0, -1.9, 13, 5],
     [0, 1.5, 13, 6],
@@ -484,6 +714,14 @@ export function world(level, mode, difficulty = 1) {
     [2, 0, -27, "ammo"],
     [0, 0, -2, "ammo"],
     [0, 0, -28, "med"],
+    [7, -13, -135, 6],
+    [7, -14, -134, "armor"],
+    [7, -13, -136, "med"],
+    [6, -7, -126, "med"],
+    [7, 0, -148, 5],
+    [8, 6, -172, "armor"],
+    [9, -6, -193, 6],
+    [9, 0, -193, "med"],
   ])
     s.items.push({
       uid: ++s.seq,
@@ -558,6 +796,7 @@ export function context(s, p) {
     choice = "";
   exits.forEach(([x, z, a, b], i) => {
     if (i === 0) return;
+    if (a === 9 && p.f === 2) return;
     const d = hypot(p.x - x, p.z - (p.f === b ? (exits[i][4] ?? z) : z));
     if ((p.f === a || p.f === b) && d < best) {
       best = d;
@@ -628,6 +867,13 @@ function use(s, p, key) {
     return;
   }
   const inv = p.inventory;
+  if (key === "reduce" && inv[0]?.k === 5 && inv[0].n && !p.tiny && p.cd <= 0) {
+    inv[0].n--;
+    p.tiny = tinyDuration;
+    p.cd = 0.52;
+    emit(s, "shrink", p);
+    return;
+  }
   if (key === "swap" && inv.length > 1) {
     inv.push(inv.shift());
     return emit(s, "equip", p, inv[0].k);
@@ -911,7 +1157,13 @@ function shoot(s, p) {
         abs(x * dz - z * dx) >
           0.45 * sizeOf(b) + (seg.offset + t) * (k === 2 ? 0.116 : 0.02) ||
         h < -0.2 ||
-        h > (b.type === 3 || b.type === 0 ? 3.36 : 2.1) * sizeOf(b)
+        h >
+          (b.type === 3 && b.f === 6
+            ? 1.88
+            : b.type === 3 || b.type === 0
+              ? 3.36
+              : 2.1) *
+            sizeOf(b)
       )
         continue;
       if (
@@ -947,6 +1199,38 @@ function shoot(s, p) {
       });
     if (target) break;
   }
+  if (!target) {
+    for (const obj of s.props) {
+      if (
+        obj.f !== impact.f ||
+        obj.broken ||
+        ["duct", "vault"].includes(obj.kind)
+      )
+        continue;
+      const scale = sizeOf(obj);
+      if (
+        abs(obj.x - impact.x) > (obj.w * scale) / 2 + 0.09 ||
+        abs(obj.z - impact.z) > (obj.d * scale) / 2 + 0.09 ||
+        impact.y > obj.h * scale + 0.1
+      )
+        continue;
+      if (k === 5 && ["drum", "table"].includes(obj.kind)) {
+        obj.tiny = obj.tiny
+          ? max(obj.tiny, tinyDuration - min(obj.tiny, transitionTime))
+          : tinyDuration;
+        emit(s, "shrink", obj);
+      } else if (k !== 5) {
+        obj.broken = true;
+        emit(s, "break", obj, obj.kind);
+        if (obj.kind === "drum") {
+          emit(s, "boom", obj);
+          for (const b of actors)
+            if (blastDistance(s, obj, location(b)) < 3.6) damage(s, b, 9, p);
+        }
+      }
+      break;
+    }
+  }
   if (k < 5) emit(s, k === 4 ? "boom" : "impact", impact);
   if (k === 4) {
     for (const b of actors) {
@@ -976,23 +1260,31 @@ function shoot(s, p) {
 }
 // Fixed navigation points at the openings and intersections of each floor.
 function detour(s, b, x, z) {
-  const grid = b.f ? [-6, 0, 6] : [-10.6, -6, 0, 6, 10.6];
+  const grid =
+    b.type === 3
+      ? [-9, -7.2, -6, -4.3, -1.7, 0, 1.7, 4.3, 6, 7.2, 9]
+      : b.f
+        ? [-6, 0, 6]
+        : [-10.6, -6, 0, 6, 10.6];
   const rows =
-    b.f === 5
-      ? [-106, -104, -101, -99, -97, -95, -92, -90]
-      : b.f === 4
-        ? [-84, -81, -77, -75, -71, -68]
-        : b.f === 3
-          ? [-62, -56, -52, -46]
-          : b.f === 1
-            ? [-7.5, -20.9]
-            : b.f === 2
-              ? [-25, -38]
-              : [12, 7, 3, -2, -8, -13, -18, -27, -32];
+    b.f >= 6
+      ? [-8, -6, -3, -1.3, 1.3, 3, 6, 8].map((v) => centers[b.f] + v)
+      : b.f === 5
+        ? [-106, -104, -101, -99, -97, -95, -92, -90]
+        : b.f === 4
+          ? [-84, -81, -77, -75, -71, -68]
+          : b.f === 3
+            ? [-62, -56, -52, -46]
+            : b.f === 1
+              ? [-7.5, -20.9]
+              : b.f === 2
+                ? [-25, -38]
+                : [12, 7, 3, -2, -8, -13, -18, -27, -32];
   const points = rows.flatMap((z) => grid.map((x) => ({ x, z })));
   if (!b.f)
     for (const x of [-6, 0, 6]) for (const z of [-5, 1]) points.push({ x, z });
-  const clear = (a, c) => ray(s, a, c.x - a.x, c.z - a.z, 1, 0.313, true) >= 1;
+  const clear = (a, c) =>
+    ray(s, a, c.x - a.x, c.z - a.z, 1, radius(b) + 0.001, true) >= 1;
   const queue = [{ x: b.x, z: b.z, f: b.f }];
   for (const p of queue) {
     if (p.first && clear(p, { x, z })) return { ...p.first, until: s.t + 2 };
@@ -1140,9 +1432,9 @@ function brain(s, b, dt, players, opposition) {
   const r = hypot(dx, dz);
   // Choose a reachable corner when a wall blocks the return to patrol or a noise.
   if (
-    !seen &&
+    (!seen || b.type === 3) &&
     (!monster || b.type >= 2) &&
-    ray(s, b, dx, dz, 1, 0.31, true) < 1
+    ray(s, b, dx, dz, 1, radius(b), true) < 1
   ) {
     if (
       !b.via ||
@@ -1174,7 +1466,13 @@ function brain(s, b, dt, players, opposition) {
     } else {
       b.goal = (b.goal + 1) % b.path.length;
       b.wait = monster ? 0.28 : 1.22;
-      if (b.type === 3 && (z === -20 || z === -26)) ride(s, b, 3);
+      if (
+        b.type === 3 &&
+        ((b.f === 1 && z === -20) || (b.f === 2 && z === -26))
+      ) {
+        b.noise = b.via = null;
+        ride(s, b, 3);
+      }
     }
     return;
   }
@@ -1244,9 +1542,68 @@ export function step(s, inputs, dt) {
   if (s.winner) return;
   s.t += dt;
   const players = Object.values(s.players);
+  for (const obj of s.props) {
+    if (obj.tiny) {
+      const before = obj.tiny;
+      if (
+        before <= 2.1 &&
+        [...players, ...s.bots].some((p) => p.hp && dist(p, obj) < 1.95)
+      )
+        continue;
+      obj.tiny = max(0, before - dt);
+      if (before > transitionTime && obj.tiny <= transitionTime)
+        emit(s, "restore", obj);
+    }
+    if (
+      obj.kind === "vault" &&
+      !obj.broken &&
+      players.some((p) => p.f === 7 && p.hp && p.x < -11)
+    ) {
+      obj.broken = true;
+      emit(s, "door", obj);
+    }
+    if (
+      obj.kind === "duct" &&
+      !obj.opened &&
+      players.some((p) => p.hp && p.tiny && dist(p, obj) < 0.55)
+    ) {
+      obj.opened = true;
+      emit(s, "door", obj);
+      s.items.push(
+        { uid: ++s.seq, kind: "gun", gun: gun(6), f: obj.f, x: -1, z: obj.z },
+        {
+          uid: ++s.seq,
+          kind: "armor",
+          points: 5,
+          f: obj.f,
+          x: -1,
+          z: obj.z + 0.6,
+        },
+      );
+    }
+  }
   for (const b of [...players, ...s.bots]) {
     if (!b.hp || !b.tiny) continue;
     const before = b.tiny;
+    if (
+      b.inventory &&
+      before <= 2.1 &&
+      (lowSpace(b) ||
+        (b.f === 7 && abs(b.x + 10.3) < 0.73 && abs(b.z + 134.5) < 1.02) ||
+        s.props.some(
+          (o) =>
+            o.f === b.f &&
+            !o.broken &&
+            o.kind === "table" &&
+            abs(o.x - b.x) < 1.56 &&
+            abs(o.z - b.z) < 0.96,
+        ) ||
+        gates.some(
+          ([x, z], i) =>
+            gateFloor(i) === b.f && abs(x - b.x) < 2.36 && abs(z - b.z) < 0.55,
+        ))
+    )
+      continue;
     b.tiny = max(0, Math.round((before - dt) * 1e6) / 1e6);
     if (before > transitionTime && b.tiny <= transitionTime)
       emit(s, "restore", b);
@@ -1263,7 +1620,7 @@ export function step(s, inputs, dt) {
         b.f === gateFloor(i) &&
         abs(b.z - z) < 1.8 &&
         abs(b.x - x) < 2.1 &&
-        (b.inventory ||
+        ((b.inventory && sizeOf(b) > 0.29) ||
           b.type === "elite" ||
           b.type >= 2 ||
           (was && abs(b.z - z) < 0.6)),
@@ -1369,6 +1726,18 @@ export function step(s, inputs, dt) {
       }
     }
   }
+  for (const b of s.bots)
+    if (b.hp && sizeOf(b) <= 0.201 && !b.trip) {
+      const killer = [...players, ...s.bots].find(
+        (o) =>
+          o.hp &&
+          !o.tiny &&
+          !o.trip &&
+          (o.inventory || (o.weapon && typeof b.type === "number")) &&
+          dist(b, o) < 0.45,
+      );
+      if (killer) damage(s, b, 100, killer);
+    }
   // Enable local fights on first visit, then keep them alive even after the player leaves.
   for (const p of players) if (p.f) s.activeFloors[p.f] = true;
   const forces = {};

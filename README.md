@@ -2,7 +2,17 @@
 
 Jeu d’infiltration 3D jouable hors ligne en français pour Android 8 ou plus récent. Utiliser une version à jour d’Android System WebView avec WebGL accéléré.
 
-[Télécharger Veille 2.8 pour Android](https://github.com/Elotoha/rjb/raw/main/downloads/Veille-2.8.apk)
+[Télécharger Veille 3.0 pour Android](https://github.com/Elotoha/rjb/raw/main/downloads/Veille-3.0.apk)
+
+## Dans les profondeurs
+
+**Reprendre** restaure le dernier monde solo sur cet appareil. Veille garde une seule sauvegarde. Elle est actualisée toutes les quatre secondes de jeu, aux changements d’étage et en pause. **Nouvelle partie** ou **Recommencer** la remplace. La victoire la supprime. Les traces de pas, les douilles et les particules sont temporaires. Les impacts, les objets, les ennemis, les mécanismes et les dégâts au décor sont sauvegardés.
+
+**Lampe** (L) allume ou coupe le faisceau. Les ombres et la brume sont adaptées à la qualité graphique. Attention aux variations de lumière des néons. Visez le boîtier à fusibles à droite du couloir central pour plonger le secteur dans la pénombre. Les vitres indépendantes et les tables peuvent se briser, les fûts rouges explosent. Le Shrinker agit sur les fûts et les tables.
+
+Avec le Shrinker équipé, **Réduire** (X) consomme une charge. Passez sous les portes, abritez-vous sous une table ou explorez les conduits à lueur violette des étages −3, −4 et −6 à −9. Traverser le centre libère de l’équipement du côté du couloir central. La croissance attend que vous ayez la place de vous relever. Un garde peut écraser un monstre miniature.
+
+[Conduit miniature](docs/conduit-3.0.jpg) · [Détention](docs/detention-3.0.jpg) · [Laboratoire](docs/labo-3.0.jpg)
 
 [Tenues des gardes et des joueurs](docs/agents-2.8.jpg) · [Créatures du sous-sol](docs/monstres-2.8.jpg)
 
@@ -18,7 +28,7 @@ Sur les marches, vous pouvez tirer vers les deux paliers, changer d’arme et re
 
 ## Mises à jour
 
-Installer la version 2.8 manuellement depuis la version 1.2 ou antérieure pour activer la vérification. À chaque ouverture, Veille consulte le numéro publié sur GitHub. Si une version plus récente est détectée, **Mettre à jour** ouvre le téléchargement dans le navigateur. Ouvrir ensuite l’APK téléchargé et confirmer la mise à jour dans Android. **Plus tard** ferme le jeu et la demande revient au prochain lancement.
+Installer la version 3.0 manuellement depuis la version 1.2 ou antérieure pour activer la vérification. À chaque ouverture, Veille consulte le numéro publié sur GitHub. Si une version plus récente est détectée, **Mettre à jour** ouvre le téléchargement dans le navigateur. Ouvrir ensuite l’APK téléchargé et confirmer la mise à jour dans Android. **Plus tard** ferme le jeu et la demande revient au prochain lancement.
 
 Sans réseau, le jeu démarre après un délai maximal de 4,5 secondes si aucune mise à jour obligatoire n’a déjà été détectée. Une version requise connue reste obligatoire même hors ligne.
 
@@ -50,7 +60,7 @@ En revenant sans arme, cherchez la planque turquoise à environ cinq mètres du 
 
 La maison, les marches et le sous-sol A sont rendus séparément. Une seconde caméra aligne la vue du palier avec la perspective du joueur. La marche est réversible et le regard reste libre.
 
-## Les cinq secteurs
+## Les neuf secteurs
 
 Sur chaque carte, descendez l’escalier au fond de la maison ou rejoignez l’annexe par le jardin. Les accès principaux sont en bleu. L’homme en costume n’a aucun marqueur.
 
@@ -59,7 +69,11 @@ Sur chaque carte, descendez l’escalier au fond de la maison ou rejoignez l’a
 3. **C · Détention** — récupérez une carte magnétique près des cellules pour déverrouiller la suite.
 4. **D · Bunker** — franchissez les postes des gardes d’élite et cherchez la cible dans la salle du fond. Revenez dans l’annexe après son élimination.
 
-5. **E · Vivarium** — après activation du courant, prenez l’ascenseur −5 à l’ouest du laboratoire B, juste après la porte automatique. Ce détour facultatif abrite six serpents, du matériel et trois galeries reliées entre elles. Revenez au sud-ouest pour remonter en B.
+5. **E · Vivarium** — après activation du courant, prenez l’ascenseur −5 à l’ouest du laboratoire B, juste après la porte automatique. Ce détour facultatif abrite six serpents, du matériel et trois galeries reliées entre elles. Revenez au sud-ouest pour remonter en B ou prenez l’ascenseur central après la porte.
+6. **F · Égouts** — suivez les collecteurs et écoutez les remous du serpent. L’ascenseur est au nord-est.
+7. **G · Complexe oublié** — éclairez les câbles et les décombres. Une réserve cachée à l’ouest est accessible en miniature. Sa grille se déverrouille de l’intérieur. Sortie au nord-ouest.
+8. **H · Réacteur** — contournez les colonnes incandescentes et méfiez-vous du fût inflammable. L’ascenseur est au nord.
+9. **I · Sanctuaire** — les arches éclairées aux bougies abritent un serpent de 85 points de vie. Le passage au nord-est ramène au laboratoire. Les profondeurs restent facultatives pour la mission.
 
 Des grilles au sol dissimulent deux raccourcis entre secteurs. Le courant et les autorisations sont partagés en réseau. Les monstres restent sous terre. Les chauves-souris attendent au plafond, les chiens réagissent aux pas, les loups-garous guettent à couvert et le serpent peut changer de secteur par ascenseur. Ils chargent à la vue ou au bruit et recherchent la dernière position détectée.
 
@@ -89,7 +103,7 @@ La Villa des Pins est sous la pluie, le Domaine du Lac est plus lumineux et la R
 
 Les deux MP3, les illustrations vectorielles et les banques de bruitages sont embarqués. Les crédits et les informations sur les voix de synthèse figurent dans [les crédits sonores](sound/CREDITS.txt).
 
-## Construire la version 2.8
+## Construire la version 3.0
 
 Installer Java 21, Node.js avec npm, zip, les outils Android Build Tools 35.0.0 et la plateforme Android 35. Placer le compilateur Eclipse ECJ 3.38.0 sous `$SDK/ecj.jar`. Exécuter depuis la racine du dépôt en adaptant les chemins.
 

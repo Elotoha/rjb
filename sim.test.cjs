@@ -607,3 +607,125 @@ for (const type of ["guard", 0, 1, 2, 3]) {
   assert.equal(p.hp, 3.4);
 }
 console.log("Simulation OK");
+
+// Miniature passages, return to full height and the one-way shortcut.
+{
+  const s = world(0, "solo"),
+    p = join(s, "a");
+  s.bots = [];
+  Object.assign(p, { x: 0, z: -160.5, f: 8, inventory: [{ k: 5, n: 6 }] });
+  const walk = (x, z, n) => {
+    for (let i = 0; i < n; i++) play(s, { x, z });
+  };
+  walk(-1, 0, 24);
+  assert(p.x > -1.82);
+  play(s, { key: "reduce" });
+  assert.equal(p.inventory[0].n, 5);
+  wait(s, 52);
+  walk(-1, 0, 64);
+  assert(sim.exports.lowSpace(p));
+  assert(s.props.find((o) => o.kind === "duct" && o.f === 8).opened);
+  wait(s, 400);
+  assert(sim.exports.sizeOf(p) < 0.21);
+  walk(1, 0, 72);
+  wait(s, 60);
+  assert.equal(p.tiny, 0);
+  Object.assign(p, { f: 7, x: -9, z: -134.5 });
+  walk(-1, 0, 10);
+  assert(p.x > -10);
+  play(s, { key: "reduce" });
+  wait(s, 52);
+  walk(-1, 0, 116);
+  assert(p.x < -11);
+  assert(s.props.some((o) => o.kind === "vault" && o.broken));
+  wait(s, 420);
+  assert.equal(p.tiny, 0);
+  walk(1, 0, 40);
+  assert(p.x > -10);
+  s.power = true;
+  for (const [x, z, f, dest, end] of sim.exports.exits.slice(11)) {
+    Object.assign(p, { x, z, f });
+    play(s, { key: "use" });
+    wait(s, 45);
+    assert.equal(p.f, dest);
+    assert.equal(p.z, end);
+    assert(ray(s, p, 1, 1, 1, 0.31) > 0);
+  }
+  assert(!context(s, p).startsWith("lift"));
+}
+{
+  const s = world(0, "solo"),
+    p = join(s, "a");
+  s.bots = [];
+  Object.assign(p, { f: 2, x: -6, z: -32, inventory: [{ k: 1, n: 7 }] });
+  play(s, { fire: true });
+  assert(s.props.some((o) => o.kind === "glass" && o.broken));
+  Object.assign(p, { f: 8, x: 0, z: -166, cd: 0, inventory: [{ k: 5, n: 6 }] });
+  play(s, { fire: true, pitch: 0.34 });
+  assert(s.props.some((o) => o.kind === "drum" && o.tiny));
+  Object.assign(p, {
+    f: 3,
+    x: 1,
+    z: -56.7,
+    cd: 0,
+    inventory: [{ k: 1, n: 6 }],
+  });
+  play(s, { fire: true, a: Math.PI / 2 });
+  assert(s.props.some((o) => o.kind === "fuse" && o.broken));
+  const copy = JSON.parse(JSON.stringify(s));
+  wait(copy, 430);
+  assert(!copy.props.some((o) => o.tiny));
+  assert(copy.props.some((o) => o.kind === "fuse" && o.broken));
+}
+{
+  const s = world(0, "solo");
+  const serpent = s.bots.find((b) => b.type === 3 && b.f === 2);
+  s.bots = [serpent];
+  for (let i = 0; i < 2000; i++) {
+    step(s, {}, 0.04);
+    assert(ray(s, serpent, 1, 1, 1, 0.775) > 0);
+  }
+  assert(
+    s.events.filter((e) => e.kind === "lift" && e.id === serpent.id).length >=
+      8,
+  );
+}
+console.log("Veille 3.0 OK");
+// Sweep both ends of all links, even the hidden ones. No furniture on landings.
+{
+  const s = world(0, "solo");
+  for (const [x, z, f, g, end] of sim.exports.exits) {
+    for (const p of [
+      { x, f, z },
+      { x, f: g, z: end ?? z },
+    ]) {
+      assert(ray(s, p, 1, 1, 1, 0.31) > 0, JSON.stringify(p));
+    }
+  }
+  // Reach every underground landing from every other one on that floor.
+  s.lifted.fill(1);
+  for (let f = 1; f <= 9; f++) {
+    const pads = sim.exports.exits
+      .filter((e) => e[2] === f || e[3] === f)
+      .map(([x, z, a, b, end]) => [x, b === f ? (end ?? z) : z]);
+    const queue = [pads[0]],
+      known = new Set([String(pads[0])]);
+    for (const [x, z] of queue)
+      for (const [dx, dz] of [
+        [1, 0],
+        [0, 1],
+        [-1, 0],
+        [0, -1],
+      ]) {
+        const q = [x + dx, z + dz];
+        if (known.has(String(q))) continue;
+        if (ray(s, { x, z, f }, dx, dz, 1, 0.31) === 1) {
+          queue.push(q);
+          known.add(String(q));
+        }
+        assert(queue.length < 1000);
+      }
+    for (const pad of pads)
+      assert(known.has(String(pad)), f + " inaccessible " + pad);
+  }
+}

@@ -1,3 +1,9 @@
+import dreadBytes from "./dread.ogg";
+import dreadCues from "./dread.json";
+let library,
+  mini = 1,
+  silence = 0,
+  nextSilence = 0;
 import combatBytes from "./combat.ogg";
 import combatCues from "./combat.json";
 const pitchFactor = (p) =>
@@ -89,7 +95,7 @@ function ramp(node, value, seconds = 0.1) {
   node.gain.setTargetAtTime(value, ctx.currentTime, seconds);
 }
 function getVolume() {
-  return playing && !hidden
+  return playing && !hidden && !silence
     ? levels.music *
         0.008 *
         playlist[current][2] *
@@ -125,7 +131,7 @@ function mixWeather() {
   })) {
     const gain =
       name === "inside" ? (indoors ? value : 0) : value * (indoors ? 0.16 : 1);
-    ramp(loops[name], playing ? gain : 0, 0.32);
+    ramp(loops[name], playing && !silence ? gain : 0, 0.32);
   }
   ramp(echo, below ? 0.49 : indoors ? 0.24 : 0.08);
 }
@@ -176,6 +182,10 @@ function unlock() {
     echo.connect(delay).connect(wall).connect(buses.fx);
     wall.connect(feedback).connect(delay);
     ctx
+      .decodeAudioData(dreadBytes.buffer.slice(0))
+      .then((b) => (library = b))
+      .catch(() => ($("soundError").hidden = false));
+    ctx
       .decodeAudioData(combatBytes.buffer.slice(0))
       .then((buffer) => (combat = buffer))
       .catch(() => ($("soundError").hidden = false));
@@ -223,15 +233,17 @@ function play(
   side = 0,
 ) {
   if (!bank || hidden || !levels[channel]) return;
+  const newCue = dreadCues[name];
+  if (newCue && !library) return;
   const animal = animalCues[name],
     effect = combatCues[name];
   if (effect && !combat) return;
   if (animal && !wildlife) return;
-  const [start, duration] = effect || animal || cues[name];
+  const [start, duration] = newCue || effect || animal || cues[name];
   const src = ctx.createBufferSource(),
     gain = ctx.createGain(),
     pan = ctx.createStereoPanner();
-  src.buffer = effect ? combat : animal ? wildlife : bank;
+  src.buffer = newCue ? library : effect ? combat : animal ? wildlife : bank;
   src.playbackRate.value = rate * pitchFactor(p);
   let node = src;
   if (p) {
@@ -267,6 +279,20 @@ function step(p, quiet, actor) {
   const rate =
     (self ? 1 : actor.vip ? 1.13 : 0.9) * (0.93 + Math.random() * 0.14);
   const amount = self ? (quiet ? 0.038 : 0.115) : actor.vip ? 0.36 : 0.68;
+  if (below === 6 || below === 4 || below === 8)
+    play(
+      below === 6 ? "water" : "metal",
+      amount * 1.3,
+      at,
+      rate,
+      0,
+      "fx",
+      side,
+    );
+  if (!self && mini < 0.9) {
+    play("fall", 0.78, at, 0.46);
+    tone(83, 32, 0.48, 0.12, side);
+  }
   play(
     pick(kind),
     amount * (0.82 + Math.random() * 0.25),
@@ -330,6 +356,64 @@ export const sound = {
   tension(p, bots, dt) {
     if (!bank || !playing || hidden) return;
     const now = ctx.currentTime;
+    mini = sizeOf(p);
+    if (silence && (now >= silence || danger || !p.f)) {
+      silence = 0;
+      mixWeather();
+      fadeMusic();
+    }
+    if (!nextSilence) nextSilence = now + 28;
+    if (
+      now > nextSilence &&
+      p.f &&
+      !danger &&
+      !bots.some(
+        (b) => b.hp && p.f === b.f && Math.hypot(p.x - b.x, p.z - b.z) < 6,
+      )
+    ) {
+      silence = now + 2.7;
+      nextSilence = now + 36 + Math.random() * 22;
+      mixWeather();
+      fadeMusic();
+    }
+    if (silence) {
+      if (scoreLayer) ramp(scoreLayer, 0, 0.2);
+      return;
+    }
+    if (p.f && now > (this.nextScare || 0)) {
+      const side = Math.sin(now * 1.94) * 0.85;
+      let cue = [
+        "",
+        "vent",
+        "shards",
+        "scrape",
+        "metal",
+        "gasp",
+        "water",
+        "wail",
+        "arc",
+        "chant",
+      ][p.f];
+      const threat = bots.find(
+        (b) =>
+          b.hp &&
+          b.f === p.f &&
+          typeof b.type === "number" &&
+          Math.hypot(p.x - b.x, p.z - b.z) < 9,
+      );
+      if (threat && locate(threat).wall) play("gasp", 0.66, threat, 0.67);
+      play(
+        cue,
+        p.f === 9 ? 0.42 : 0.24,
+        null,
+        0.72 + Math.random() * 0.32,
+        0,
+        "weather",
+        side,
+      );
+      play(cue, 0.09, null, 0.66, 0.48, "weather", -side);
+      this.nextScare = now + 6 + Math.random() * 8;
+    }
     exertion = clamp(exertion + dt * (p.running ? 0.45 : -0.19), 0, 1);
     if (exertion > 0.12 && now > nextBreath) {
       breath();
@@ -388,7 +472,7 @@ export const sound = {
       ramp(
         echo,
         p.f
-          ? [0, 0.42, 0.3, 0.56, 0.38, 0.61][p.f] +
+          ? [0, 0.42, 0.3, 0.56, 0.38, 0.61, 0.66, 0.57, 0.45, 0.72][p.f] +
               (Math.abs(p.x) < 3 ? 0.065 : 0)
           : indoors
             ? 0.24
@@ -417,6 +501,9 @@ export const sound = {
   },
 
   reset(level, id, pos, ray) {
+    silence = nextSilence = 0;
+    mini = 1;
+    this.nextScare = 0;
     mission = { entry: level.entry, id };
     listener = pos;
     sight = ray;
@@ -587,6 +674,38 @@ export const sound = {
     if (k === 4) play("pulse", 0.55, p, 0.74);
     play("click1", 0.24, p, 1, 0.07);
   },
+  adjacent(e) {
+    if (
+      !playing ||
+      !bank ||
+      !["roar", "door", "lift", "shot", "cry", "bite"].includes(e.kind)
+    )
+      return;
+    const side = clamp((e.x - listener.x) / 12, -0.8, 0.8);
+    play(
+      {
+        door: "metal",
+        lift: "scrape",
+        shot: "shot3",
+        cry: "pain3",
+        bite: "gasp",
+        roar: "wail",
+      }[e.kind],
+      0.095,
+      null,
+      e.f > below ? 0.52 : 0.68,
+      0.13,
+      "fx",
+      side,
+    );
+  },
+  breakage(e) {
+    play(
+      e.k === "glass" ? "shards" : e.k === "fuse" ? "arc" : "metal",
+      0.92,
+      e,
+    );
+  },
   horror(kind, p, gain = 1) {
     if (kind === "idle") {
       if (wildlife) {
@@ -601,6 +720,8 @@ export const sound = {
       return;
     }
     if (kind === "claw") {
+      if (p.f === 6) play("water", 0.55, p, 0.54);
+      if (mini < 0.9 && p.type !== 0) play("fall", 0.71, p, 0.5);
       if (p.type === 0) {
         play(pick("cloth"), 0.22, p, 1.54);
         play(pick("cloth"), 0.17, p, 1.86, 0.094);

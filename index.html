@@ -802,6 +802,17 @@
           opacity: 1;
         }
       }
+      #menu div button {
+        padding: 3vmin 2vmin;
+        font-size: 2.55vmin;
+      }
+      #supplies button {
+        padding: 1.75vmin 1.2vmin;
+        font-size: 2.2vmin;
+      }
+      #reduce {
+        color: #efbaff !important;
+      }
     </style>
   </head>
   <body>
@@ -813,7 +824,10 @@
       </div>
       <div id="endurance"><div id="energy"></div></div>
       <div id="ping"></div>
-      <div id="supplies"><button id="bag">SAC</button></div>
+      <div id="supplies">
+        <button id="bag">SAC</button><button id="lamp">LAMPE</button
+        ><button id="reduce" hidden>RÉDUIRE</button>
+      </div>
       <div id="wound"></div>
       <div id="ammo">
         <strong id="rounds"></strong><small id="reserve"></small
@@ -881,7 +895,8 @@
       <h2 id="name">Initialisation…</h2>
       <p id="desc"></p>
       <div>
-        <button id="net">RÉSEAU</button><button id="go">INFILTRER　›</button
+        <button id="resume" hidden>REPRENDRE</button
+        ><button id="net">RÉSEAU</button><button id="go">INFILTRER　›</button
         ><button id="retry" hidden>RECOMMENCER</button>
       </div>
     </section>

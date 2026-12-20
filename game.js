@@ -3,6 +3,8 @@ import {
   inReach,
   interact,
   sectors,
+  centers,
+  lowSpace,
   sizeOf,
   tinyDuration,
   transitionTime,
@@ -937,6 +939,8 @@ onkeydown = (e) => {
   }
   keys[e.code] = 1;
   if (e.repeat || !window.playing) return;
+  if (e.code === "KeyL") dread.lit = !dread.lit;
+  if (e.code === "KeyX") command("reduce");
   if (e.code === "KeyF") command("use");
   if (e.code === "KeyR") command("swap");
   if (e.code === "KeyG") command("drop");
@@ -954,7 +958,8 @@ const underground = new T.Scene();
 underground.background = new T.Color(0x04090d);
 underground.fog = new T.FogExp2(0x101a22, 0.071);
 const torch = new T.PointLight(0xffe6bc, 12, 8);
-underground.add(torch, new T.HemisphereLight(0x949eae, 0x293342, 0.89));
+const ambient = new T.HemisphereLight(0x949eae, 0x293342, 0.64);
+underground.add(torch, ambient);
 const movers = [];
 
 function placard(parent, x, y, z, label, color, facing = 0) {
@@ -1208,7 +1213,7 @@ function bunkerMaterials() {
   });
   const pieces = [];
   for (const [x, y, z, w, h, d] of [
-    [0, -0.11, -57, 21, 0.22, 103],
+    [-2.5, -0.11, -101, 26, 0.22, 191],
     ...rooms.map(([x, z, w, d]) => [x, 1.73, z, w, 3.46, d]),
   ]) {
     const g = new T.BoxGeometry(w, h, d).translate(x, y, z);
@@ -1221,7 +1226,9 @@ function bunkerMaterials() {
       );
     pieces.push(g);
   }
-  underground.add(new T.Mesh(mergeGeometries(pieces), material));
+  const shell = new T.Mesh(mergeGeometries(pieces), material);
+  shell.castShadow = shell.receiveShadow = true;
+  underground.add(shell);
   pieces.forEach((g) => g.dispose());
 }
 function sectorDetails(base) {
@@ -1327,7 +1334,7 @@ function sectorDetails(base) {
       glow(underground, side * 6, 2.65, z + 0.36, 1.5, 0.4, 0xff3516, 0.9);
     }
   }
-  for (const [i, z] of [-14, -31, -54, -76, -98].entries()) {
+  for (const [i, z] of centers.slice(1).entries()) {
     const color = sectorColors[i];
     const map = texture(256, (ctx) => {
       ctx.fillStyle = "#10191c";
@@ -1396,20 +1403,46 @@ function sectorDetails(base) {
     }
 }
 
-const sectorColors = [0x39e2cc, 0xffa245, 0x71a4ff, 0xd398ff, 0xff5042];
+const sectorColors = [
+  0x39e2cc, 0xffa245, 0x71a4ff, 0xd398ff, 0x9acf53, 0x4abda1, 0x8996a2,
+  0xff6532, 0xd1936a,
+];
 const zoneColor = (z) =>
-  sectorColors[z < -87 ? 4 : z < -65 ? 3 : z < -42 ? 2 : z < -23 ? 1 : 0];
+  sectorColors[
+    z < -87
+      ? Math.round((-z - 98) / 22) + 4
+      : z < -65
+        ? 3
+        : z < -42
+          ? 2
+          : z < -23
+            ? 1
+            : 0
+  ];
 function cellar() {
   const base = group(underground);
   bunkerMaterials();
-  part(base, 0, 3.54, -57, 21, 0.22, 103, 0x232e35);
+  part(base, -2.5, 3.54, -101, 26, 0.22, 191, 0x232e35);
   for (const [x, z, w, d] of rooms) {
     part(base, x, 0.68, z, w + 0.03, 0.17, d + 0.03, zoneColor(z));
     part(base, x, 0.12, z, w + 0.08, 0.22, d + 0.08, 0x1b262f);
   }
   for (const x of [-6, 0, 6])
     for (const z of [
-      -10, -18, -27, -36, -48, -54, -60, -70, -76, -82, -91, -97, -104,
+      -10,
+      -18,
+      -27,
+      -36,
+      -48,
+      -54,
+      -60,
+      -70,
+      -76,
+      -82,
+      -91,
+      -97,
+      -104,
+      ...centers.slice(6).flatMap((z) => [z - 6, z, z + 6]),
     ]) {
       const color = zoneColor(z);
       part(base, x, 3.36, z, 2.4, 0.11, 0.44, 0x151c24);
@@ -1420,6 +1453,7 @@ function cellar() {
           new T.MeshBasicMaterial({ color: z < -87 ? 0xff8167 : 0xbfffff }),
         );
         tube.scale.set(2.15, 0.064, 0.065);
+        tube.userData.neon = true;
         tube.position.set(x, 3.26, z + side * 0.112);
         underground.add(tube);
       }
@@ -1430,9 +1464,9 @@ function cellar() {
     }
   for (const [x, z] of gates) {
     const door = group(underground, x, 0, z);
-    part(door, 0, 1.65, 0, 4, 3.3, 0.24, 0x263645);
-    for (let i = 0; i < 10; i++)
-      part(door, 0, 0.24 + i * 0.3, 0, 4, 0.048, 0.29, 0x56707d);
+    part(door, 0, 1.87, 0, 4, 2.96, 0.24, 0x263645);
+    for (let i = 0; i < 9; i++)
+      part(door, 0, 0.52 + i * 0.3, 0, 4, 0.048, 0.29, 0x56707d);
     part(door, 0, 1.3, 0, 4, 0.13, 0.31, 0xb97f38);
     for (const side of [-1, 1]) {
       const bulb = new T.Mesh(
@@ -1465,6 +1499,7 @@ function cellar() {
       );
     }
     batchRigid(door);
+    door.children[0].castShadow = true;
     movers.push(door);
     for (const face of [-1, 1])
       placard(
@@ -1473,11 +1508,24 @@ function cellar() {
         2.78,
         z + face * 0.34,
         "−" +
-          (1 + [-14, -31, -54, -76, -98].indexOf(z)) +
+          (1 + centers.slice(1).indexOf(z)) +
           "   /   " +
           (z === -98
             ? ["MUE", "NIDS", "VENIN"][(x + 6) / 6]
-            : "SAS " + (2 + x / 6)),
+            : [
+                "",
+                "PURGE",
+                "BLOC",
+                "CELLULE",
+                "POSTE",
+                "NID",
+                "ÉCLUSE",
+                "ABRI",
+                "CŒUR",
+                "CRYPTE",
+              ][centers.indexOf(z)] +
+              " " +
+              (2 + x / 6)),
         "#ffde98",
         face,
       );
@@ -1539,12 +1587,33 @@ function cellar() {
     if (!a && b === 1) stairEntry(underground, landingZ[1], -1);
     else if (!a) portal(underground, x, z, "↑ SURFACE");
     else {
-      portal(underground, x, z, "ASC. → −" + b + " " + "ABCDE"[b - 1]);
-      portal(underground, x, end, "ASC. → −" + a + " " + "ABCDE"[a - 1]);
+      portal(underground, x, z, "ASC. → −" + b + " " + "ABCDEFGHI"[b - 1]);
+      if (b !== 2 || a !== 9)
+        portal(underground, x, end, "ASC. → −" + a + " " + "ABCDEFGHI"[a - 1]);
     }
   }
 }
 cellar();
+const staticCells = underground.children.filter(
+  (n) => n.position.z < -5 && !movers.includes(n),
+);
+import { haunt } from "./haunt.js";
+const dread = haunt({
+  underground,
+  scene,
+  stairs,
+  part,
+  group,
+  glow,
+  placard,
+  batchRigid,
+  tube,
+  cube,
+  camera,
+  ambient,
+  sectorColors,
+  texture,
+});
 // Tapered cross-sections form a continuous spine, hood and wedge-shaped skull.
 function serpent() {
   const root = group(underground),
@@ -1719,7 +1788,7 @@ function serpent() {
       const attack = b.chasing
         ? Math.max(0, 1 - Math.hypot(b.x - self().x, b.z - self().z) / 4)
         : 0;
-      head.position.z = -0.16 - 0.28 * attack + 0.04 * sin(t * 2);
+      head.position.z = -0.12 - 0.2 * attack + 0.04 * sin(t * 2);
       head.rotation.y = 0.085 * sin(t * 2.7);
       head.rotation.x = -0.19 - 0.28 * attack;
       jaw.rotation.x = 0.22 + 0.09 * sin(t * 3) + attack * 0.57;
@@ -2193,6 +2262,42 @@ function dress() {
   const [name, sleeve, glove, metal] = styles[styleIndex];
   $("skin").textContent = "TENUE · " + name.toUpperCase() + " ›";
   const black = 0x141820;
+  // Cuff, reinforced seams and slide serrations.
+  for (let i = 0; i < 5; i++) {
+    part(
+      hand,
+      0.044,
+      -0.12,
+      0.128 + i * 0.008,
+      0.135,
+      0.006,
+      0.003,
+      i === 2 ? 0xa38c61 : black,
+    );
+    part(
+      hand,
+      -0.038,
+      0.029,
+      -0.016 + i * 0.009,
+      0.004,
+      0.03,
+      0.004,
+      0x596573,
+    ).rotation.x = 0.26;
+  }
+  for (let i = 0; i < 4; i++)
+    part(
+      hand,
+      -0.049,
+      -0.036 - i * 0.019,
+      0.009,
+      0.023,
+      0.016,
+      0.034,
+      0x242931,
+      padded,
+    );
+
   part(
     hand,
     0.044,
@@ -2834,14 +2939,76 @@ bag.onpointerup = (e) => {
 };
 bag.onpointercancel = cancelDrag;
 
+let marks = [],
+  checkpoint = 0;
+const scratchMark = new T.Matrix4();
+function markImpact(e) {
+  const parent = deck(e.f);
+  let mesh = decals.find((m) => m.parent === parent && m.count < 256);
+  if (!mesh) {
+    mesh = new T.InstancedMesh(dome, material(0x101010), 256);
+    mesh.count = 0;
+    mesh.frustumCulled = false;
+    decals.push(mesh);
+    parent.add(mesh);
+  }
+  mesh.setMatrixAt(
+    mesh.count++,
+    scratchMark.makeScale(0.14, 0.14, 0.14).setPosition(e.x, e.y, e.z),
+  );
+  mesh.instanceMatrix.needsUpdate = true;
+}
+function save() {
+  if (
+    socket ||
+    state?.mode !== "solo" ||
+    state.winner ||
+    !["play", "pause"].includes(mode)
+  )
+    return;
+  try {
+    localStorage.veille3 = JSON.stringify({ state, marks, lamp: dread.lit });
+    checkpoint = state.t;
+  } catch {
+    checkpoint = state.t;
+    $("notice").textContent = "Sauvegarde impossible";
+  }
+}
+function resume() {
+  try {
+    const data = JSON.parse(localStorage.veille3);
+    if (!data.state.players.local || data.state.mode !== "solo") throw Error();
+    myId = "local";
+    load(data.state.level, data.state);
+    yaw = self().a || 0;
+    pitch = self().pitch || 0;
+    crouch(!!self().low);
+    dread.lit = data.lamp;
+    for (const e of data.marks) {
+      marks.push(e);
+      markImpact(e);
+    }
+    eyeY = (low ? 1.02 : 1.62) * sizeOf(self());
+    panel("play");
+  } catch {
+    $("desc").textContent = "Sauvegarde illisible. Lance une nouvelle mission.";
+  }
+}
+$("resume").onclick = resume;
+$("lamp").onclick = () => (dread.lit = !dread.lit);
+$("reduce").onclick = () => command("reduce");
+addEventListener("pagehide", save);
 function load(n, remote) {
+  marks = [];
+  checkpoint = 0;
+  dread.reset();
   for (const fx of rays) {
     fx.life = 0;
     fx.root.removeFromParent();
   }
   for (const obj of [
     ...loot.filter(Boolean),
-    ...decals,
+
     ...explosions.map((e) => e.light),
     ...[...figures.values()].map((v) => v.root),
   ])
@@ -2851,6 +3018,10 @@ function load(n, remote) {
   previousFloor = fade = progress = 0;
   previousStairs = false;
   loot = [];
+  for (const mesh of decals) {
+    mesh.removeFromParent();
+    mesh.dispose();
+  }
   decals = [];
   explosions = [];
   index = n;
@@ -2880,6 +3051,7 @@ function disconnect() {
   if (old) old.close();
 }
 function menu() {
+  save();
   disconnect();
   $("lobby").hidden = true;
   load(index);
@@ -2960,10 +3132,7 @@ $("connect").onclick = () => {
       started = true;
       myId = id;
       load(r.state.level, r.state);
-      for (const e of r.marks || [])
-        decals.push(
-          part(deck(e.f), e.x, e.y, e.z, 0.14, 0.14, 0.14, 0x101010, dome),
-        );
+      for (const e of r.marks || []) markImpact(e);
       $("lobby").hidden = true;
       panel("play");
     }
@@ -2990,6 +3159,10 @@ $("connect").onclick = () => {
   }, 9000);
 };
 function finish() {
+  if (state.mode === "solo")
+    try {
+      localStorage.removeItem("veille3");
+    } catch {}
   const outcome = state.winner;
   if (state.mode === "solo" && outcome === "coop") {
     unlocked = Math.max(unlocked, Math.min(2, index + 1));
@@ -3051,13 +3224,11 @@ function effects() {
   for (const e of state.events) {
     const me = e.id === myId;
     if (e.kind === "impact" || e.kind === "boom") {
-      decals.push(
-        part(deck(e.f), e.x, e.y, e.z, 0.14, 0.14, 0.14, 0x101010, dome),
-      );
+      if (!socket) marks.push(e);
+      markImpact(e);
     }
     if (e.f !== self().f && !(self().trip?.stairs && e.f <= 1)) {
-      if (self().f && e.f && ["roar", "door", "lift"].includes(e.kind))
-        sound.horror(e.kind, e, 0.32);
+      if (Math.abs(self().f - e.f) === 1) sound.adjacent(e);
       continue;
     }
     if (
@@ -3067,6 +3238,10 @@ function effects() {
     )
       continue;
     switch (e.kind) {
+      case "break":
+        dread.burst(e);
+        sound.breakage(e);
+        break;
       case "beam":
         traceBeam(e, me);
         break;
@@ -3086,6 +3261,11 @@ function effects() {
         break;
       case "shot":
         if (me) kick = 0.16;
+        if (e.k < 4)
+          dread.shell(
+            e,
+            me ? yaw : state.bots.find((b) => b.id === e.id)?.a || 0,
+          );
         sound.weapon(e.k, me ? null : e);
         weather.flash(new V(e.x, 1.37 + e.y, e.z), e.k === 0 ? 2 : 11);
         break;
@@ -3120,6 +3300,7 @@ function effects() {
 
         if (e.kind === "boom") {
           sound.horror("boom", e);
+          dread.burst(e);
           const light = glow(deck(e.f), e.x, e.y, e.z, 4, 4, 0xff8822, 1.8);
           explosions.push({ light, life: 0.54 });
           for (let i = 0; i < 5; i++) weather.burst(p);
@@ -3165,6 +3346,9 @@ function actors(dt) {
       if (b.f !== p.f && !b.trip?.stairs && !(p.trip?.stairs && b.f <= 1))
         continue;
       n = model(b);
+      n.root.traverse((m) => {
+        if (m.isMesh) m.castShadow = true;
+      });
       figures.set(b.id, n);
     }
     const onSteps = b.trip?.stairs;
@@ -3180,12 +3364,19 @@ function actors(dt) {
       dx = b.x - q.x,
       dz = (onSteps ? -7.68 * b.trip.progress : b.z) - q.z;
     const blend =
-      changed || Math.hypot(dx, dz) > 2 ? 1 : 1 - Math.exp(-dt * 18);
+      b.type === 3 || changed || Math.hypot(dx, dz) > 2
+        ? 1
+        : 1 - Math.exp(-dt * 18);
     q.x += dx * blend;
     q.z += dz * blend;
     q.y = onSteps ? q.z * 0.5 : b.y || 0;
     if (!b.hp) {
       n.fall = Math.min(1, (n.fall || 0) + dt * 1.48);
+      if (b.type === 3) {
+        n.body.scale.y = 1 - n.fall * 0.9;
+        n.body.rotation.x = 0;
+        continue;
+      }
       n.body.rotation.x = (n.fall ** 2 * pi) / 2;
       n.body.position.y = 0.29 * n.fall;
       continue;
@@ -3209,12 +3400,21 @@ function actors(dt) {
           0.15 * sin(seconds * 14) * n.flight;
       }
       if (b.type === 3) {
-        n.body.rotation.x +=
-          ((b.chasing ? -0.13 : -0.44) - n.body.rotation.x) *
-          Math.min(1, dt * 5);
-        n.body.rotation.z = 0.12 * sin(seconds * 4);
+        // Pull the skull and neck back before reaching the wall, including while turning.
+        const ahead = trace(
+          state,
+          b,
+          -sin(n.root.rotation.y),
+          -cos(n.root.rotation.y),
+          2,
+          0.46,
+        );
+        n.body.rotation.x = clamp((1.45 * scale - ahead) * 0.4, 0, 0.36);
+        n.body.rotation.z = 0.034 * sin(seconds * 4);
       }
       if (b.type === 2 && b.resting) n.body.scale.y = 0.59;
+      else if (b.f === 6 && b.type === 3)
+        n.body.scale.y = 0.57 + 0.045 * sin(seconds * 3);
       else n.body.scale.y = 1;
       if (b.type === 2)
         n.body.rotation.x = -0.14 + (b.chasing ? 0.036 * sin(seconds * 11) : 0);
@@ -3389,6 +3589,10 @@ function renderState(dt) {
       ? 0
       : Math.min(0.35, prev.distanceTo(pos));
   step += distance * 2.8;
+  dread.track(p, distance, yaw);
+  $("reduce").hidden = k !== 5 || !!p.tiny;
+  $("lamp").textContent = dread.lit ? "LAMPE ●" : "LAMPE ○";
+  $("lamp").style.color = dread.lit ? "#ffdb85" : "#88a4aa";
   sound.listen(yaw, distance, low);
   sound.depth(p.trip?.stairs ? 1 : p.f);
   const seen = state.bots.some(
@@ -3438,8 +3642,7 @@ function renderState(dt) {
           : "TAILLE ") +
       Math.round(sizeOf(p) * 100) +
       " %   •   " +
-      Math.ceil(p.tiny) +
-      " s";
+      (p.tiny <= 2.1 && lowSpace(p) ? "CONDUIT" : Math.ceil(p.tiny) + " s");
   $("fill").style.width = hp * 20 + "%";
   const fraction = w ? w.n / guns[k][1] : 0;
   $("ammo").hidden = !w;
@@ -3536,14 +3739,19 @@ function renderState(dt) {
   damageTime -= dt;
   $("zone").textContent =
     (p.f
-      ? "−" + p.f + "  " + "ABCDE"[p.f - 1] + " • " + sectors[p.f]
+      ? "−" + p.f + "  " + "ABCDEFGHI"[p.f - 1] + " • " + sectors[p.f]
       : mission.name) +
     " • " +
     (state.mode === "solo" ? "SOLO" : Object.keys(state.players).length + "/6");
   const inside = Object.values(state.players).filter(atAnnex).length;
   $("objective").textContent =
-    p.f === 5 && state.mode !== "combat"
-      ? "Retour • ascenseur −2 au sud-ouest"
+    p.f >= 5 && state.mode !== "combat"
+      ? p.f === 9
+        ? "Retour −2 • nord-est"
+        : "Descente −" +
+          (p.f + 1) +
+          " • " +
+          ["centre", "nord-est", "nord-ouest", "nord"][p.f - 5]
       : state.mode === "combat"
         ? p.name + " • " + p.score + "/10"
         : state.taken
@@ -3613,6 +3821,7 @@ function tick(dt) {
     trigger = false;
     key = "";
     effects();
+    if (state.t - checkpoint >= 4 || previousFloor !== self().f) save();
     if (state.winner) {
       finish();
       return;
@@ -3632,13 +3841,13 @@ function radar() {
     0,
     scale,
     120,
-    p.f === 5 ? 778 : p.f >= 3 ? 566 : p.f ? 330 : 216,
+    p.f >= 3 ? 150 - centers[p.f] * scale : p.f ? 330 : 216,
   );
   c.fillStyle = "#77939c";
   for (const [x, z, w, d] of walls[p.f ? 3 : index])
     c.fillRect(x - w / 2, z - d / 2, w, d);
   for (const [x, z, a, b, end] of exits.filter((_, i) => i < 8 || i >= 10))
-    if (p.f === a || p.f === b) {
+    if (p.f === a || (p.f === b && a !== 9)) {
       c.fillStyle = "#5af0ee";
       c.fillRect(x - 1, (p.f === b ? (end ?? z) : z) - 1, 2, 2);
     }
@@ -3675,7 +3884,14 @@ function drawHand() {
         : weapon === 3
           ? k * 0.04
           : -q * 0.12;
-  magazinePart.position.y = -q * (weapon === 3 ? 0.14 : 0.101);
+  const stroke = clamp((1.35 - reload) / 1.35, 0, 1);
+  const pull = reload ? Math.min(1, stroke * 4, (1 - stroke) * 3.8) : 0;
+  magazinePart.position.y = -pull * (weapon === 3 ? 0.24 : 0.167);
+  magazinePart.position.x = -pull * 0.06;
+  magazinePart.rotation.z = -pull * 0.38;
+  if (weapon < 2)
+    actionPart.position.z +=
+      0.045 * Math.max(0, 1 - Math.abs(stroke - 0.86) * 12);
   hand.position.set(
     0.209 + 0.006 * sin(step),
     -0.203 +
@@ -3695,6 +3911,12 @@ function drawHand() {
   renderer.render(overlay, eye);
 }
 function panel(screenMode) {
+  if (screenMode === "pause") save();
+  $("resume").hidden = true;
+  try {
+    $("resume").hidden = screenMode !== "intro" || !localStorage.veille3;
+  } catch {}
+
   closeBag();
   mode = screenMode;
   sound.state(screenMode);
@@ -3713,7 +3935,10 @@ function panel(screenMode) {
     socket.send(JSON.stringify({ x: 0, z: 0, a: yaw, pitch }));
 
   for (const key in keys) keys[key] = 0;
-  if (window.playing) return;
+  if (window.playing) {
+    save();
+    return;
+  }
   const last = index === 2;
   const content = {
     intro: [
@@ -3723,7 +3948,7 @@ function panel(screenMode) {
     ],
     pause: [
       "PAUSE",
-      "Glisse pour viser. Rond rouge pour tirer.<br>Le bouton d’arme change d’arme. En réseau, la partie continue.",
+      "Lampe pour éclairer. Avec le Shrinker, touche Réduire pour explorer les conduits violets.<br>En réseau, la partie continue.",
       "REPRENDRE",
     ],
     caught: [
@@ -3750,6 +3975,7 @@ function panel(screenMode) {
         .join("     /     ") + " — Partie en cours";
   }
   $("go").textContent = screenMode === "win" && last ? "REJOUER" : content[2];
+  if (!$("resume").hidden) $("go").textContent = "NOUVELLE PARTIE";
   $("retry").hidden =
     !!socket ||
     (screenMode !== "pause" && !(screenMode === "intro" && index > 0));
@@ -3858,6 +4084,21 @@ function frame(now) {
   drops.setDrawRange(0, rainCount * 2);
   if (rainCount) rainfall(dt);
   renderer.autoClear = true;
+  const player = self(),
+    center = centers[player.f || 1];
+  for (const n of staticCells)
+    n.visible = Math.abs(n.position.z - center) <= 10.5;
+  for (const [i, m] of movers.entries())
+    m.visible = Math.floor(i / 3) === (player.f || 1) - 1;
+  const power = dread.frame(
+    state,
+    player,
+    dt,
+    seconds,
+    resolution,
+    mode,
+    player.trip?.stairs ? 3 : trace(state, player, sin(yaw), -cos(yaw), 5),
+  );
   torch.position.copy(camera.position);
   if (self().f) {
     // Limit glare on nearby concrete, especially at miniature eye height.
@@ -3873,13 +4114,19 @@ function frame(now) {
       2.1 * clearance * clearance,
       5 * eyeY * eyeY,
     );
+    torch.intensity *= 0.12 * power;
     tubes.sort((a, b) => a.distanceToSquared(pos) - b.distanceToSquared(pos));
     localLights.forEach((lamp, i) => {
       const source = tubes[i];
       lamp.position.copy(source);
-      lamp.color.setHex(source.z < -87 ? 0xffafa1 : 0x86e9ff);
+      lamp.color.setHex(
+        [
+          0, 0x86e9ff, 0xd2fff9, 0x959bff, 0xffaa74, 0xb3ed94, 0x68bbad,
+          0x919ca9, 0xff6a28, 0xff9833,
+        ][player.f],
+      );
       lamp.intensity =
-        18 * Math.max(0, Math.min(1, (7 - source.distanceTo(pos)) / 2));
+        power * 16 * Math.max(0, Math.min(1, (7 - source.distanceTo(pos)) / 2));
     });
   }
   landingView(self());
