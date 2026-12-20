@@ -14,6 +14,7 @@ import {
   addVillage,
   addKnives,
   knife,
+  knifeTarget,
   centers,
   lowSpace,
   sizeOf,
@@ -44,6 +45,7 @@ import {
   rooms,
   walls,
   annex,
+  plaza,
   cache,
 } from "./sim.js";
 import { surface, shaft, atmosphere, garden } from "./atmosphere.js";
@@ -650,11 +652,13 @@ function build() {
     pieces.push(g);
   }
   obstacles = [...annex, ...hamlets[index].boundary];
-  for (const [x, z, w, d] of obstacles) {
+  for (const rect of obstacles) {
+    if (plaza.includes(rect)) continue;
+    const [x, z, w, d] = rect;
     box(x, 1.3, z, w, 2.6, d, 0x263336);
     box(x, 2.6, z, w + 0.14, 0.12, d + 0.14, 0x141d23);
   }
-  part(stage, 0, -0.08, -28, 24, 0.15, 28, 0x35464e);
+  part(stage, 0, -0.08, -35, 24, 0.15, 10, 0x35464e);
   part(stage, 0, 2.77, -35, 15.4, 0.29, 10.45, 0x223342);
   for (const z of [-18, -23, -28, -33, -37]) {
     glow(stage, 0, 0.03, z, 7, 6, 0xffb365, 0.24, true);
@@ -913,6 +917,7 @@ function build() {
   updateStreet = streets({
     index,
     stage,
+    plaza,
     box,
     part,
     group,
@@ -2844,6 +2849,8 @@ $("use").onclick = (e) => {
   if (!e.detail) command("use");
 };
 for (const id of ["swap", "drop"]) $(id).onclick = () => command(id);
+const magLabel = (k) =>
+  (k < 2 ? "Pistolet / Silencieux" : guns[k][0]) + " · " + guns[k][1];
 function act() {
   if (window.playing && bag.hidden) trigger = true;
 }
@@ -2893,11 +2900,7 @@ function drawBag() {
     ]);
   }
   for (const k of p.mags)
-    held.push([
-      "ammo" + k,
-      k >= 5 ? "Batterie" : "Chargeur",
-      guns[k][0] + " · " + guns[k][1],
-    ]);
+    held.push(["ammo" + k, k >= 5 ? "Batterie" : "Chargeur", magLabel(k)]);
   for (let j = 0; j < p.kits; j++) held.push(["kit", "Soin", "Utiliser"]);
   if (p.armor) held.push(["vest", "Armure", "Protection · " + p.armor + "/5"]);
   for (const v of state.items)
@@ -2925,7 +2928,7 @@ function drawBag() {
               : v.kind === "generator"
                 ? "Activer"
                 : v.caliber != null
-                  ? guns[v.caliber][0]
+                  ? magLabel(v.caliber)
                   : "Ramasser",
       ]);
     }
@@ -3977,7 +3980,7 @@ function renderState(dt) {
       " %   •   " +
       (p.tiny <= 2.1 && lowSpace(p) ? "CONDUIT" : Math.ceil(p.tiny) + " s");
   $("fill").style.width = hp * 20 + "%";
-  const fraction = w ? w.n / guns[k][1] : 0;
+  const fraction = w ? Math.min(1, w.n / guns[k][1]) : 0;
   $("ammo").hidden = !w || k === knife;
   for (const button of fireButtons)
     button.ariaLabel = k === knife ? "Frapper" : "Tirer";
@@ -4065,6 +4068,8 @@ function renderState(dt) {
       ? "ESCALIER • MAISON / A"
       : (p.trip.secret ? "PASSAGE • " : "ASCENSEUR • ") + Math.ceil(p.trip.left)
     : "";
+  if (k === knife && !(p.cd > 0) && knifeTarget(state, p, yaw))
+    $("notice").textContent = "FRAPPE SILENCIEUSE";
   if (p.limit && c) $("notice").textContent = p.limit;
   if (hp && !w && !p.f && !p.trip)
     $("notice").textContent =

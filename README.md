@@ -2,7 +2,13 @@
 
 Jeu d’infiltration 3D jouable hors ligne en français pour Android 8 ou plus récent. Utiliser une version à jour d’Android System WebView avec WebGL accéléré.
 
-[Télécharger Veille 3.6 pour Android](https://github.com/Elotoha/rjb/raw/main/downloads/Veille-3.6.apk)
+[Télécharger Veille 3.7 pour Android](https://github.com/Elotoha/rjb/raw/main/downloads/Veille-3.7.apk)
+
+## La place et les rues
+
+La fontaine asséchée et le marché abandonné bordent le passage vers l’annexe. Les charrettes, les étals et les bancs abrités offrent des points de repère dans les rues.
+
+Le pistolet et le silencieux utilisent les mêmes chargeurs de huit balles. Chaque arme conserve ses balles chargées lors du changement.
 
 ## Le quartier nord
 
@@ -22,7 +28,7 @@ Dans **Réglages**, au menu ou en pause, choisissez **Torche** (par défaut) pou
 
 Les malles kaki contiennent les munitions. Les trousses rouges sont réservées aux soins. En bas à droite, le premier nombre indique les coups disponibles et le second la réserve.
 
-Ramassez le couteau devant le départ, équipez-le dans le sac et appuyez sur le rond rouge dans le dos du garde à moins de 1,55 m. Un garde armé blessé par un tir se baisse et riposte par rafales pendant trois secondes vers le point de départ du tir. Changez de position à couvert.
+Ramassez le couteau devant le départ, équipez-le dans le sac et approchez un garde de dos à 1,95 m ou moins. Quand « FRAPPE SILENCIEUSE » apparaît, appuyez sur un bouton rouge. Un seul coup suffit même contre un garde blindé. Un garde armé blessé par un tir se baisse et riposte par rafales pendant trois secondes vers le point de départ du tir. Changez de position à couvert.
 
 En patrouille, les gardes isolés peuvent siffler ou chantonner. Ils se taisent au moindre soupçon. Leurs pas changent selon le sol et restent bien audibles à 6–8 mètres. Les pas du joueur sont plus discrets.
 
@@ -67,7 +73,7 @@ Sur les marches, vous pouvez tirer vers les deux paliers, changer d’arme et re
 
 ## Mises à jour
 
-Installer la version 3.6 manuellement depuis la version 1.2 ou antérieure pour activer la vérification. À chaque ouverture, Veille consulte le numéro publié sur GitHub. Si une version plus récente est détectée, **Mettre à jour** ouvre le téléchargement dans le navigateur. Ouvrir ensuite l’APK téléchargé et confirmer la mise à jour dans Android. **Plus tard** ferme le jeu et la demande revient au prochain lancement.
+Installer la version 3.7 manuellement depuis la version 1.2 ou antérieure pour activer la vérification. À chaque ouverture, Veille consulte le numéro publié sur GitHub. Si une version plus récente est détectée, **Mettre à jour** ouvre le téléchargement dans le navigateur. Ouvrir ensuite l’APK téléchargé et confirmer la mise à jour dans Android. **Plus tard** ferme le jeu et la demande revient au prochain lancement.
 
 Sans réseau, le jeu démarre après un délai maximal de 4,5 secondes si aucune mise à jour obligatoire n’a déjà été détectée. Une version requise connue reste obligatoire même hors ligne.
 
@@ -142,7 +148,7 @@ La Villa des Pins est sous la pluie, le Domaine du Lac est plus lumineux et la R
 
 Les deux MP3, les illustrations vectorielles et les banques de bruitages sont embarqués. Les crédits et les informations sur les voix de synthèse figurent dans [les crédits sonores](sound/CREDITS.txt).
 
-## Construire la version 3.6
+## Construire la version 3.7
 
 Installer Java 21, Node.js avec npm, zip, les outils Android Build Tools 35.0.0 et la plateforme Android 35. Placer le compilateur Eclipse ECJ 3.38.0 sous `$SDK/ecj.jar`. Exécuter depuis la racine du dépôt en adaptant les chemins.
 

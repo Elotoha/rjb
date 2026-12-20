@@ -4,6 +4,7 @@ import { shaft } from "./atmosphere.js";
 
 export function streets({
   index,
+  plaza,
   stage,
   box,
   part,
@@ -44,6 +45,26 @@ export function streets({
   street.position.set(0, -0.013, -31);
   street.receiveShadow = true;
   stage.add(street);
+  const paving = cobbles.clone();
+  paving.repeat.set(2, 2);
+  const square = new T.Mesh(
+    new T.PlaneGeometry(24, 16),
+    new T.MeshPhongMaterial({
+      map: paving,
+      bumpMap: paving,
+      bumpScale: 0.024,
+      shininess: 25,
+      specular: 0x5c6471,
+    }),
+  );
+  square.rotation.x = -Math.PI / 2;
+  square.position.set(0, -0.004, -22);
+  square.receiveShadow = true;
+  stage.add(square);
+  for (const x of [-8, 8])
+    for (const offset of [-0.13, 0.13])
+      box(x + offset, -0.01, -22, 0.09, 0.024, 16, 0x8c8175);
+
   const roof = group(stage);
   const flat = (x, y, z, w, h, d, c, rot = 0) => {
     const m = part(roof, x, y, z, w, h, d, c);
@@ -414,7 +435,136 @@ export function streets({
   });
   batchRigid(roof);
   roof.children[0].castShadow = true;
+  // Dress the existing cover footprints, keeping saved positions and patrols valid.
+  function market(x, z, w, d, kind, turn = 0) {
+    const base = group(stage, x, 0, z);
+    base.rotation.y = turn;
+    const block = (...args) => part(base, ...args);
+    const rim = 0xbaa990,
+      oak = 0x875a38;
+    if (kind === "fountain") {
+      block(0, 1.27, -0.68, w, 2.54, 0.59, basalt);
+      for (let i = 0; i < 7; i++) {
+        const u = (i - 3) * 0.7;
+        block(u, 1.47, -0.37, 0.68, 1.83, 0.14, i % 2 ? stone : ash);
+        block(u, 0.64, 0.87, 0.68, 0.66, 0.23, stone);
+      }
+      for (const s of [-1, 1]) {
+        block(s * 2.15, 1.46, -0.26, 0.43, 2.14, 0.42, basalt);
+        block(s * 2.29, 0.49, 0.28, 0.33, 0.84, 1.41, stone);
+        block(s * 2.29, 0.95, 0.28, 0.41, 0.13, 1.42, rim);
+        block(s * 1.41, 1.6, -0.21, 0.32, 0.32, 0.23, brass).rotation.z = 0.785;
+        block(s * 1.41, 1.57, 0.07, 0.11, 0.11, 0.44, iron);
+        block(s * 1.41, 1.48, 0.29, 0.12, 0.23, 0.13, iron);
+      }
+      block(0, 0.29, 0, w, 0.49, d, basalt);
+      block(0, 0.53, 0.27, 4.2, 0.03, 0.95, 0x262724);
+      block(0, 0.98, 0.85, w, 0.13, 0.32, rim);
+      block(0, 2.49, -0.57, 5.12, 0.18, 0.89, rim);
+      block(0, 1.77, -0.27, 1.47, 0.69, 0.19, iron);
+      block(0, 1.77, -0.14, 0.34, 0.34, 0.13, brass).rotation.z = 0.785;
+      block(0, 1.4, 0.05, 0.19, 0.15, 0.68, 0x527767);
+      block(0, 1.29, 0.38, 0.2, 0.29, 0.18, 0x527767);
+      block(0, 0.79, 0.05, 1.35, 0.2, 0.94, ash);
+    } else if (kind === "bench") {
+      block(0, 1, -d * 0.36, w, 2, 0.19, wood);
+      for (let i = 0; i < 5; i++)
+        block(0, 0.53, -0.16 + i * 0.14, w, 0.09, 0.124, oak);
+      for (const y of [0.76, 0.95, 1.14])
+        block(0, y, -0.24, w, 0.15, 0.08, oak);
+      for (const side of [-1, 1]) {
+        block(side * w * 0.43, 0.39, 0.09, 0.09, 0.78, 0.62, iron);
+        block(side * w * 0.43, 0.81, 0.07, 0.13, 0.07, 0.7, iron);
+      }
+      block(0, 2.08, 0, w + 0.12, 0.14, d, ash).rotation.x = 0.1;
+      block(0.31, 1.58, -0.24, 0.49, 0.56, 0.03, 0xb69d74).rotation.z = 0.11;
+      for (let j = 0; j < 4; j++)
+        block(0.31, 1.71 - j * 0.08, -0.21, 0.32, 0.034, 0.02, wood);
+    } else if (kind === "cart") {
+      block(0, 0.57, 0, w - 0.12, 0.2, d - 0.35, wood);
+      for (const side of [-1, 1]) {
+        for (let i = 0; i < 3; i++)
+          block(
+            0,
+            0.73 + i * 0.17,
+            side * (d / 2 - 0.23),
+            w - 0.12,
+            0.14,
+            0.08,
+            oak,
+          );
+        for (const x of [-0.65, 0.65]) {
+          for (let j = 0; j < 6; j++)
+            block(
+              x,
+              0.46,
+              side * (d / 2 - 0.09),
+              0.052,
+              0.88,
+              0.065,
+              wood,
+            ).rotation.z = (j * Math.PI) / 6;
+          block(
+            x,
+            0.46,
+            side * (d / 2 - 0.09),
+            0.92,
+            0.92,
+            0.11,
+            iron,
+            new T.TorusGeometry(0.45, 0.05, 4, 14),
+          );
+          block(x, 0.46, side * (d / 2 - 0.09), 0.16, 0.16, 0.17, brass);
+        }
+      }
+      for (const s of [-1, 1]) {
+        block(s * 0.55, 1.32, 0, 1.06, 1.32, d - 0.54, s < 0 ? wood : oak);
+        for (const a of [-1, 1])
+          block(s * 0.55 + a * 0.39, 1.32, 0, 0.09, 1.36, d - 0.48, iron);
+      }
+    } else {
+      block(0, 1, -d * 0.39, w, 2, 0.2, wood);
+      block(0, 0.52, 0, w, 1, d, oak);
+      for (const h of [0.12, 0.92])
+        block(0, h, 0, w + 0.04, 0.1, d + 0.06, iron);
+      const n = Math.ceil(w * 2.5);
+      for (let i = 0; i < n; i++) {
+        const u = ((i + 0.5) * w) / n - w / 2;
+        const tint = i % 2 ? 0xc1aa83 : x > 0 ? 0x823f35 : 0x305b57;
+        block(u, 2.26, 0, w / n, 0.09, d + 0.27, tint).rotation.x = 0.19;
+        block(
+          u,
+          2.09 - d * 0.095,
+          d / 2 + 0.11,
+          w / n,
+          0.26 + (i % 3) * 0.04,
+          0.07,
+          tint,
+        );
+        block(u, 1.08, 0.12, w / n - 0.025, 0.16, d * 0.54, wood);
+        if (i % 3)
+          block(u, 1.27, 0.11, 0.24, 0.25, 0.23, i % 2 ? 0x9b622f : 0x555f32);
+      }
+      for (const s of [-1, 1])
+        block(s * (w / 2 - 0.07), 1.51, d * 0.39, 0.13, 1.23, 0.13, wood);
+    }
+    batchRigid(base);
+    base.children[0].castShadow = true;
+  }
+  for (const [x, z, w, d] of plaza)
+    market(x, z, w, d, x < 0 ? "fountain" : "stall");
   for (const [x, z, w, d] of town.cover) {
+    if (w >= 3 || w === 2.4) {
+      market(
+        x,
+        z,
+        w,
+        d,
+        w === 3.2 ? "bench" : w === 2.4 ? "cart" : "stall",
+        z < -12 ? Math.PI : 0,
+      );
+      continue;
+    }
     box(x, 1.03, z, w, 2.06, d, 0x483b32);
     for (const y of [0.14, 1.02, 1.96])
       box(x, y, z, w + 0.07, 0.11, d + 0.07, 0x211d1a);

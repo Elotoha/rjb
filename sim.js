@@ -10,7 +10,7 @@ import { hamlets, litStreet } from "./village.js";
 import layouts from "./layout.json";
 export const knife = 7;
 export const guns = [
-  ["Silencieux", 10, 0.96, 1, 0.29],
+  ["Silencieux", 8, 0.96, 1, 0.29],
   ["Pistolet", 8, 1, 2, 0.26],
   ["Pompe", 5, 0.78, 2, 0.78],
   ["Mitrailleuse", 36, 0.73, 1, 0.47],
@@ -59,6 +59,10 @@ export const exits = [
   [6, -193, 9, 2, -28],
 ];
 export const cache = { x: 4, z: 14.25, f: 0 };
+export const plaza = [
+  [-4, -20, 5, 2],
+  [4, -25, 6, 2],
+];
 export const annex = [
   [4, 14.7, 3, 0.32],
   [2.6, 13.95, 0.2, 1.5],
@@ -69,8 +73,7 @@ export const annex = [
   [7.5, -35, 0.5, 10],
   [-4.5, -30, 6, 0.45],
   [4.5, -30, 6, 0.45],
-  [-4, -20, 5, 2],
-  [4, -25, 6, 2],
+  ...plaza,
 ];
 export const rooms = [
   [-10.3, -23, 0.6, 36],
@@ -313,7 +316,7 @@ export const atAnnex = (p) =>
   p.hp && !p.f && p.z < -30.4 && p.z > -40 && abs(p.x) < 7;
 const gun = (k) => ({ k, n: guns[k][1] });
 export const masses = [1.15, 0.9, 3.3, 10.5, 5.1, 1.8, 5.4, 0.36],
-  magMass = [0.23, 0.21, 0.4, 1.35, 1.05, 0.35, 0.85];
+  magMass = [0.21, 0.21, 0.4, 1.35, 1.05, 0.35, 0.85];
 export const capacity = 12,
   maxKg = 18;
 export const slots = (p) =>
@@ -323,8 +326,12 @@ export const kg = (p) =>
   p.kits * 0.48 +
   p.mags.reduce((n, k) => n + magMass[k], 0) +
   (p.armor ? 3 : 0);
+// Old saves and dropped magazines can use either pistol ID.
+const caliberOf = (k) => (k === 0 ? 1 : k);
+const magazineIndex = (p, k) =>
+  p.mags.findIndex((m) => caliberOf(m) === caliberOf(k));
 export const reserve = (p, k) =>
-  p.mags.filter((m) => m === k).length * guns[k][1];
+  p.mags.filter((m) => caliberOf(m) === caliberOf(k)).length * guns[k][1];
 function fits(p, weight, extra = 1) {
   if (slots(p) + extra > capacity || kg(p) + weight > maxKg) {
     p.limit = slots(p) + extra > capacity ? "Sac plein" : "Trop lourd";
@@ -1388,6 +1395,37 @@ function blastDistance(s, a, b) {
     return Infinity;
   return hypot(room.x - stair.x, total);
 }
+// Shared by the touch prompt and server. Weapon data is omitted on the wire.
+export function knifeTarget(s, p, angle = p.a) {
+  if (!p.hp || p.trip || p.tiny) return;
+  let closest,
+    range = 1.95;
+  const dx = sin(angle),
+    dz = -cos(angle);
+  for (const b of s.bots) {
+    if (
+      !b.hp ||
+      b.trip ||
+      b.y ||
+      b.f !== p.f ||
+      (b.type !== "guard" && b.type !== "elite")
+    )
+      continue;
+    const x = b.x - p.x,
+      z = b.z - p.z,
+      d = hypot(x, z);
+    if (
+      d > range ||
+      dx * x + dz * z <= 0.34 * d ||
+      sin(b.a) * x - cos(b.a) * z <= 0.06 * d
+    )
+      continue;
+    if (ray(s, p, x, z, 1) < 1) continue;
+    closest = b;
+    range = d;
+  }
+  return closest;
+}
 function shoot(s, p) {
   const w = p.inventory[0],
     k = w.k,
@@ -1400,21 +1438,7 @@ function shoot(s, p) {
   if (k === knife) {
     emit(s, "stab", p);
     if (p.trip || p.tiny) return;
-    const victim = s.bots
-      .filter((b) => {
-        if (!b.hp || !b.weapon || b.trip || b.y || b.f !== p.f) return false;
-        const x = b.x - p.x,
-          z = b.z - p.z,
-          d = hypot(x, z);
-        return (
-          d > 0 &&
-          d <= 1.55 &&
-          dx * x + dz * z > 0.58 * d &&
-          sin(b.a) * x - cos(b.a) * z > 0.5 * d &&
-          ray(s, p, x, z, 1) >= 1
-        );
-      })
-      .sort((a, b) => dist(p, a) - dist(p, b))[0];
+    const victim = knifeTarget(s, p);
     if (victim) damage(s, victim, victim.hp + (victim.armor || 0), p, true);
     return;
   }
@@ -1544,7 +1568,7 @@ function shoot(s, p) {
     } else if (distance < (k === 0 ? 2 : 11))
       b.noise = { source: p.id, x: source.x, z: source.z, until: s.t + 3 };
   }
-  if (!w.n && p.mags.includes(w.k)) p.reload = w.k === 2 ? 2.08 : 1.35;
+  if (!w.n && magazineIndex(p, w.k) >= 0) p.reload = w.k === 2 ? 2.08 : 1.35;
 }
 function audibleRange(s, guard, source, k) {
   const range = k === 0 ? 2 : k === 4 ? 22 : 17;
@@ -1689,7 +1713,9 @@ function observe(s, b, players, dt) {
     const front = cos(atan2(p.x - b.x, b.z - p.z) - b.a);
     const clear = p.hp && !p.trip && d < 13 && unobstructed(s, b, p);
     const sees =
-      clear && d < sightRange(b, p) && (front > cos(sightAngle(b)) || d < 0.95);
+      clear &&
+      d < sightRange(b, p) &&
+      (front > cos(sightAngle(b)) || (d < 0.95 && front >= -0.06));
     let amount = attention[p.id] || 0;
     if (sees) {
       const rate =
@@ -2146,12 +2172,12 @@ function fireWeapon(s, p, input, dt) {
     input.fire = false;
     return;
   }
-  if (!w.n && p.mags.includes(w.k) && !p.reload)
+  if (!w.n && magazineIndex(p, w.k) >= 0 && !p.reload)
     p.reload = w.k === 2 ? 2.08 : 1.35;
   if (p.reload > 0) {
     p.reload = max(0, p.reload - dt);
     if (!p.reload) {
-      const index = p.mags.indexOf(w.k);
+      const index = magazineIndex(p, w.k);
       if (index >= 0) {
         p.mags.splice(index, 1);
         w.n = guns[w.k][1];

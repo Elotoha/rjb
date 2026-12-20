@@ -1121,3 +1121,48 @@ for (let level = 0; level < 3; level++) {
   assert(b.song);
 }
 console.log("Veille 3.5 OK");
+
+// A close approach from behind must not make the guard turn instantly.
+for (const range of [0.56, 1.88]) {
+  const { s, p, b } = patrol31();
+  Object.assign(b, { type: "elite", armor: 5, hp: 5 });
+  Object.assign(p, {
+    x: 0,
+    z: b.z - range,
+    a: Math.PI,
+    inventory: [{ k: 7, n: 1 }],
+  });
+  play(s, { a: Math.PI, low: true });
+  assert(!b.alert);
+  assert.equal(sim.exports.knifeTarget(s, p, Math.PI + 1.05), b);
+  play(s, { a: Math.PI + 1.05, fire: true });
+  assert.equal(b.hp, 0);
+  assert(
+    !s.events.some((e) => ["hit", "cry", "shot", "fall"].includes(e.kind)),
+  );
+}
+{
+  const { s, p, b } = patrol31();
+  Object.assign(p, { x: 0, z: 0.35, a: Math.PI });
+  Object.assign(b, { x: 0, z: 1.65, a: Math.PI });
+  assert(!sim.exports.knifeTarget(s, p));
+  s.doors[0] = 1;
+  assert.equal(sim.exports.knifeTarget(s, p), b);
+}
+for (const k of [0, 1]) {
+  const { s, p } = patrol31();
+  s.bots = [];
+  p.mags = [2, 1 - k];
+  p.inventory = [
+    { k, n: 1 },
+    { k: 1 - k, n: 4 },
+  ];
+  for (const gun of [0, 1]) assert.equal(sim.exports.reserve(p, gun), 8);
+  play(s, { fire: true, a: 0 });
+  wait(s, 40);
+  assert.equal(p.inventory[0].n, 8);
+  assert.equal(p.inventory[1].n, 4);
+  assert.deepEqual(p.mags, [2]);
+  for (const gun of [0, 1]) assert.equal(sim.exports.reserve(p, gun), 0);
+}
+console.log("Veille 3.7 OK");

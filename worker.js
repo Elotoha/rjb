@@ -3,7 +3,7 @@ export default {
   fetch(req, env) {
     const u = new URL(req.url);
     if (u.pathname === "/")
-      return Response.json({ game: "Veille", version: 3.5 });
+      return Response.json({ game: "Veille", version: 3.7 });
     if (
       req.headers.get("Upgrade")?.toLowerCase() !== "websocket" ||
       !/^\/room\/[a-z0-9_-]{1,32}$/.test(u.pathname)

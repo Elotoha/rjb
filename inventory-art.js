@@ -89,6 +89,7 @@ for (const [color, n] of [
   );
 }
 function magazine(k) {
+  if (k === 0) k = 1;
   if (k >= 5)
     return (
       box(54, 12, 52, 54, dark, 8) +
