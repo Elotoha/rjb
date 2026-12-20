@@ -490,7 +490,11 @@ export function haunt({
         floorHit.set(x + 0.38, 0.08, z - 0.6);
         cone(
           shaftsOrigin,
-          resolution < 0.75 || power < 0.12 ? shaftsOrigin : floorHit,
+          (i === 2 && [3, 6, 7].includes(f)) ||
+            resolution < 0.75 ||
+            power < 0.12
+            ? shaftsOrigin
+            : floorHit,
           1.94,
           0.18 * power,
         );

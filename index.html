@@ -414,9 +414,9 @@
         border-color: #89f4d6;
         background: #89f4d61a;
       }
+      #fireLeft,
       #fire {
         position: absolute;
-        right: calc(6% + 7vmin);
         bottom: 43%;
         width: 17vmin;
         height: 17vmin;
@@ -431,6 +431,13 @@
         );
         box-shadow: 0 0 2vmin #ff301633;
       }
+      #fire {
+        right: calc(6% + 7vmin);
+      }
+      #fireLeft {
+        left: calc(7% + 7vmin);
+      }
+      #fireLeft:active,
       #fire:active {
         filter: brightness(1.7);
         transform: scale(0.94);
@@ -900,6 +907,7 @@
       ><button id="pause" aria-label="Pause">II</button>
       <div class="stick" id="move"><i></i><b>MARCHER</b></div>
       <div id="dot"></div>
+      <button id="fireLeft" aria-label="Tirer"></button>
       <button id="fire" aria-label="Tirer"></button>
       <div class="stick" id="look"><i></i></div>
       <div id="notice"></div>

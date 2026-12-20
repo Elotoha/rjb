@@ -71,6 +71,7 @@ export function vision() {
 
     outline.geometry.setAttribute("position", geometry.attributes.position);
     outline.frustumCulled = false;
+    mesh.material.userData.beacon = outline.material.userData.beacon = true;
     mesh.add(outline);
     outline.geometry.setIndex(
       new T.BufferAttribute(new Uint16Array(segments * 8), 1),

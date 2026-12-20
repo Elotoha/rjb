@@ -1,3 +1,4 @@
+import { darkness } from "./darkness.js";
 import { towers, towerZ, shell } from "./towers.js";
 import { vision, torchColor } from "./awareness.js";
 import { hamlets, building, litStreet } from "./village.js";
@@ -542,9 +543,20 @@ function agent(
         tube,
       );
       lens.material = torchLens;
-      glow(torch, 0, -0.115, 0, 0.49, 0.49, torchColor, 0.98);
+      torchLens.userData.beacon = true;
+      glow(
+        torch,
+        0,
+        -0.115,
+        0,
+        0.49,
+        0.49,
+        torchColor,
+        0.98,
+      ).material.userData.beacon = true;
       flare = glow(torch, 0, -0.13, 0, 1, 1, torchColor, 1);
       // Glare is a lens effect, gated by line of sight in aimLamp.
+      flare.material.userData.beacon = true;
       flare.material.depthTest = false;
       flare.renderOrder = 8;
       mist = new T.Mesh(beamShape, beamMist);
@@ -1068,20 +1080,21 @@ pad.reset = () => {
 pad.onlostpointercapture = (e) => {
   if (finger?.pointerId === e.pointerId) pad.reset();
 };
-let beamPointer = null;
-$("fire").onpointerdown = (e) => {
-  if (beamPointer !== null || !window.playing || !bag.hidden) return;
-  beamPointer = e.pointerId;
-  $("fire").setPointerCapture(e.pointerId);
-  e.preventDefault();
-  act();
-};
-for (const kind of ["pointerup", "pointercancel", "lostpointercapture"])
-  $("fire").addEventListener(kind, (e) => {
-    if (beamPointer === e.pointerId) beamPointer = null;
-  });
+const firing = new Set(),
+  fireButtons = [$("fire"), $("fireLeft")];
+for (const button of fireButtons) {
+  button.onpointerdown = (e) => {
+    if (!window.playing || !bag.hidden) return;
+    button.setPointerCapture(e.pointerId);
+    firing.add(e.pointerId);
+    e.preventDefault();
+    act();
+  };
+  for (const kind of ["pointerup", "pointercancel", "lostpointercapture"])
+    button.addEventListener(kind, (e) => firing.delete(e.pointerId));
+}
 window.addEventListener("blur", () => {
-  beamPointer = null;
+  firing.clear();
   keys.KeyE = 0;
 });
 function crouch(value) {
@@ -3031,7 +3044,7 @@ $("bag").onclick = () => {
   $("move").reset();
   pad.reset();
   trigger = false;
-  beamPointer = null;
+  firing.clear();
   key = "";
   for (const k in keys) keys[k] = 0;
   bag.hidden = false;
@@ -3947,7 +3960,7 @@ function renderState(dt) {
     if (fx.life > 0 && (fx.life -= dt) <= 0) fx.root.removeFromParent();
   $("death").hidden = !!hp;
   if (!hp) {
-    beamPointer = null;
+    firing.clear();
     $("deathTitle").textContent = p.crushed ? "ÉCRASÉ" : "ÉLIMINÉ";
     $("countdown").textContent =
       "RETOUR AU DÉPART  ·  " + Math.ceil(p.respawn) + " s";
@@ -3966,7 +3979,8 @@ function renderState(dt) {
   $("fill").style.width = hp * 20 + "%";
   const fraction = w ? w.n / guns[k][1] : 0;
   $("ammo").hidden = !w || k === knife;
-  $("fire").ariaLabel = k === knife ? "Frapper" : "Tirer";
+  for (const button of fireButtons)
+    button.ariaLabel = k === knife ? "Frapper" : "Tirer";
   if (w) {
     $("ammo").style.setProperty(
       "--ink",
@@ -4145,7 +4159,7 @@ function tick(dt) {
     x: cos(yaw) * x + sin(yaw) * f,
     z: sin(yaw) * x - cos(yaw) * f,
     fire: trigger,
-    held: bag.hidden && (beamPointer !== null || !!keys.KeyE),
+    held: bag.hidden && (firing.size > 0 || !!keys.KeyE),
     run: prefs.sprint && (move.run || !!keys.ShiftLeft),
     low,
     lamp: dread.lit,
@@ -4323,7 +4337,7 @@ function panel(screenMode) {
   $("look").reset();
   damageTime = 0;
   trigger = false;
-  beamPointer = null;
+  firing.clear();
   key = "";
   $("net").hidden = false;
   $("net").textContent = mode === "intro" ? "RÉSEAU" : "ACCUEIL";
@@ -4554,6 +4568,14 @@ function frame(now) {
     });
   }
   landingView(self());
+  if (!player.trip?.stairs)
+    darkness(
+      player.f ? underground : scene,
+      state,
+      player,
+      camera,
+      dread.lit && mode !== "intro",
+    );
   renderer.render(
     self().trip?.stairs ? stairs : self().f ? underground : scene,
     camera,

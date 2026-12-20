@@ -2,11 +2,11 @@
 
 Jeu d’infiltration 3D jouable hors ligne en français pour Android 8 ou plus récent. Utiliser une version à jour d’Android System WebView avec WebGL accéléré.
 
-[Télécharger Veille 3.5 pour Android](https://github.com/Elotoha/rjb/raw/main/downloads/Veille-3.5.apk)
+[Télécharger Veille 3.6 pour Android](https://github.com/Elotoha/rjb/raw/main/downloads/Veille-3.6.apk)
 
 ## Le quartier nord
 
-Contournez l’annexe par une des deux rues et continuez au nord. Le monastère abandonné, l’hospice et le moulin sont plongés dans le noir. Les chauves-souris et les chiens peuvent désormais se trouver dans ces bâtiments. Le monastère est facultatif. Deux binômes patrouillent de part et d’autre de la nef.
+Contournez l’annexe par une des deux rues et continuez au nord. Le monastère abandonné, l’hospice et le moulin sont plongés dans le noir. La lumière extérieure pénètre par les portes ouvertes. Utilisez la lampe pour explorer le fond des pièces et certains couloirs à l’est aux niveaux −3, −6 et −7. Les chauves-souris et les chiens peuvent désormais se trouver dans ces bâtiments. Le monastère est facultatif. Deux binômes patrouillent de part et d’autre de la nef.
 
 Approchez d’une porte en bois pour l’ouvrir ou la fermer. Les gardes peuvent l’ouvrir, et les cibles peuvent fuir par les portes en appelant au secours. Une porte fermée bloque le regard et le tir. En réseau, tous les joueurs partagent son état.
 
@@ -67,7 +67,7 @@ Sur les marches, vous pouvez tirer vers les deux paliers, changer d’arme et re
 
 ## Mises à jour
 
-Installer la version 3.5 manuellement depuis la version 1.2 ou antérieure pour activer la vérification. À chaque ouverture, Veille consulte le numéro publié sur GitHub. Si une version plus récente est détectée, **Mettre à jour** ouvre le téléchargement dans le navigateur. Ouvrir ensuite l’APK téléchargé et confirmer la mise à jour dans Android. **Plus tard** ferme le jeu et la demande revient au prochain lancement.
+Installer la version 3.6 manuellement depuis la version 1.2 ou antérieure pour activer la vérification. À chaque ouverture, Veille consulte le numéro publié sur GitHub. Si une version plus récente est détectée, **Mettre à jour** ouvre le téléchargement dans le navigateur. Ouvrir ensuite l’APK téléchargé et confirmer la mise à jour dans Android. **Plus tard** ferme le jeu et la demande revient au prochain lancement.
 
 Sans réseau, le jeu démarre après un délai maximal de 4,5 secondes si aucune mise à jour obligatoire n’a déjà été détectée. Une version requise connue reste obligatoire même hors ligne.
 
@@ -75,7 +75,7 @@ Sans réseau, le jeu démarre après un délai maximal de 4,5 secondes si aucune
 
 En paysage, déplacez-vous avec le stick gauche. Un glissement simple reste une marche même au-delà du cercle. Pour courir, touchez le stick une fois puis appuyez de nouveau dans les 330 ms et maintenez en glissant. La jauge verte mesure l’endurance. Après épuisement, il faut en récupérer au moins 30 %. Accroupissez-vous pour marcher discrètement.
 
-Glissez sur la moitié droite pour viser. Seul un appui sur le rond rouge tire au tactile. La mitrailleuse tire par rafale de quatre balles. Le compteur indique les tirs restants dans l’arme et sa capacité. La réserve est indiquée séparément. Le rechargement est automatique. Le lance-grenades peut tuer le tireur et ses alliés à courte distance.
+Glissez sur la moitié droite pour viser. Appuyez sur le bouton rouge au-dessus de l’un ou l’autre pad pour tirer. Glisser sur un bouton depuis un pad ne déclenche aucun tir. La mitrailleuse tire par rafale de quatre balles. Le compteur indique les tirs restants dans l’arme et sa capacité. La réserve est indiquée séparément. Le rechargement est automatique. Le lance-grenades peut tuer le tireur et ses alliés à courte distance.
 
 Le menu **Réglages** conserve la sensibilité de visée, la précision des gestes fins, l’inversion verticale, la course par double appui, les vibrations et la difficulté. Le nombre de gardes est fixé à la création de la mission. En réseau, le choix de l’hôte s’applique à tous. Les profils graphiques Bas, Moyen, Élevé et Auto permettent d’adapter le rendu. L’économie de batterie limite le rendu à environ 30 images/s en qualité basse. Le mode normal vise 60 images/s selon l’appareil.
 
@@ -114,7 +114,7 @@ Sur chaque carte, descendez l’escalier au fond de la maison ou rejoignez l’a
 8. **H · Réacteur** — contournez les colonnes incandescentes et méfiez-vous du fût inflammable. L’ascenseur est au nord.
 9. **I · Sanctuaire** — les arches éclairées aux bougies abritent un serpent de 85 points de vie. Le passage au nord-est ramène au laboratoire. Les profondeurs restent facultatives pour la mission.
 
-Des grilles au sol dissimulent deux raccourcis entre secteurs. Le courant et les autorisations sont partagés en réseau. Les monstres restent sous terre. Les chauves-souris attendent au plafond, les chiens réagissent aux pas, les loups-garous guettent à couvert et le serpent peut changer de secteur par ascenseur. Ils chargent à la vue ou au bruit et recherchent la dernière position détectée.
+Des grilles au sol dissimulent deux raccourcis entre secteurs. Le courant et les autorisations sont partagés en réseau. Les monstres restent sous terre. La lumière extérieure pénètre par les portes ouvertes. Utilisez la lampe pour explorer le fond des pièces et certains couloirs à l’est aux niveaux −3, −6 et −7. Les chauves-souris attendent au plafond, les chiens réagissent aux pas, les loups-garous guettent à couvert et le serpent peut changer de secteur par ascenseur. Ils chargent à la vue ou au bruit et recherchent la dernière position détectée.
 
 ## Jouer ensemble
 
@@ -142,9 +142,9 @@ La Villa des Pins est sous la pluie, le Domaine du Lac est plus lumineux et la R
 
 Les deux MP3, les illustrations vectorielles et les banques de bruitages sont embarqués. Les crédits et les informations sur les voix de synthèse figurent dans [les crédits sonores](sound/CREDITS.txt).
 
-## Construire la version 3.5
+## Construire la version 3.6
 
-Installer Java 21, Node.js avec npm, zip, les outils Android Build Tools 35.0.0 et la plateforme Android 35. Placer le compilateur Eclipse ECJ 3.58.0 sous `$SDK/ecj.jar`. Exécuter depuis la racine du dépôt en adaptant les chemins.
+Installer Java 21, Node.js avec npm, zip, les outils Android Build Tools 35.0.0 et la plateforme Android 35. Placer le compilateur Eclipse ECJ 3.38.0 sous `$SDK/ecj.jar`. Exécuter depuis la racine du dépôt en adaptant les chemins.
 
 ```sh
 export SDK=/workspace/sdk
