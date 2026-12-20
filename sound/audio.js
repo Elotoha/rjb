@@ -1,3 +1,10 @@
+import { building, hamlets } from "../village.js";
+import streetBytes from "./village.ogg";
+import streetCues from "./village.json";
+let townBank,
+  nextChime = 0,
+  visited = new Set(),
+  lastHouse = -1;
 import dreadBytes from "./dread.ogg";
 import dreadCues from "./dread.json";
 let library,
@@ -80,9 +87,13 @@ let strideScale = 1,
   stride = 0,
   foot = 1,
   fade;
-const inside = (p) => below > 0 || (Math.abs(p.x) < 9 && p.z < 1 && p.z > -11);
+const inside = (p) =>
+  below > 0 ||
+  !!building(mission.id, p) ||
+  (Math.abs(p.x) < 9 && p.z < 1 && p.z > -11);
 function floor(p) {
   if (below) return "stone";
+  if (Math.abs(p.x) > 12) return building(mission.id, p) ? "wood" : "stone";
   if (inside(p)) {
     const x = Math.abs(p.x - 6 * Math.round(p.x / 6));
     return x < 1.95 && Math.min(Math.abs(p.z + 2), Math.abs(p.z + 8)) < 1.6
@@ -182,6 +193,10 @@ function unlock() {
     echo.connect(delay).connect(wall).connect(buses.fx);
     wall.connect(feedback).connect(delay);
     ctx
+      .decodeAudioData(streetBytes.buffer.slice(0))
+      .then((b) => (townBank = b))
+      .catch(() => ($("soundError").hidden = false));
+    ctx
       .decodeAudioData(dreadBytes.buffer.slice(0))
       .then((b) => (library = b))
       .catch(() => ($("soundError").hidden = false));
@@ -233,17 +248,28 @@ function play(
   side = 0,
 ) {
   if (!bank || hidden || !levels[channel]) return;
+  const streetCue = streetCues[name];
+  if (streetCue && !townBank) return;
   const newCue = dreadCues[name];
   if (newCue && !library) return;
   const animal = animalCues[name],
     effect = combatCues[name];
   if (effect && !combat) return;
   if (animal && !wildlife) return;
-  const [start, duration] = newCue || effect || animal || cues[name];
+  const [start, duration] =
+    streetCue || newCue || effect || animal || cues[name];
   const src = ctx.createBufferSource(),
     gain = ctx.createGain(),
     pan = ctx.createStereoPanner();
-  src.buffer = newCue ? library : effect ? combat : animal ? wildlife : bank;
+  src.buffer = streetCue
+    ? townBank
+    : newCue
+      ? library
+      : effect
+        ? combat
+        : animal
+          ? wildlife
+          : bank;
   src.playbackRate.value = rate * pitchFactor(p);
   let node = src;
   if (p) {
@@ -357,6 +383,26 @@ export const sound = {
     if (!bank || !playing || hidden) return;
     const now = ctx.currentTime;
     mini = sizeOf(p);
+    if (!p.f && !p.trip && Math.abs(p.x) > 12) {
+      const h = building(mission.id, p),
+        town = hamlets[mission.id];
+      if (now > nextChime) {
+        const bell = town.houses.find((o) => o.k === 1);
+        play("belfry", 0.64, { x: bell.x, z: bell.z + 4 }, 0.83, 0, "weather");
+        nextChime = now + 28 + Math.random() * 18;
+      }
+      if (h && lastHouse !== h.k && !visited.has(h.k)) {
+        visited.add(h.k);
+        const origin = { x: h.x + h.side * 3, z: h.z - 3 };
+        const cue = ["knock", "hinge", "radioDead", "flock", "gasp", "scrape"][
+          h.k
+        ];
+        play(cue, 0.57, origin, 0.79, 0.42 + Math.random() * 0.95, "weather");
+        if (h.k === 2) play("radio6", 0.39, origin, 0.79, 1.07, "voice");
+      }
+      lastHouse = h ? h.k : -1;
+    }
+
     if (silence && (now >= silence || danger || !p.f)) {
       silence = 0;
       mixWeather();
@@ -423,9 +469,12 @@ export const sound = {
     for (const b of bots)
       if (typeof b.type === "number" && b.hp && b.f === p.f && !b.trip)
         nearest = Math.min(nearest, Math.hypot(p.x - b.x, p.z - b.z));
-    if (nearest < 7 && now > nextHeart) {
+    if (
+      (nearest < 7 || bots.some((b) => b.attention?.[p.id] > 0.26)) &&
+      now > nextHeart
+    ) {
       play("pulse", 0.28, null, 1.08);
-      nextHeart = now + 0.44 + nearest * 0.095;
+      nextHeart = now + 0.44 + Math.min(4, nearest) * 0.095;
     }
     if (p.trip?.stairs) {
       const step = Math.floor(p.trip.progress * 24);
@@ -506,6 +555,9 @@ export const sound = {
     this.nextScare = 0;
     mission = { entry: level.entry, id };
     listener = pos;
+    visited.clear();
+    lastHouse = -1;
+    nextChime = 0;
     sight = ray;
     exertion = 0;
     lastSpace = "";
@@ -864,6 +916,7 @@ export const sound = {
     } else play("click2", 0.23, p, rate, 0.09);
   },
   target() {
+    play("belfry", 0.25, null, 0.7, 0.52, "weather");
     play("target", 0.31, null, 1, 0.12);
   },
   background(value) {

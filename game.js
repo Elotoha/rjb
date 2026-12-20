@@ -1,8 +1,15 @@
+import { vision } from "./awareness.js";
+import { hamlets, building, litStreet } from "./village.js";
+import { streets } from "./streets.js";
+const fans = vision();
+let updateStreet,
+  expanded = false;
 import { artwork } from "./inventory-art.js";
 import {
   inReach,
   interact,
   sectors,
+  addVillage,
   centers,
   lowSpace,
   sizeOf,
@@ -487,7 +494,7 @@ function build() {
     g.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
     pieces.push(g);
   }
-  obstacles = [[-12.5, 0, 1, 32], [12.5, 0, 1, 32], ...annex, [0, 15.5, 24, 1]];
+  obstacles = [...annex, ...hamlets[index].boundary];
   for (const [x, z, w, d] of obstacles) {
     box(x, 1.3, z, w, 2.6, d, 0x263336);
     box(x, 2.6, z, w + 0.14, 0.12, d + 0.14, 0x141d23);
@@ -750,6 +757,18 @@ function build() {
     for (const y of [0.15, 2.73]) box(x, y, 2.2, 0.43, 0.28, 0.43, 0x97805b);
   }
   garden(stage, mission);
+  updateStreet = streets({
+    index,
+    stage,
+    box,
+    part,
+    group,
+    glow,
+    placard,
+    texture,
+    batchRigid,
+  });
+  obstacles.push(...hamlets[index].solids);
   // Corniches en pierre, colonnes et garde-corps du balcon.
   for (const s of [-1, 1]) {
     for (const z of [1.18, 1.34]) {
@@ -2979,6 +2998,7 @@ function resume() {
     const data = JSON.parse(localStorage.veille3);
     if (!data.state.players.local || data.state.mode !== "solo") throw Error();
     myId = "local";
+    addVillage(data.state);
     load(data.state.level, data.state);
     yaw = self().a || 0;
     pitch = self().pitch || 0;
@@ -3002,6 +3022,9 @@ function load(n, remote) {
   marks = [];
   checkpoint = 0;
   dread.reset();
+  dread.lit = false;
+  expanded = false;
+  $("map").classList.remove("wide");
   for (const fx of rays) {
     fx.life = 0;
     fx.root.removeFromParent();
@@ -3268,6 +3291,9 @@ function effects() {
           );
         sound.weapon(e.k, me ? null : e);
         weather.flash(new V(e.x, 1.37 + e.y, e.z), e.k === 0 ? 2 : 11);
+        break;
+      case "contract":
+        if (state.mode !== "combat") sound.target();
         break;
       case "fall":
         if (me) sound.death();
@@ -3600,7 +3626,7 @@ function renderState(dt) {
       b.hp &&
       b.aimingAt === myId &&
       b.f === p.f &&
-      Math.hypot(p.x - b.x, p.z - b.z) < 10,
+      Math.hypot(p.x - b.x, p.z - b.z) < 13,
   );
   sound.update(
     p.hp,
@@ -3612,7 +3638,31 @@ function renderState(dt) {
           .map((b) => figures.get(b.id))
           .filter(Boolean),
   );
-  $("alert").hidden = !seen;
+  const watches = state.bots.filter((b) => b.hp && b.f === p.f && b.attention);
+  const alert = Math.max(0, ...watches.map((b) => b.attention[myId] || 0));
+  const cue = watches.find(
+    (b) => b.cue && Math.hypot(b.x - p.x, b.z - p.z) < 18,
+  )?.cue;
+  const notice = $("alert");
+  notice.hidden = !!p.trip || !p.hp;
+  notice.style.color = seen ? "#ff633f" : alert || cue ? "#ffca58" : "#a8e7d3";
+  notice.style.setProperty("--level", Math.round(alert * 100) + "%");
+  notice.textContent = seen
+    ? "REPÉRÉ"
+    : alert
+      ? "SOUPÇON " + Math.round(alert * 100) + " %"
+      : cue
+        ? { shot: "TIR ENTENDU", light: "LUEUR", step: "BRUIT" }[cue]
+        : p.running
+          ? "COURSE"
+          : dread.lit
+            ? "LAMPE"
+            : litStreet(index, p)
+              ? "ÉCLAIRÉ"
+              : low
+                ? "DISCRET"
+                : "MARCHE";
+
   if (k !== weapon) {
     weapon = k;
     drawAt = seconds;
@@ -3740,7 +3790,12 @@ function renderState(dt) {
   $("zone").textContent =
     (p.f
       ? "−" + p.f + "  " + "ABCDEFGHI"[p.f - 1] + " • " + sectors[p.f]
-      : mission.name) +
+      : building(index, p)?.name ||
+        (Math.abs(p.x) > 12
+          ? p.x < 0
+            ? "Rue Haute"
+            : "Rue Basse"
+          : mission.name)) +
     " • " +
     (state.mode === "solo" ? "SOLO" : Object.keys(state.players).length + "/6");
   const inside = Object.values(state.players).filter(atAnnex).length;
@@ -3763,6 +3818,17 @@ function renderState(dt) {
             : !state.card
               ? "Carte magnétique • C"
               : "Cible en costume • D";
+  if (state.mode !== "combat" && !state.taken) {
+    const alive = state.bots.filter((b) => b.type === "vip" && b.hp);
+    const street = alive.find((b) => !b.f);
+    const hint =
+      street && !p.f
+        ? building(index, street)?.name || "Village"
+        : !alive.some((b) => b.f)
+          ? "Retour au village"
+          : $("objective").textContent;
+    $("objective").textContent = 4 - alive.length + "/4  •  " + hint;
+  }
   $("dot").style.background = hit ? "#ff785f" : "white";
   $("wound").style.opacity = hurt * 2;
   hurt = Math.max(0, hurt - dt);
@@ -3777,6 +3843,11 @@ function renderState(dt) {
     if (e.life <= 0) e.light.removeFromParent();
   }
   explosions = explosions.filter((e) => e.life > 0);
+  if (p.f && expanded) {
+    expanded = false;
+    $("map").classList.remove("wide");
+  }
+  fans.update(state, p, seconds, deck(p.f));
   radar();
 }
 function tick(dt) {
@@ -3803,6 +3874,7 @@ function tick(dt) {
     held: bag.hidden && (beamPointer !== null || !!keys.KeyE),
     run: prefs.sprint && (move.run || !!keys.ShiftLeft),
     low,
+    lamp: dread.lit,
     key,
   };
   if (socket) {
@@ -3829,20 +3901,33 @@ function tick(dt) {
   }
   renderState(dt);
 }
+$("map").onclick = () => {
+  if (self().f) return;
+  expanded = !expanded;
+  $("map").classList.toggle("wide", expanded);
+  radar();
+};
 function radar() {
   const p = self(),
     c = $("map").getContext("2d");
   c.setTransform(1, 0, 0, 1, 0, 0);
   c.clearRect(0, 0, 240, 300);
-  const scale = p.f >= 3 ? 6.4 : p.f ? 7.9 : 5;
+  const large = expanded && !p.f;
+  const scale = large ? 2.99 : 8.45;
   c.setTransform(
     scale,
     0,
     0,
     scale,
-    120,
-    p.f >= 3 ? 150 - centers[p.f] * scale : p.f ? 330 : 216,
+    large ? 120 : 120 - p.x * scale,
+    large ? 190 : 150 - p.z * scale,
   );
+  if (!p.f) {
+    for (const h of hamlets[index].houses) {
+      c.fillStyle = "#223842";
+      c.fillRect(h.x - 6, h.z - 5, 12, 10);
+    }
+  }
   c.fillStyle = "#77939c";
   for (const [x, z, w, d] of walls[p.f ? 3 : index])
     c.fillRect(x - w / 2, z - d / 2, w, d);
@@ -3858,6 +3943,21 @@ function radar() {
   for (const item of state.items)
     if (item.kind === "pack" && p.f === item.f)
       c.fillRect(item.x - 1, item.z - 1, 2, 2);
+  fans.draw(c, scale);
+  if (!p.f) {
+    c.save();
+    c.textAlign = "center";
+    c.font = "bold " + (large ? 2.35 : 1.55) + "px monospace";
+    c.fillStyle = "#ffe1aa";
+    for (const h of hamlets[index].houses)
+      c.fillText(h.name.toUpperCase(), h.x, h.z - 1, 11);
+    if (large) {
+      c.fillText("VILLA", 0, -4, 12);
+      c.fillStyle = "#8afde1";
+      c.fillText("ANNEXE", 0, -35, 14);
+    }
+    c.restore();
+  }
   c.translate(p.x, p.z);
   c.rotate(yaw);
   c.fillStyle = "white";
@@ -3943,12 +4043,12 @@ function panel(screenMode) {
   const content = {
     intro: [
       "VEILLE",
-      "Trouve l’homme en costume dans le bunker D puis rejoins l’annexe au nord.<br>Générateur A • Carte C • Bunker D. Course par double appui sur le stick gauche.",
+      "Quatre hommes en costume. Trois au village, un au bunker −4. Rejoins ensuite l’annexe.<br>Observe les cônes. Accroupis-toi, lampe éteinte. Touche le radar pour ouvrir le plan.",
       "INFILTRER　›",
     ],
     pause: [
       "PAUSE",
-      "Lampe pour éclairer. Avec le Shrinker, touche Réduire pour explorer les conduits violets.<br>En réseau, la partie continue.",
+      "Vert · regard. Ambre · soupçon. Rouge · alerte.<br>Un tir détourne le regard. La lumière sur un mur peut te trahir.",
       "REPRENDRE",
     ],
     caught: [
@@ -3960,7 +4060,7 @@ function panel(screenMode) {
       last ? "EXFILTRÉ" : "RÉUSSI",
       last
         ? "Les trois secteurs sont sécurisés. Mission accomplie."
-        : "Cible éliminée. Prochaine zone · " + missions[index + 1]?.name,
+        : "Cibles éliminées. Prochaine zone · " + missions[index + 1]?.name,
       "CONTINUER　›",
     ],
   }[screenMode];
@@ -3968,11 +4068,24 @@ function panel(screenMode) {
   $("title").textContent = content[0];
   $("name").textContent = mission.name;
   $("desc").innerHTML = content[1];
+  if (screenMode === "pause" && state.mode !== "combat") {
+    const missing = state.bots
+      .filter((b) => b.type === "vip" && b.hp)
+      .map((b) => (b.f ? "Bunker −4" : building(index, b)?.name || "Village"));
+    $("desc").innerHTML =
+      content[1] +
+      "<br>" +
+      (missing.length
+        ? "Restent · " + missing.join(" · ")
+        : "Rejoins l’annexe au nord.");
+  }
   if (socket && screenMode === "pause") {
     $("desc").textContent =
+      (state.mode === "combat" ? "" : $("desc").innerText + "   ") +
       Object.values(state.players)
         .map((p) => p.name + (state.mode === "combat" ? " · " + p.score : ""))
-        .join("     /     ") + " — Partie en cours";
+        .join("     /     ") +
+      " — Partie en cours";
   }
   $("go").textContent = screenMode === "win" && last ? "REJOUER" : content[2];
   if (!$("resume").hidden) $("go").textContent = "NOUVELLE PARTIE";
@@ -4036,17 +4149,16 @@ for (let i = 0; i < rain.length; i += 6) {
 }
 const drops = new T.BufferGeometry();
 drops.setAttribute("position", new T.BufferAttribute(rain, 3));
-scene.add(
-  new T.LineSegments(
-    drops,
-    new T.LineBasicMaterial({
-      color: 0xbadbee,
-      transparent: true,
-      opacity: 0.085,
-      depthWrite: false,
-    }),
-  ),
+const rainMesh = new T.LineSegments(
+  drops,
+  new T.LineBasicMaterial({
+    color: 0xbadbee,
+    transparent: true,
+    opacity: 0.085,
+    depthWrite: false,
+  }),
 );
+scene.add(rainMesh);
 function rainfall(dt) {
   for (let i = 1; i < rain.length; i += 6) {
     rain[i] = (rain[i] - dt * 8 + 10) % 10;
@@ -4072,6 +4184,12 @@ function frame(now) {
   seconds += dt;
   if (window.playing) tick(dt);
   view();
+  updateStreet(self(), seconds);
+  if (!self().f) {
+    moon.position.set(camera.position.x - 7, 15, camera.position.z - 9);
+    moon.target.position.set(camera.position.x, 0, camera.position.z);
+    moon.target.updateMatrixWorld();
+  }
   const rainCount = weather.update(
     dt,
     seconds,
@@ -4081,8 +4199,13 @@ function frame(now) {
     prefs.eco ? 0 : prefs.graphics,
     !!self().f,
   );
-  drops.setDrawRange(0, rainCount * 2);
-  if (rainCount) rainfall(dt);
+  drops.setDrawRange(0, building(index, self()) ? 0 : rainCount * 2);
+  rainMesh.frustumCulled = false;
+
+  if (rainCount) {
+    rainfall(dt);
+    rainMesh.position.set(pos.x, 0, pos.z - 8);
+  }
   renderer.autoClear = true;
   const player = self(),
     center = centers[player.f || 1];

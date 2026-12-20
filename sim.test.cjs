@@ -318,11 +318,11 @@ for (const type of ["guard", "elite"]) {
   const s = world(0, "coop"),
     p = join(s, "a"),
     b = s.bots.find((b) => b.type === type);
-  Object.assign(b, { f: 0, x: 0, z: 10, a: Math.PI, hp: 2 });
+  Object.assign(b, { f: 0, x: 0, z: 10, a: Math.PI, hp: 2, wait: 2 });
   Object.assign(p, { x: 0, z: 12, shield: 0, armor: 1 });
   s.bots = [b];
   const start = s.items.length;
-  step(s, {}, 0.04);
+  wait(s, 20);
   assert.equal(b.weapon.n, 7);
   play(s, { a: 0, fire: true });
   assert.equal(b.hp, 0);
@@ -729,3 +729,122 @@ console.log("Veille 3.0 OK");
       assert(known.has(String(pad)), f + " inaccessible " + pad);
   }
 }
+
+// Village guard hearing, beams, cover and suspicion.
+function patrol31() {
+  const s = world(0, "solo"),
+    p = join(s, "a"),
+    b = s.bots.find((b) => b.type === "guard");
+  s.bots = [b];
+  Object.assign(b, { x: 0, z: -17, a: Math.PI, wait: 2 });
+  Object.assign(p, { x: 6, z: -17, shield: 0 });
+  return { s, p, b };
+}
+{
+  const { s, p, b } = patrol31();
+  play(s, { a: 0, fire: true });
+  assert.equal(b.cue, "shot");
+  wait(s, 54);
+  assert.equal(b.x, 0);
+  assert.equal(b.z, -17);
+  assert(Math.abs(b.a - Math.PI / 2) < 0.01);
+}
+{
+  const { s, p, b } = patrol31();
+  p.inventory = [{ k: 0, n: 10 }];
+  play(s, { a: 0, fire: true });
+  assert(!b.cue);
+  p.x = 1.6;
+  p.cd = 0;
+  play(s, { a: 0, fire: true });
+  assert.equal(b.cue, "shot");
+}
+{
+  const { s, p, b } = patrol31();
+  // The barricade hides the player, but the beam hits the next wall.
+  Object.assign(p, { x: -2.4, z: -17 });
+  Object.assign(b, { x: -4, z: -23, a: 2.2 });
+  assert(ray(s, b, 1.6, 6, 1) < 1);
+  const a = Math.atan2(4.4, 7);
+  play(s, { lamp: true, a, pitch: 0.18 });
+  assert(p.lightSpot);
+  assert.equal(b.cue, "light");
+  assert(!b.alert && !b.attention.a);
+  assert(b.a < 2.2);
+}
+{
+  const { s, p, b } = patrol31();
+  b.a = Math.PI / 2;
+  for (let i = 0; i < 24; i++) play(s, { low: true });
+  assert(b.attention.a > 0 && !b.alert);
+  const fraction = b.attention.a;
+  Object.assign(p, { x: -4, z: -20.9 });
+  wait(s, 18);
+  assert(!b.attention.a);
+  Object.assign(p, { x: 6, z: -17 });
+  b.a = Math.PI / 2;
+  b.wait = 4;
+  for (let i = 0; i < 24; i++) play(s, { lamp: true });
+  assert(b.alert && b.attention.a > fraction);
+}
+for (let level = 0; level < 3; level++) {
+  const s = world(level, "coop"),
+    p = join(s, "a"),
+    q = join(s, "b");
+  const targets = s.bots.filter((b) => b.type === "vip");
+  assert.equal(targets.length, 4);
+  assert.equal(targets.filter((b) => b.f === 0).length, 3);
+  s.bots = targets;
+  for (const [i, b] of targets.entries()) {
+    Object.assign(p, { x: b.x, z: b.z + 1, f: b.f, a: 0, cd: 0 });
+    play(s, { fire: true, a: 0 });
+    assert(!b.hp);
+    assert.equal(!!s.taken, i === 3);
+  }
+  Object.assign(p, { x: 0, z: -32, f: 0 });
+  wait(s, 1);
+  assert(!s.winner);
+  Object.assign(q, { x: 0, z: -35 });
+  wait(s, 1);
+  assert.equal(s.winner, "coop");
+}
+console.log("Village OK");
+for (const level of [0, 1, 2]) {
+  const s = world(level, "solo", 2),
+    p = join(s, "a");
+  // Both flanks, every occupied room, the stair and the annexe can be reached.
+  const queue = [[0, 12]],
+    visited = new Set(["0,12"]);
+  for (const [x, z] of queue)
+    for (const [dx, dz] of [
+      [1, 0],
+      [0, 1],
+      [-1, 0],
+      [0, -1],
+    ]) {
+      const q = [x + dx, z + dz];
+      if (visited.has(String(q))) continue;
+      if (ray(s, { x, z, f: 0 }, dx, dz, 1, 0.31) === 1) {
+        visited.add(String(q));
+        queue.push(q);
+      }
+      assert(queue.length < 4900);
+    }
+  for (const side of [-1, 1])
+    for (const z of [5, -12, -30])
+      assert(visited.has([25 * side, z].join(",")));
+  assert(visited.has("0,-36") && visited.has("0,-9"));
+  // Unlit, crouched approach to the alleys from the spawn point.
+  for (let i = 0; i < 220; i++) play(s, { x: -1, z: 0, low: true });
+  assert(p.x < -13);
+  assert(!s.events.some((e) => e.kind === "shot" && !e.f));
+}
+{
+  const { s, b, p } = patrol31();
+  const q = join(s, "other");
+  Object.assign(q, { x: 0, z: -12, shield: 0 });
+  for (let i = 0; i < 18; i++) step(s, { other: { lamp: true } }, 0.04);
+  assert(b.attention.other > 0);
+  assert(!b.attention.a);
+}
+console.log("Accès, discrétion et suivi individuel OK");

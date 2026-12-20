@@ -3,7 +3,7 @@ export default {
   fetch(req, env) {
     const u = new URL(req.url);
     if (u.pathname === "/")
-      return Response.json({ game: "Veille", version: 3 });
+      return Response.json({ game: "Veille", version: 3.1 });
     if (
       req.headers.get("Upgrade")?.toLowerCase() !== "websocket" ||
       !/^\/room\/[a-z0-9_-]{1,32}$/.test(u.pathname)
@@ -93,6 +93,7 @@ export class Room {
         a: m.a,
         pitch: m.pitch,
         low: !!m.low,
+        lamp: !!m.lamp,
         run: !!m.run,
         held: !!m.held,
         fire: !!m.fire || old?.fire,
@@ -172,6 +173,7 @@ export class Room {
 // The server keeps patrol plans, timers and hearing targets private.
 const hidden = new Set([
   "activeFloors",
+  "lightSpot",
   "painAt",
   "weapon",
   "clips",

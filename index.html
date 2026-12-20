@@ -813,6 +813,35 @@
       #reduce {
         color: #efbaff !important;
       }
+      #map.wide {
+        top: 7%;
+        height: 85vmin;
+        right: 50%;
+        transform: translateX(50%);
+        z-index: 6;
+        background: #041217f5;
+        border-color: #76efd4;
+      }
+      #alert {
+        margin-top: 9vmin;
+        white-space: nowrap;
+        font: bold 2.4vmin monospace;
+        letter-spacing: 0.08em;
+        background: #03101b8a;
+        padding: 1vmin 0;
+        border-radius: 0.4vmin;
+      }
+      #alert:after {
+        content: "";
+        display: block;
+        width: var(--level);
+        height: 0.55vmin;
+        background: currentColor;
+        margin-top: 0.4vmin;
+      }
+      #hud #objective {
+        font-size: 2.48vmin;
+      }
     </style>
   </head>
   <body>

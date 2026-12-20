@@ -1,0 +1,330 @@
+import * as T from "three";
+import { hamlets } from "./village.js";
+import { shaft } from "./atmosphere.js";
+
+export function streets({
+  index,
+  stage,
+  box,
+  part,
+  group,
+  glow,
+  placard,
+  texture,
+  batchRigid,
+}) {
+  const town = hamlets[index];
+  const slate = 0x1d2831,
+    stone = 0x8c8175,
+    wood = 0x53392a,
+    brass = 0xb59554;
+  const cobbles = texture(512, (ctx, n) => {
+    ctx.fillStyle = "#1c242c";
+    ctx.fillRect(0, 0, n, n);
+    for (let i = 0; i < 32; i++)
+      for (let j = -1; j < 16; j++) {
+        const k = 52 + ((i * 29 + j * 41 + 160) % 18);
+        ctx.fillStyle = "rgb(" + k + "," + (k + 6) + "," + (k + 11) + ")";
+        ctx.fillRect(j * 32 + (i % 2) * 16, i * 16, 31, 15);
+      }
+  });
+  cobbles.wrapS = cobbles.wrapT = T.RepeatWrapping;
+  cobbles.repeat.set(10, 8);
+  const street = new T.Mesh(
+    new T.PlaneGeometry(76, 58),
+    new T.MeshPhongMaterial({
+      map: cobbles,
+      bumpMap: cobbles,
+      bumpScale: 0.012,
+      shininess: 42,
+      specular: 0x778893,
+    }),
+  );
+  street.rotation.x = -Math.PI / 2;
+  street.position.set(0, -0.013, -13);
+  street.receiveShadow = true;
+  stage.add(street);
+  const roof = group(stage);
+  const flat = (x, y, z, w, h, d, c, rot = 0) => {
+    const m = part(roof, x, y, z, w, h, d, c);
+    m.rotation.x = rot;
+    return m;
+  };
+  const panes = [];
+  // Suspended power lines cross both streets, with a different sag for each span.
+  const cables = [];
+  for (const side of [-1, 1])
+    for (const [a, b] of [
+      [11.7, -5],
+      [-5, -22],
+      [-22, -37],
+    ]) {
+      for (let j = 0; j < 2; j++)
+        for (let i = 0; i < 16; i++) {
+          for (const t of [i / 16, (i + 1) / 16])
+            cables.push(
+              side * (16.8 + j * 0.08),
+              4.4 - (0.7 + j * 0.24) * Math.sin(t * Math.PI),
+              a + (b - a) * t,
+            );
+        }
+    }
+  const wires = new T.BufferGeometry();
+  wires.setAttribute("position", new T.Float32BufferAttribute(cables, 3));
+  stage.add(
+    new T.LineSegments(wires, new T.LineBasicMaterial({ color: 0x11151c })),
+  );
+
+  function glass(x, y, z, w, h, d, color) {
+    const m = part(stage, x, y, z, w, h, d, color);
+    m.material = new T.MeshBasicMaterial({ color });
+    return m;
+  }
+  for (const h of town.houses) {
+    const { x, z, k, side } = h,
+      facade = [0x864939, 0x646559, 0x52596c, 0x465854, 0x477370, 0x998365][k];
+    const accent = [0xffaa56, 0xffcf82, 0x9caaff, 0xff603e, 0x57ffb6, 0xffc476][
+      k
+    ];
+    const sign = "#" + accent.toString(16);
+    const b = (u, y, v, w, ht, d, c) => box(x + u, y, z + v, w, ht, d, c);
+    // A traversable ground floor with a furnished alcove in each corner.
+    b(0, 0.01, 0, 12, 0.04, 10, 0x483e38);
+    b(0, 0.039, 0, 2, 0.014, 9.8, k === 1 ? 0x4b171b : 0x383b43);
+    for (const [u, v, w, d] of h.panels) {
+      box(u, 1.63, v, w, 3.26, d, facade);
+      box(u, 0.27, v, w + 0.05, 0.54, d + 0.05, 0x363438);
+      box(u, 3.1, v, w + 0.09, 0.15, d + 0.09, stone);
+    }
+    for (const [u, v, w, d] of h.furniture) {
+      const tall = k === 2 || k === 4;
+      box(u, 0.48, v, w, 0.96, d, wood);
+      box(u, 1, v, w + 0.08, 0.09, d + 0.08, k === 4 ? 0xd4dedb : brass);
+      if (tall) {
+        box(u, 1.73, v, 0.14, 1.44, d, slate);
+        for (let row = 0; row < 3; row++) {
+          box(u, 1.1 + row * 0.43, v, w, 0.06, d, stone);
+          for (let j = 0; j < 6; j++)
+            box(
+              u,
+              1.27 + row * 0.43,
+              v - 0.85 + j * 0.34,
+              0.56,
+              0.27,
+              0.25,
+              j % 2 ? stone : facade,
+            );
+        }
+      } else if (k === 1) {
+        box(u, 1.2, v, 0.65, 0.3, 0.65, 0xddd2ae);
+        glow(stage, u, 1.45, v, 0.8, 1, accent, 0.65);
+      } else
+        for (let j = -1; j <= 1; j++)
+          box(u, 1.18, v + j * 0.37, 0.12, 0.32, 0.13, j ? 0x314d41 : brass);
+    }
+    const eaves = k === 3 ? 3.7 : 6.25;
+    b(0, (3.26 + eaves) / 2, 0, 12.25, eaves - 3.26, 10.22, facade);
+    // Stone dressings, shopfronts and rainwater pipes.
+    b(-4.2, eaves + 1.6, -2.1, 1.04, 3.2, 0.98, 0x523d36);
+    b(-4.2, eaves + 3.18, -2.1, 1.21, 0.19, 1.13, stone);
+    for (const v of [-1, 1]) {
+      for (const u of [-1, 1]) {
+        for (let j = 0; j < 8; j++)
+          b(
+            u * 5.73,
+            0.65 + j * 0.33,
+            v * 5.08,
+            j % 2 ? 0.54 : 0.86,
+            0.29,
+            0.27,
+            stone,
+          );
+        b(u * 5.07, eaves / 2, v * 5.22, 0.13, eaves, 0.12, slate);
+      }
+      for (let j = 0; j < 4; j++)
+        b(v * (5.78 - j * 0.05), 2.1 + j * 0.21, 3.5, 0.14, 0.12, 1.8, wood);
+    }
+    if (k === 1) {
+      b(4.9, 1.88, 2.5, 0.12, 1.83, 0.12, brass);
+      b(4.9, 2.3, 2.5, 0.12, 0.12, 0.88, brass);
+    }
+    if (k === 5) {
+      b(0, 5.25, 5.17, 2, 1.96, 0.21, slate);
+      for (let j = 0; j < 12; j++)
+        b(
+          0.79 * Math.sin((j * Math.PI) / 6),
+          5.25 + 0.79 * Math.cos((j * Math.PI) / 6),
+          5.3,
+          0.105,
+          0.1,
+          0.08,
+          brass,
+        );
+      b(0, 5.54, 5.32, 0.08, 0.64, 0.06, stone);
+      b(0.21, 5.25, 5.32, 0.49, 0.08, 0.06, stone);
+    }
+    for (const y of [3.3, eaves]) b(0, y, 0, 12.62, 0.21, 10.54, stone);
+    for (const s of [-1, 1]) {
+      flat(x, eaves + 0.94, z + s * 2.7, 13.2, 0.23, 5.92, slate, s * 0.36);
+      for (let j = 0; j < 9; j++)
+        b(
+          0,
+          eaves + 1.91 - j * 0.21,
+          s * (0.22 + j * 0.56),
+          13.1,
+          0.07,
+          0.07,
+          0x42404a,
+        );
+      b(0, 2.77, s * 5, 2.25, 1, 0.35, facade);
+      b(s * 6, 2.77, 0, 0.35, 1, 2.25, facade);
+      placard(stage, x, 2.82, z + s * 5.22, h.name.toUpperCase(), sign, s);
+      placard(stage, x + s * 6.28, 2.82, z, h.name.toUpperCase(), sign, s);
+      stage.children[stage.children.length - 1].rotation.y = (s * Math.PI) / 2;
+      for (let j = 0; j < 9; j++)
+        b(s * 6, 6.32 + j * 0.21, 0, 0.16, 0.22, 10 - j * 1.1, facade);
+      for (const v of [-1, 1]) {
+        b(s * 5.87, 1.68, v * 4.85, 0.56, 3.4, 0.56, stone);
+        b(s * 3.35, 1.63, v * 5.19, 2.1, 1.72, 0.1, slate);
+        b(s * 3.35, 1.63, v * 5.26, 1.82, 1.44, 0.05, 0x28404b);
+        for (let j = 0; j < 5; j++)
+          b(s * 3.35, 1.07 + j * 0.28, v * 5.33, 2, 0.11, 0.08, wood);
+        if (k !== 3) {
+          b(s * 3.4, 4.81, v * 5.15, 1.71, 2.05, 0.12, slate);
+          if (s === -side && v === 1) {
+            const pane = glass(
+              x + s * 3.4,
+              4.81,
+              z + v * 5.24,
+              1.45,
+              1.8,
+              0.06,
+              accent,
+            );
+            const aura = glow(
+              stage,
+              x + s * 3.4,
+              4.81,
+              z + v * 5.38,
+              4,
+              4,
+              accent,
+              0.42,
+            );
+            panes.push({ pane, aura, h });
+          }
+          b(s * 3.4, 4.81, v * 5.3, 0.09, 1.82, 0.08, slate);
+          b(s * 3.4, 5.05, v * 5.3, 1.55, 0.09, 0.08, slate);
+        }
+      }
+    }
+    b(0, 3.06, 0, 1.7, 0.12, 0.44, 0xf5c996);
+    glow(stage, x, 2.92, z, 3.5, 2.7, accent, 0.44);
+    if (k === 0)
+      for (let j = 0; j < 16; j++)
+        flat(
+          x - 5.62 + j * 0.75,
+          2.63,
+          z + 5.88,
+          0.75,
+          0.14,
+          1.6,
+          j % 2 ? 0xa0392e : 0xd6c6ab,
+          0.25,
+        );
+    if (k === 1) {
+      b(0, 8.52, 2, 3.2, 5, 3.2, 0x70695e);
+      for (const u of [-1, 0, 1])
+        b(u * 0.8, 9.35, 3.65, 0.53, 1.73, 0.11, 0x13181e);
+      for (let j = 0; j < 13; j++)
+        b(0, 11 + j * 0.32, 2, 4 - j * 0.3, 0.36, 4 - j * 0.3, slate);
+      b(0, 15.3, 2, 0.14, 1.8, 0.14, brass);
+      b(0, 15.57, 2, 1.13, 0.14, 0.14, brass);
+    }
+    if (k === 2)
+      for (let j = 0; j < 7; j++)
+        b(
+          2 + j * 0.45,
+          1.32,
+          5.41,
+          0.4,
+          0.55,
+          0.3,
+          j === 2 ? 0x914035 : 0x25445c,
+        );
+    if (k === 3)
+      for (let i = 0; i < 12; i++)
+        b(-3.55, 0.23 + i * 0.2, 5.43, 4, 0.17, 0.13, 0x494848);
+    if (k === 4) {
+      glass(x, 5, z + 5.28, 0.52, 2, 0.13, accent);
+      glass(x, 5, z + 5.28, 2, 0.52, 0.13, accent);
+      glow(stage, x, 5, z + 5.44, 4, 4, accent, 0.6);
+    }
+    if (k === 5)
+      for (const u of [-5, -1.7, 1.7, 5]) {
+        b(u, 1.65, 5.44, 0.48, 3.3, 0.47, stone);
+        b(u, 3.16, 5.44, 0.81, 0.3, 0.76, stone);
+      }
+  }
+  batchRigid(roof);
+  roof.children[0].castShadow = true;
+  for (const [x, z, w, d] of town.cover) {
+    box(x, 1.03, z, w, 2.06, d, 0x483b32);
+    for (const y of [0.14, 1.02, 1.96])
+      box(x, y, z, w + 0.07, 0.11, d + 0.07, 0x211d1a);
+    for (const s of [-1, 1])
+      box(x + s * w * 0.41, 1.04, z, 0.13, 2.1, d + 0.08, wood);
+  }
+  for (const [x, z] of town.lanterns) {
+    const sign = Math.sign(x);
+    box(x, 2.25, z, 0.22, 4.5, 0.22, slate);
+    box(x + sign * 0.44, 3.54, z, 1.13, 0.12, 0.18, slate);
+    box(x + sign * 0.9, 3.34, z, 0.57, 0.31, 0.57, slate);
+    glass(x + sign * 0.9, 3.1, z, 0.35, 0.3, 0.35, 0xffcd86);
+    glow(stage, x + sign * 0.9, 3.01, z, 2.4, 2.4, 0xffae56, 0.76);
+    glow(stage, x, 0.05, z, 6, 6, 0xffac5b, 0.31, true);
+    shaft(stage, 0xffac5b)(
+      new T.Vector3(x + sign * 0.9, 3, z),
+      new T.Vector3(x, 0.04, z),
+      2.65,
+      0.19,
+    );
+  }
+  for (const side of [-1, 1]) {
+    // Wayfinding to the two outer alleys, visible from the deployment area.
+    placard(
+      stage,
+      side * 7.9,
+      2.06,
+      9.3,
+      side < 0 ? "← RUE HAUTE" : "RUE BASSE →",
+      "#ffdfa5",
+    );
+    box(side * 7.9, 1, 9.3, 0.11, 2, 0.11, wood);
+
+    placard(stage, side * 14, 2, -33.5, "ANNEXE  ↑", "#9effdc");
+  }
+  const pool = [0, 1].map(() => {
+    const l = new T.PointLight(0xffaf65, 0, 7);
+    stage.add(l);
+    return l;
+  });
+  const lights = town.lanterns.concat(town.houses.map((h) => [h.x, h.z]));
+  let flicker = 0;
+  return (p, time) => {
+    if (p.f) return;
+    const range = ([x, z]) => (x - p.x) ** 2 + (z - p.z) ** 2;
+    lights.sort((a, b) => range(a) - range(b));
+    for (const [i, l] of pool.entries()) {
+      const [x, z] = lights[i];
+      l.position.set(x, 2.74, z);
+      l.intensity =
+        Math.min(1, Math.max(0, (13 - Math.sqrt(range(lights[i]))) / 4)) * 16;
+    }
+    if (time > flicker) flicker = time + 11.7;
+    for (const { pane, aura, h } of panes)
+      pane.visible = aura.visible = !(
+        flicker - time < 1.6 && Math.sin(time * 18 + h.k * 2) > 0.12
+      );
+  };
+}

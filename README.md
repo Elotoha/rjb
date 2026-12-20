@@ -2,7 +2,22 @@
 
 Jeu d’infiltration 3D jouable hors ligne en français pour Android 8 ou plus récent. Utiliser une version à jour d’Android System WebView avec WebGL accéléré.
 
-[Télécharger Veille 3.0 pour Android](https://github.com/Elotoha/rjb/raw/main/downloads/Veille-3.0.apk)
+[Télécharger Veille 3.1 pour Android](https://github.com/Elotoha/rjb/raw/main/downloads/Veille-3.1.apk)
+
+## Village de nuit
+
+En solo et en coopération, trouvez quatre hommes en costume dans l’ordre de votre choix. Trois patrouillent dans le village et le quatrième reste dans le bunker D au −4. Le menu pause indique les bâtiments à fouiller. Les positions des hommes ne sont pas marquées. Les parties solo sauvegardées en 3.0 conservent le monde existant et reçoivent les trois nouveaux objectifs de surface.
+
+Au départ, partez à gauche ou à droite pour rejoindre les rues latérales. Touchez le radar pour agrandir le plan puis touchez-le à nouveau pour le refermer. Le café, le garage, la mairie, la pharmacie, la chapelle et la poste ont plusieurs issues. Les lieux et les patrouilles varient entre les trois missions.
+
+[Plan du village](docs/village-3.1.jpg) · [Champ de vision](docs/soupcon-3.1.jpg) · [Chapelle](docs/chapelle-3.1.jpg)
+
+### Échapper aux gardes
+
+- Le cône turquoise indique la direction du regard. L’ambre signale une distraction ou un soupçon. En rouge, le garde a identifié une menace. Le pourcentage indique le soupçon envers votre personnage.
+- Dès que la jauge monte, passez derrière un obstacle. Marchez accroupi, lampe éteinte. Les lampadaires et la course accélèrent la détection. Au contact, la détection est immédiate.
+- Les gardes peuvent voir la lumière sur un mur même si vous êtes caché. Un tir attire leur regard vers sa source pendant quelques secondes. Ils restent sur place tant qu’ils n’ont pas identifié de cible. Le silencieux porte à deux mètres au maximum. La maçonnerie atténue davantage les tirs que les haies.
+- Les cônes représentent la vue des gardes. Les bruits et la lumière peuvent les faire pivoter. Les monstres restent sans indicateur.
 
 ## Dans les profondeurs
 
@@ -28,7 +43,7 @@ Sur les marches, vous pouvez tirer vers les deux paliers, changer d’arme et re
 
 ## Mises à jour
 
-Installer la version 3.0 manuellement depuis la version 1.2 ou antérieure pour activer la vérification. À chaque ouverture, Veille consulte le numéro publié sur GitHub. Si une version plus récente est détectée, **Mettre à jour** ouvre le téléchargement dans le navigateur. Ouvrir ensuite l’APK téléchargé et confirmer la mise à jour dans Android. **Plus tard** ferme le jeu et la demande revient au prochain lancement.
+Installer la version 3.1 manuellement depuis la version 1.2 ou antérieure pour activer la vérification. À chaque ouverture, Veille consulte le numéro publié sur GitHub. Si une version plus récente est détectée, **Mettre à jour** ouvre le téléchargement dans le navigateur. Ouvrir ensuite l’APK téléchargé et confirmer la mise à jour dans Android. **Plus tard** ferme le jeu et la demande revient au prochain lancement.
 
 Sans réseau, le jeu démarre après un délai maximal de 4,5 secondes si aucune mise à jour obligatoire n’a déjà été détectée. Une version requise connue reste obligatoire même hors ligne.
 
@@ -62,12 +77,12 @@ La maison, les marches et le sous-sol A sont rendus séparément. Une seconde ca
 
 ## Les neuf secteurs
 
-Sur chaque carte, descendez l’escalier au fond de la maison ou rejoignez l’annexe par le jardin. Les accès principaux sont en bleu. L’homme en costume n’a aucun marqueur.
+Sur chaque carte, descendez l’escalier au fond de la maison ou rejoignez l’annexe par le jardin. Les accès principaux sont en bleu. Les hommes en costume n’ont aucun marqueur.
 
 1. **A · Maintenance** — activez un des deux générateurs pour alimenter les accès profonds.
 2. **B · Laboratoire** — longez les vitres endommagées et cherchez les deux ascenseurs du fond. L’ascenseur central communique avec l’annexe.
 3. **C · Détention** — récupérez une carte magnétique près des cellules pour déverrouiller la suite.
-4. **D · Bunker** — franchissez les postes des gardes d’élite et cherchez la cible dans la salle du fond. Revenez dans l’annexe après son élimination.
+4. **D · Bunker** — franchissez les postes des gardes d’élite et cherchez la cible dans la salle du fond. Revenez dans l’annexe après les quatre éliminations.
 
 5. **E · Vivarium** — après activation du courant, prenez l’ascenseur −5 à l’ouest du laboratoire B, juste après la porte automatique. Ce détour facultatif abrite six serpents, du matériel et trois galeries reliées entre elles. Revenez au sud-ouest pour remonter en B ou prenez l’ascenseur central après la porte.
 6. **F · Égouts** — suivez les collecteurs et écoutez les remous du serpent. L’ascenseur est au nord-est.
@@ -81,7 +96,7 @@ Des grilles au sol dissimulent deux raccourcis entre secteurs. Le courant et les
 
 1. Sur le premier téléphone, choisissez **Réseau**, saisissez un nom de salle et choisissez Coop ou Combat. Le secteur de l’hôte est utilisé. Le pseudo et la couleur sont facultatifs.
 2. Sur les autres téléphones, entrez le même nom. Le premier arrivé est marqué d’une étoile et choisit quand **Lancer**. Jusqu’à six personnes peuvent participer, même après le départ.
-3. En **Coop**, éliminez la cible et retrouvez-vous tous vivants dans l’annexe. Le tir allié est actif. Les morts reviennent au départ après 2,5 secondes. En **Combat**, le premier à éliminer dix autres joueurs gagne. Les éliminations de gardes et les suicides ne comptent pas.
+3. En **Coop**, éliminez les quatre cibles et retrouvez-vous tous vivants dans l’annexe. Le tir allié est actif. Les morts reviennent au départ après 2,5 secondes. En **Combat**, le premier à éliminer dix autres joueurs gagne. Les éliminations de gardes et les suicides ne comptent pas.
 
 La latence approximative est affichée en millisecondes. Les joueurs portent une combinaison bleu nuit et un harnais à leur couleur. Les gardes portent un gilet kaki et une visière ambrée. Aucun nom ne flotte au-dessus des personnages. Le menu pause affiche les participants, mais la simulation continue en réseau. Si l’hôte quitte le salon, le joueur suivant prend la main.
 
@@ -103,7 +118,7 @@ La Villa des Pins est sous la pluie, le Domaine du Lac est plus lumineux et la R
 
 Les deux MP3, les illustrations vectorielles et les banques de bruitages sont embarqués. Les crédits et les informations sur les voix de synthèse figurent dans [les crédits sonores](sound/CREDITS.txt).
 
-## Construire la version 3.0
+## Construire la version 3.1
 
 Installer Java 21, Node.js avec npm, zip, les outils Android Build Tools 35.0.0 et la plateforme Android 35. Placer le compilateur Eclipse ECJ 3.38.0 sous `$SDK/ecj.jar`. Exécuter depuis la racine du dépôt en adaptant les chemins.
 

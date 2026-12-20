@@ -26,3 +26,4 @@ CC BY 3.0 — https://creativecommons.org/licenses/by/3.0/
 • cmusounddesign, cat_hiss, utilisé pour le serpent. https://freesound.org/people/cmusounddesign/sounds/71899/
 Veille 2.8 — combat.ogg regroupe quatre cris de gardes créés par synthèse de formants et deux effets originaux de transformation de deux secondes.
 dread.ogg — Création originale pour Veille. Synthèse de pas dans l’eau et sur le métal, verre, frottements, respirations, décharges, vapeur, plainte et chœur du Sanctuaire.
+village.ogg — Création originale pour Veille. Cloche inharmonique, coups sur le bois, grincement, radio parasite et envol synthétisés.

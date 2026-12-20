@@ -1,3 +1,4 @@
+import { hamlets, litStreet } from "./village.js";
 import layouts from "./layout.json";
 export const guns = [
   ["Silencieux", 10, 0.96, 1, 0.29],
@@ -52,9 +53,7 @@ export const annex = [
   [4, 14.7, 3, 0.32],
   [2.6, 13.95, 0.2, 1.5],
   [5.4, 13.95, 0.2, 1.5],
-  [-12.5, -29, 1, 28],
-  [12.5, -29, 1, 28],
-  [0, -42, 25, 1],
+
   [0, -40, 15, 0.5],
   [-7.5, -35, 0.5, 10],
   [7.5, -35, 0.5, 10],
@@ -170,7 +169,9 @@ export const lowSpace = (p) =>
       v.f === p.f && Math.abs(v.x - p.x) < 1.86 && Math.abs(v.z - p.z) < 0.98,
   );
 export const walls = [
-  ...layouts.map((l) => l.walls.filter((_, i) => i !== 2).concat(annex)),
+  ...layouts.map((l, i) =>
+    l.walls.slice(4).concat(annex, hamlets[i].boundary, hamlets[i].solids),
+  ),
   rooms,
   rooms,
 ];
@@ -741,7 +742,74 @@ export function world(level, mode, difficulty = 1) {
         z: item.z + 0.28,
         f: item.f,
       });
+  addVillage(s);
   return s;
+}
+// Also upgrades a 3.0 checkpoint without rebuilding or rerolling its old actors.
+export function addVillage(s) {
+  if (s.village) return;
+  s.village = true;
+  const patrol = (id, path, isTarget = false) => {
+    s.bots.push({
+      id: "v" + id,
+      type: isTarget ? "vip" : "guard",
+      ...(isTarget ? {} : { weapon: gun(1), clips: 2 }),
+      path,
+      x: path[0][0],
+      z: path[0][1],
+      f: 0,
+      y: 0,
+      a: 0,
+      hp: isTarget ? 1 : 2,
+      cd: 0,
+      wait: 0,
+      goal: 1,
+    });
+  };
+  for (const h of hamlets[s.level].houses) {
+    const { x, z, side, k } = h;
+    if (h.target)
+      patrol(
+        k,
+        [
+          [x - 2, z + 2],
+          [x + 2, z + 2],
+          [x + 2, z - 2],
+          [x - 2, z - 2],
+        ],
+        true,
+      );
+    const loot = { x: x + 2.6 * side, z: z - 3.7, f: 0, uid: ++s.seq };
+    s.items.push({
+      ...loot,
+      ...(k === 0
+        ? { kind: "gun", gun: gun(0) }
+        : k === 4
+          ? { kind: "med" }
+          : k === 5
+            ? { kind: "armor", points: 4 }
+            : { kind: "ammo", caliber: k === 2 ? 0 : 1 }),
+    });
+  }
+  for (const side of [-1, 1]) {
+    patrol("lane" + side, [
+      [side * 17, 8],
+      [side * 17, -16],
+      [side * 17, -8],
+    ]);
+    if (s.difficulty > 0)
+      patrol("north" + side, [
+        [side * 21, -21],
+        [side * 15, -21],
+        [side * 15, -32],
+      ]);
+    if (s.difficulty > 1)
+      patrol("alley" + side, [
+        [side * 35, -35],
+        [side * 35, 9],
+      ]);
+  }
+  s.taken = false;
 }
 const spawn = (p, s) => {
   const slot = p.slot;
@@ -1046,7 +1114,10 @@ function damage(s, p, n, by) {
     delete p.weapon;
     p.clips = 0;
   }
-  if (p.type === "vip") s.taken = true;
+  if (p.type === "vip") {
+    s.taken = !s.bots.some((o) => o.type === "vip" && o.hp);
+    emit(s, "contract", p);
+  }
   if (p.inventory) {
     if (s.mode === "solo" && (p.kits || p.inventory.length || p.mags.length)) {
       s.items.push({
@@ -1249,14 +1320,38 @@ function shoot(s, p) {
   for (const b of s.bots) {
     const source =
       start.f === -1 ? { x: start.x, z: landingZ[b.f], f: b.f } : start;
-    if (
-      b.type !== "vip" &&
-      (start.f === -1 ? blastDistance(s, start, b) : dist(start, b)) <
-        (k === 0 ? 2 : 11)
-    )
+    const distance =
+      start.f === -1 ? blastDistance(s, start, b) : dist(start, b);
+    if (!b.hp || b.trip || b.type === "vip" || distance > 22) continue;
+    if (b.weapon) {
+      if (distance < audibleRange(s, b, source, k)) {
+        investigate(s, b, p.id, source, "shot");
+      }
+    } else if (distance < (k === 0 ? 2 : 11))
       b.noise = { source: p.id, x: source.x, z: source.z, until: s.t + 3 };
   }
   if (!w.n && p.mags.includes(w.k)) p.reload = 1.35;
+}
+function audibleRange(s, guard, source, k) {
+  const range = k === 0 ? 2 : k === 4 ? 22 : 17;
+  const dx = source.x - guard.x,
+    dz = source.z - guard.z;
+  const hit = ray(s, guard, dx, dz, 1);
+  if (hit >= 1) return range;
+  // A garden hedge hides movement but muffles much less than masonry.
+  const x = guard.x + hit * dx,
+    z = guard.z + hit * dz;
+  const leaves =
+    !guard.f &&
+    layouts[s.level].walls.some(
+      ([a, b, w, d]) =>
+        d === 1 &&
+        b >= 5 &&
+        b <= 10 &&
+        abs(a - x) < w / 2 + 0.001 &&
+        abs(b - z) < 0.501,
+    );
+  return range * (leaves ? 0.87 : 0.52);
 }
 // Fixed navigation points at the openings and intersections of each floor.
 function detour(s, b, x, z) {
@@ -1281,6 +1376,15 @@ function detour(s, b, x, z) {
                 ? [-25, -38]
                 : [12, 7, 3, -2, -8, -13, -18, -27, -32];
   const points = rows.flatMap((z) => grid.map((x) => ({ x, z })));
+  if (!b.f && Math.max(abs(x), abs(b.x)) > 11) {
+    const side = Math.sign(abs(x) > 11 ? x : b.x);
+    for (const z of [12, -4, -17.5, -36]) points.push({ x: side * 12.5, z });
+    for (const { x: u, z: v, side: sign } of hamlets[s.level].houses)
+      if (side === sign) {
+        for (const dz of [0, 7, -7])
+          for (const dx of [-8, 0, 8]) points.push({ x: u + dx, z: v + dz });
+      }
+  }
   if (!b.f)
     for (const x of [-6, 0, 6]) for (const z of [-5, 1]) points.push({ x, z });
   const clear = (a, c) =>
@@ -1297,6 +1401,107 @@ function detour(s, b, x, z) {
   }
   return { x, z, until: s.t + 0.6 };
 }
+// One definition for actual line of sight, the minimap and the floor overlay.
+export const sightAngle = (b) =>
+  b.type === "tower" ? 0.48 : b.alert ? 0.95 : 0.63;
+export const sightRange = (b, p) =>
+  (b.type === "tower" ? 12 : 10) *
+  (p.low && !p.lamp ? 0.72 : 1) *
+  (sizeOf(p) < 0.5 ? 0.6 : 1);
+function investigate(s, b, id, point, reason) {
+  const n = b.noise;
+  if (n?.until > s.t && n.reason === "shot" && reason !== "shot") return;
+  if (n?.reason === reason && n.until > s.t && n.source === id) {
+    n.x = point.x;
+    n.z = point.z;
+    n.until = s.t + 3;
+    return;
+  }
+  b.noise = {
+    source: id,
+    x: point.x,
+    z: point.z,
+    until: s.t + 3.7,
+    reason,
+    look: s.t + 0.88,
+  };
+  b.wait = 0;
+  b.via = null;
+}
+// Light on a visible wall can betray a player hidden behind a corner.
+function lightSpot(s, p) {
+  if (!p.lamp || !p.hp || p.trip) return;
+  const x = sin(p.a),
+    z = -cos(p.a),
+    eye = (p.low ? 1.02 : 1.62) * sizeOf(p);
+  const slope = Math.tan(p.pitch);
+  const height = slope > 0 ? eye : 3.4 - eye;
+  const reach = min(10, height / (abs(slope) || 0.0001));
+  const d = ray(s, p, x, z, reach);
+  if (d >= 9.99 || (!p.f && slope < 0 && d >= reach)) return;
+  return { x: p.x + x * (d - 0.09), z: p.z + z * (d - 0.09), f: p.f };
+}
+function turn(b, x, z, dt) {
+  const diff = atan2(x - b.x, b.z - z) - b.a;
+  b.a += max(-dt * 3.1, min(dt * 3.1, atan2(sin(diff), cos(diff))));
+}
+function observe(s, b, players, dt) {
+  const attention = (b.attention ||= {});
+  let found = null,
+    focus = null;
+  for (const p of players) {
+    const d = dist(b, p);
+    const front = cos(atan2(p.x - b.x, b.z - p.z) - b.a);
+    const clear =
+      p.hp && !p.trip && d < 13 && ray(s, b, p.x - b.x, p.z - b.z, 1) >= 1;
+    const sees =
+      clear && d < sightRange(b, p) && (front > cos(sightAngle(b)) || d < 0.95);
+    let amount = attention[p.id] || 0;
+    if (sees) {
+      const rate =
+        (p.low ? 0.46 : p.running ? 1.75 : 1) *
+        (p.lamp ? 1.38 : 1) *
+        (litStreet(s.level, p) ? 1.35 : 1) *
+        (1.55 - d * 0.08) *
+        [0.73, 1, 1.22][s.difficulty];
+      amount = min(1, amount + dt * rate);
+      if (d < 1.05) amount = 1;
+      if (amount >= 0.26 && (!focus || amount > focus.amount))
+        focus = { p, amount };
+      if (amount >= 1 && (!found || d < dist(found, b))) found = p;
+    } else amount = max(0, amount - dt * 0.72);
+    if (amount) attention[p.id] = amount;
+    else delete attention[p.id];
+    if (!p.hp || p.trip || d > 20 || b.alert) continue;
+    const spot = p.lightSpot;
+    if (
+      spot &&
+      dist(b, spot) < 9 &&
+      cos(atan2(spot.x - b.x, b.z - spot.z) - b.a) > 0.05 &&
+      ray(s, b, spot.x - b.x, spot.z - b.z, 1) >= 1
+    )
+      investigate(s, b, p.id, spot, "light");
+    else if (
+      clear &&
+      p.lamp &&
+      d < 8 &&
+      cos(atan2(b.x - p.x, p.z - b.z) - p.a) > 0.87 &&
+      abs(p.pitch) < 0.66
+    )
+      investigate(s, b, p.id, p, "light");
+    else if (
+      p.moving &&
+      !p.low &&
+      d < (p.running ? 8 : 2.4) * (clear ? 1 : 0.45)
+    )
+      investigate(s, b, p.id, p, "step");
+  }
+  for (const id of Object.keys(attention))
+    if (!s.players[id]) delete attention[id];
+  b.watch = focus?.p.id;
+  b.cue = b.noise?.until > s.t ? b.noise.reason : undefined;
+  return found;
+}
 function brain(s, b, dt, players, opposition) {
   if (!b.hp) return;
   if (b.trip) return transit(s, b, dt);
@@ -1307,7 +1512,9 @@ function brain(s, b, dt, players, opposition) {
     dist(b, p) < (monster ? 1.2 : 1.9) ||
     b.alert ||
     Math.cos(atan2(p.x - b.x, b.z - p.z) - b.a) > 0.7;
-  const candidates = opposition ? players.concat(opposition) : players;
+  const detected = b.weapon ? observe(s, b, players, dt) : null;
+  const people = b.weapon ? (detected ? [detected] : []) : players;
+  const candidates = opposition ? people.concat(opposition) : people;
   const target = candidates
     .filter(
       (p) =>
@@ -1315,8 +1522,8 @@ function brain(s, b, dt, players, opposition) {
         !p.trip &&
         b.f === p.f &&
         (monster || b.type === "elite" || !p.f) &&
-        dist(b, p) < (tower ? 12 : 10) * (p.low ? 0.77 : 1) &&
-        visible(p) &&
+        (p === detected ||
+          (dist(b, p) < 10 * (p.low ? 0.77 : 1) && visible(p))) &&
         ray(s, b, p.x - b.x, p.z - b.z, 1) >= 1,
     )
     .sort((a, c) => dist(a, b) - dist(c, b))[0];
@@ -1359,6 +1566,20 @@ function brain(s, b, dt, players, opposition) {
         }
       }
       emit(s, monster ? "bite" : "shot", b, monster ? b.type : b.weapon.k);
+      if (b.weapon)
+        for (const other of s.bots) {
+          if (
+            other === b ||
+            !other.hp ||
+            other.alert ||
+            !other.weapon ||
+            other.trip ||
+            dist(other, b) > 17
+          )
+            continue;
+          if (dist(other, b) < audibleRange(s, other, b, b.weapon.k))
+            investigate(s, other, b.id, b, "shot");
+        }
       if (b.weapon && !target.inventory) {
         target.noise = { source: b.id, x: b.x, z: b.z, until: s.t + 3 };
       }
@@ -1372,13 +1593,34 @@ function brain(s, b, dt, players, opposition) {
     b.cry = s.t + 8 + (s.bots.indexOf(b) % 4) * 2;
     emit(s, "roar", b, b.type);
   }
-  if (tower) {
-    b.a = seen
-      ? atan2(target.x - b.x, b.z - target.z)
-      : -Math.sign(b.x) * (2.06 + 0.54 * sin(s.t * 0.65));
+  if (
+    !seen &&
+    b.weapon &&
+    b.watch &&
+    !(b.cue === "shot" && b.attention[b.watch] < 0.55)
+  ) {
+    const p = s.players[b.watch];
+    turn(b, p.x, p.z, dt);
     return;
   }
-  if (!seen && (monster || b.type === "guard" || b.type === "elite")) {
+  if (
+    !seen &&
+    b.weapon &&
+    b.noise?.until > s.t &&
+    (tower || b.noise.reason === "shot" || b.noise.look > s.t)
+  ) {
+    turn(b, b.noise.x, b.noise.z, dt);
+    return;
+  }
+  if (tower) {
+    if (seen) turn(b, target.x, target.z, dt);
+    else {
+      const sweep = -Math.sign(b.x) * (2.06 + 0.69 * sin(s.t * 0.65));
+      turn(b, b.x + sin(sweep), b.z - cos(sweep), dt);
+    }
+    return;
+  }
+  if (!seen && monster) {
     const heard = players.find(
       (p) =>
         p.hp &&
@@ -1648,6 +1890,7 @@ export function step(s, inputs, dt) {
       p.a = input.a || 0;
       p.pitch = input.pitch || 0;
       p.low = !!input.low;
+      p.lamp = !!input.lamp;
       if (input.key === "swap") use(s, p, "swap");
       fireWeapon(s, p, input, dt);
       if (!p.hp) continue;
@@ -1677,6 +1920,7 @@ export function step(s, inputs, dt) {
     p.a = input.a || 0;
     p.pitch = input.pitch || 0;
     p.low = !!input.low;
+    p.lamp = !!input.lamp;
     if (input.key) {
       use(s, p, input.key);
       input.key = "";
@@ -1738,6 +1982,7 @@ export function step(s, inputs, dt) {
       );
       if (killer) damage(s, b, 100, killer);
     }
+  for (const p of players) p.lightSpot = lightSpot(s, p);
   // Enable local fights on first visit, then keep them alive even after the player leaves.
   for (const p of players) if (p.f) s.activeFloors[p.f] = true;
   const forces = {};
