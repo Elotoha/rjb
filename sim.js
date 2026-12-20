@@ -8,6 +8,7 @@ import {
 } from "./towers.js";
 import { hamlets, litStreet } from "./village.js";
 import layouts from "./layout.json";
+export const knife = 7;
 export const guns = [
   ["Silencieux", 10, 0.96, 1, 0.29],
   ["Pistolet", 8, 1, 2, 0.26],
@@ -16,6 +17,7 @@ export const guns = [
   ["Grenade", 3, 0.67, 5, 1.1],
   ["Shrinker", 6, 0.94, 0, 0.52],
   ["Arc plasma", 50, 0.75, 3, 0.1],
+  ["Couteau", 1, 1, 0, 0.54],
 ];
 export const transitionTime = 2,
   tinyDuration = 12 + 2 * transitionTime;
@@ -297,7 +299,7 @@ function move(s, p, x, z) {
 export const atAnnex = (p) =>
   p.hp && !p.f && p.z < -30.4 && p.z > -40 && abs(p.x) < 7;
 const gun = (k) => ({ k, n: guns[k][1] });
-export const masses = [1.15, 0.9, 3.3, 10.5, 5.1, 1.8, 5.4],
+export const masses = [1.15, 0.9, 3.3, 10.5, 5.1, 1.8, 5.4, 0.36],
   magMass = [0.23, 0.21, 0.4, 1.35, 1.05, 0.35, 0.85];
 export const capacity = 12,
   maxKg = 18;
@@ -751,10 +753,21 @@ export function world(level, mode, difficulty = 1) {
         z: item.z + 0.28,
         f: item.f,
       });
+  addKnives(s);
   addVillage(s);
   return s;
 }
 // Also upgrades a 3.0 checkpoint without rebuilding or rerolling its old actors.
+export function addKnives(s) {
+  if (s.knives) return;
+  s.knives = true;
+  for (const [f, x, z] of [
+    [0, 0, 10.55],
+    [1, 2, -11],
+    [0, 0, -34],
+  ])
+    s.items.push({ uid: ++s.seq, f, x, z, kind: "gun", gun: gun(knife) });
+}
 export function addVillage(s) {
   if (s.village) return;
   s.village = true;
@@ -1065,7 +1078,7 @@ function use(s, p, key) {
   if (v.kind === "generator") s.power = true;
   if (v.kind === "card") s.card = true;
   if (v.kind === "ammo") {
-    const k = v.caliber ?? inv[0]?.k;
+    const k = v.caliber ?? inv.find((w) => w.k !== knife)?.k;
     if (k === undefined || !fits(p, magMass[k])) return;
     p.mags.push(k);
   }
@@ -1076,7 +1089,7 @@ function use(s, p, key) {
   emit(s, "pickup", p, v.kind);
   s.items.splice(i, 1);
 }
-function damage(s, p, n, by) {
+function damage(s, p, n, by, silent = false) {
   if (
     s.winner ||
     !p.hp ||
@@ -1091,20 +1104,32 @@ function damage(s, p, n, by) {
     p.armor = Math.round((p.armor - blocked) * 100) / 100;
   }
   p.hp = max(0, Math.round((p.hp - n) * 100) / 100);
-  emit(s, "hit", p, typeof by?.type === "number" ? by.type : -1);
-  s.events[s.events.length - 1].by = by?.id;
-  if (p.weapon && (!p.hp || s.t >= (p.painAt || 0))) {
-    emit(s, "cry", p, p.hp ? 0 : 1);
-    p.painAt = s.t + 1.25;
+  if (p.hp && p.weapon && by.inventory && n > 0) {
+    p.panic = { x: by.x, z: by.z, until: s.t + 3, left: 3 };
+    p.low = true;
+    p.alert = true;
+    p.cd = p.weapon.n ? 0.16 : max(0.16, p.cd);
+    investigate(s, p, by.id, by, "shot");
+    delete p.song;
+  }
+  if (!silent) {
+    emit(s, "hit", p, typeof by?.type === "number" ? by.type : -1);
+    s.events[s.events.length - 1].by = by?.id;
+    if (p.weapon && (!p.hp || s.t >= (p.painAt || 0))) {
+      emit(s, "cry", p, p.hp ? 0 : 1);
+      p.painAt = s.t + 1.25;
+    }
   }
   if (p.hp) return;
+  delete p.panic;
+  p.low = false;
   if (p.trip?.stairs) {
     // Leave the pack on the nearest reachable landing.
     p.f = Number(p.trip.progress >= 0.5);
     p.z = landingZ[p.f] + (p.f ? -0.45 : 0.45);
     p.trip = null;
   }
-  emit(s, "fall", p);
+  if (!silent) emit(s, "fall", p);
   if (p.weapon) {
     const drop = (item, dx, dz) => {
       const clear = ray(s, p, dx, dz, 1, 0.12) >= 1;
@@ -1215,6 +1240,27 @@ function shoot(s, p) {
     pitch = p.pitch + (p.trip?.stairs ? stairPitch(p.trip.progress, p.a) : 0);
   const slope = -Math.tan(pitch),
     eye = (p.low ? 1.05 : 1.6) * sizeOf(p) + (start.y || 0);
+  if (k === knife) {
+    emit(s, "stab", p);
+    if (p.trip || p.tiny) return;
+    const victim = s.bots
+      .filter((b) => {
+        if (!b.hp || !b.weapon || b.trip || b.y || b.f !== p.f) return false;
+        const x = b.x - p.x,
+          z = b.z - p.z,
+          d = hypot(x, z);
+        return (
+          d > 0 &&
+          d <= 1.55 &&
+          dx * x + dz * z > 0.58 * d &&
+          sin(b.a) * x - cos(b.a) * z > 0.5 * d &&
+          ray(s, p, x, z, 1) >= 1
+        );
+      })
+      .sort((a, b) => dist(p, a) - dist(p, b))[0];
+    if (victim) damage(s, victim, victim.hp + (victim.armor || 0), p, true);
+    return;
+  }
   w.n--;
   emit(s, "shot", { ...start, id: p.id }, k);
   const actors = [...s.bots, ...Object.values(s.players)];
@@ -1242,7 +1288,9 @@ function shoot(s, p) {
             ? 1.88
             : b.type === 3 || b.type === 0
               ? 3.36
-              : 2.1) *
+              : b.weapon && b.low
+                ? 1.42
+                : 2.1) *
             sizeOf(b)
       )
         continue;
@@ -1532,12 +1580,88 @@ function observe(s, b, players, dt) {
   b.cue = b.noise?.until > s.t ? b.noise.reason : undefined;
   return found;
 }
+// A burst follows the last impact direction, never a hidden moving player.
+function suppress(s, b, dt, players, opposition) {
+  const r = b.panic,
+    w = b.weapon;
+  b.alert = true;
+  b.aimingAt = undefined;
+  turn(b, r.x, r.z, dt * 2.6);
+  const a = atan2(r.x - b.x, b.z - r.z);
+  if (b.cd > 0 || cos(b.a - a) < 0.96) return;
+  if (!w.n) {
+    if (!b.clips) return;
+    b.clips--;
+    w.n = guns[w.k][1];
+    b.cd = 1.35;
+    emit(s, "reload", b, w.k);
+    return;
+  }
+  w.n--;
+  b.cd = --r.left ? 0.13 : 0.64;
+  if (!r.left) r.left = 3;
+  const dir = a + (Math.random() - 0.5) * 0.84,
+    dx = sin(dir),
+    dz = -cos(dir);
+  const eye = (b.y || 0) + 1.08 * sizeOf(b);
+  const slope =
+    (1 - eye) / max(1, hypot(r.x - b.x, r.z - b.z)) +
+    (Math.random() - 0.5) * 0.24;
+  let d = ray(s, b, dx, dz, slope < 0 ? min(18, -eye / slope) : 18, 0, false, {
+      eye,
+      slope,
+    }),
+    victim;
+  for (const p of players.concat(opposition || [])) {
+    if (!p.hp || p.trip || p.f !== b.f) continue;
+    const x = p.x - b.x,
+      z = p.z - b.z,
+      t = x * dx + z * dz,
+      h = eye + t * slope;
+    if (
+      t <= 0 ||
+      t >= d ||
+      abs(x * dz - z * dx) > 0.4 * sizeOf(p) ||
+      h < 0 ||
+      h > (p.low ? 1.35 : 1.9) * sizeOf(p) ||
+      !unobstructed(s, b, p)
+    )
+      continue;
+    d = t;
+    victim = p;
+  }
+  emit(s, "shot", b, w.k);
+  emit(s, "impact", {
+    f: b.f,
+    x: b.x + dx * d,
+    z: b.z + dz * d,
+    y: eye + slope * d,
+  });
+  if (victim) damage(s, victim, 1, b);
+  for (const other of s.bots)
+    if (
+      other !== b &&
+      other.hp &&
+      other.weapon &&
+      !other.alert &&
+      other.f === b.f &&
+      dist(other, b) < audibleRange(s, other, b, w.k)
+    )
+      investigate(s, other, b.id, b, "shot");
+}
 function brain(s, b, dt, players, opposition) {
   if (!b.hp) return;
   if (b.trip) return transit(s, b, dt);
   const monster = typeof b.type === "number",
     tower = b.type === "tower";
   b.cd -= dt;
+  if (b.panic) {
+    if (s.t < b.panic.until) return suppress(s, b, dt, players, opposition);
+    delete b.panic;
+    b.low = false;
+    b.cd = max(b.cd, 0.25);
+    if (b.noise) b.noise.until = s.t + 3;
+  }
   const visible = (p) =>
     dist(b, p) < (monster ? 1.2 : 1.9) ||
     b.alert ||

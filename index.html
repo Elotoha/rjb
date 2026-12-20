@@ -724,35 +724,42 @@
         font-size: 2.7vmin;
       }
       #hud #ammo {
-        position: fixed;
-        left: 62%;
-        top: 5%;
-        right: auto;
-        bottom: auto;
-        min-width: 16%;
-        font: bold 2.45vmin monospace;
-        letter-spacing: 0.03em;
-        color: #d4ede9;
-        background: #071219e6;
-        border-left: 0.6vmin solid var(--ink);
-        padding: 1vmin 1.6vmin;
-        text-align: left;
+        position: absolute;
+        right: calc(6% + 15.5vmin);
+        transform: translateX(50%);
+        bottom: 1vmin;
+        font: bold 3.1vmin monospace;
+        color: #dfebe9;
+        background: #071219cf;
+        padding: 0.45vmin 1.6vmin 0.85vmin;
+        border-radius: 1vmin;
         pointer-events: none;
       }
+      #ammo svg {
+        height: 3.7vmin;
+        width: 4vmin;
+        vertical-align: -0.45vmin;
+        fill: var(--ink);
+        margin-right: 1vmin;
+      }
+      #ammo.cell .bullets,
+      #ammo:not(.cell) .battery {
+        display: none;
+      }
       #ammo strong {
-        font-size: 4.3vmin;
+        font-size: 4vmin;
         color: var(--ink);
+        margin-right: 1vmin;
       }
       #ammo small {
-        display: block;
-        font: bold 2.1vmin monospace;
-        margin-top: 0.4vmin;
+        font-size: 2.9vmin;
       }
-
       #ammo em {
-        display: block;
-        margin-top: 0.7vmin;
-        height: 0.75vmin;
+        position: absolute;
+        bottom: 0;
+        left: 8%;
+        width: 84%;
+        height: 0.5vmin;
         background: #3a4651;
       }
       #ammo span {
@@ -859,7 +866,17 @@
       </div>
       <div id="wound"></div>
       <div id="ammo">
-        <strong id="rounds"></strong><small id="reserve"></small
+        <svg viewBox="0 0 32 30" aria-hidden="true">
+          <path
+            class="bullets"
+            d="M2 23V9L5 2L8 9V23ZM12 23V9L15 2L18 9V23ZM22 23V9L25 2L28 9V23ZM1 25H9V28H1ZM11 25H19V28H11ZM21 25H29V28H21Z"
+          />
+          <path
+            class="battery"
+            fill-rule="evenodd"
+            d="M7 5H12V2H20V5H25V28H7ZM18 7L10 18H15L14 26L22 14H17Z"
+          /></svg
+        ><strong id="rounds"></strong><small id="reserve"></small
         ><em><span id="chargeBar"></span></em>
       </div>
       <div id="mini" hidden></div>
@@ -881,7 +898,7 @@
       <div class="stick" id="move"><i></i><b>MARCHER</b></div>
       <div id="dot"></div>
       <button id="fire" aria-label="Tirer"></button>
-      <div class="stick" id="look"><i></i><b>REGARD</b></div>
+      <div class="stick" id="look"><i></i></div>
       <div id="notice"></div>
       <button hidden id="use"></button>
       <div id="actions">

@@ -163,6 +163,14 @@ const shapes = {
     box(93, 24, 11, 6, "#86ffaf") +
     box(93, 34, 11, 9, "#fe6c43"),
 };
+guns.push(
+  box(6, 29, 55, 17, dark, 5) +
+    repeat(8, (i) => box(11 + 6 * i, 30, 3, 15, "#5a655d")) +
+    box(59, 20, 6, 34, brass) +
+    path("M65 26H116L153 34L129 44H65Z") +
+    path("M65 39L153 34L129 44H65Z", "#dce6e9") +
+    box(71, 29, 41, 4, dark),
+);
 const cache = new Map();
 export function artwork(kind, k) {
   const key = kind + String(k);

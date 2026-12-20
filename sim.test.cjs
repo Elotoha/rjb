@@ -924,3 +924,55 @@ console.log("Tours OK");
   wait(s, 1);
   assert(!mate.song && !b.song);
 }
+
+// Silent takedowns require a clear approach from behind.
+for (const [heading, range, success] of [
+  [Math.PI, 1.3, true],
+  [0, 1.3, false],
+  [Math.PI, 2, false],
+]) {
+  const { s, p, b } = patrol31();
+  Object.assign(p, { x: 0, z: b.z - range, inventory: [{ k: 7, n: 1 }] });
+  b.a = heading;
+  play(s, { a: Math.PI, fire: true });
+  assert.equal(!b.hp, success);
+  assert.equal(p.inventory[0].n, 1);
+  assert(
+    !s.events.some(
+      (e) =>
+        ["cry", "fall", "hit"].includes(e.kind) ||
+        (e.kind === "shot" && e.id === p.id),
+    ),
+  );
+  if (success) assert(s.items.some((i) => i.kind === "armor" && i.z === b.z));
+}
+{
+  const { s, p, b } = patrol31();
+  p.inventory = [{ k: 0, n: 10 }];
+  play(s, { a: -Math.PI / 2, fire: true });
+  assert(b.hp === 1 && b.low && b.alert);
+  p.x = -6; // running to the opposite side must not redirect the burst
+  wait(s, 60);
+  assert(Math.abs(b.a - Math.PI / 2) < 0.01);
+  assert.equal(b.x, 0);
+  assert.equal(b.z, -17);
+  const shots = s.events.filter((e) => e.kind === "shot" && e.id === b.id);
+  assert(shots.length >= 3 && shots.length <= 8);
+  assert.equal(b.weapon.n + b.clips * 8, 24 - shots.length);
+  wait(s, 22);
+  assert(!b.low && !b.panic);
+}
+for (let level = 0; level < 3; level++) {
+  const s = world(level, "coop"),
+    p = join(s, "a");
+  const item = s.items.find((v) => v.gun?.k === 7);
+  sim.exports.interact(s, p, "take" + item.uid);
+  assert.equal(p.inventory[0].k, 7);
+  const box = { uid: ++s.seq, kind: "ammo", x: p.x, z: p.z, f: 0 };
+  s.items.push(box);
+  sim.exports.interact(s, p, "take" + box.uid);
+  assert.equal(p.mags.at(-1), 1);
+  assert.equal(p.mags.length, 4);
+  assert(Number.isFinite(sim.exports.kg(p)));
+}
+console.log("Veille 3.3 OK");
