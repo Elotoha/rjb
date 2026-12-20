@@ -1118,6 +1118,7 @@ onkeydown = (e) => {
   keys[e.code] = 1;
   if (e.repeat || !window.playing) return;
   if (e.code === "KeyL") dread.lit = !dread.lit;
+  if (e.code === "KeyV" && !e.repeat) command("lure");
   if (e.code === "KeyX") command("reduce");
   if (e.code === "KeyF") command("use");
   if (e.code === "KeyR") command("swap");
@@ -3187,6 +3188,7 @@ function resume() {
 }
 $("resume").onclick = resume;
 $("lamp").onclick = () => (dread.lit = !dread.lit);
+$("lure").onclick = () => command("lure");
 $("reduce").onclick = () => command("reduce");
 addEventListener("pagehide", save);
 function load(n, remote) {
@@ -3375,6 +3377,19 @@ function finish() {
     $("go").textContent = "ACCUEIL";
     $("net").hidden = true;
   }
+  if (state.mode !== "combat") {
+    const p = self(),
+      reports = state.bots.filter((b) => b.reported).length;
+    $("desc").append(
+      document.createElement("br"),
+      "Repérages · " +
+        (p.detections || 0) +
+        "   /   Au couteau · " +
+        (p.stealthKills || 0) +
+        "   /   Corps signalés · " +
+        reports,
+    );
+  }
 }
 const rays = [];
 function traceBeam(e, me) {
@@ -3432,6 +3447,12 @@ function effects() {
     )
       continue;
     switch (e.kind) {
+      case "toss":
+      case "clink":
+      case "report":
+        if (Math.hypot(e.x - self().x, e.z - self().z) < 18)
+          sound.distraction(e);
+        break;
       case "break":
         dread.burst(e);
         sound.breakage(e);
@@ -3897,6 +3918,11 @@ function renderState(dt) {
       : Math.min(0.35, prev.distanceTo(pos));
   step += distance * 2.8;
   dread.track(p, distance, yaw);
+  const lure = $("lure"),
+    countdown = Math.ceil((p.lureAt || 0) - state.t);
+  lure.hidden = !!(p.trip || p.tiny);
+  lure.disabled = countdown > 0 || !!p.reload || !p.hp;
+  lure.textContent = countdown > 0 ? "↻ " + countdown + " s" : "LEURRE";
   $("reduce").hidden = k !== 5 || !!p.tiny;
   $("lamp").textContent = dread.lit ? "LAMPE ●" : "LAMPE ○";
   $("lamp").style.color = dread.lit ? "#ffdb85" : "#88a4aa";
@@ -3909,6 +3935,8 @@ function renderState(dt) {
       b.f === p.f &&
       Math.hypot(p.x - b.x, p.z - b.z) < 13,
   );
+  const watches = state.bots.filter((b) => b.hp && b.f === p.f && b.attention);
+  const alert = Math.max(0, ...watches.map((b) => b.attention[myId] || 0));
   sound.update(
     p.hp,
     seen,
@@ -3918,9 +3946,21 @@ function renderState(dt) {
           .filter((b) => b.hp && b.type === "guard")
           .map((b) => figures.get(b.id))
           .filter(Boolean),
+    alert,
   );
-  const watches = state.bots.filter((b) => b.hp && b.f === p.f && b.attention);
-  const alert = Math.max(0, ...watches.map((b) => b.attention[myId] || 0));
+  // Indicate only the strongest active gaze, never its distance or position.
+  const bearing = $("bearing").style;
+  const observer =
+    alert > 0.04 &&
+    !p.trip &&
+    p.hp &&
+    watches.find((b) => b.attention[myId] === alert);
+  if (observer) {
+    const direction = Math.atan2(observer.x - p.x, p.z - observer.z) - yaw;
+    bearing.transform = "translate(-50%,-50%) rotate(" + direction + "rad)";
+    bearing.color = seen ? "#ff5a47" : "#ffcf68";
+    bearing.opacity = Math.min(1, alert * 2.6);
+  } else bearing.opacity = 0;
   const cue = watches.find(
     (b) => b.cue && Math.hypot(b.x - p.x, b.z - p.z) < 18,
   )?.cue;
@@ -3934,6 +3974,8 @@ function renderState(dt) {
       ? "SOUPÇON " + Math.round(alert * 100) + " %"
       : cue
         ? {
+            lure: "LEURRE ENTENDU",
+            body: "CORPS DÉCOUVERT",
             help: "APPEL AU SECOURS",
             shot: "TIR ENTENDU",
             light: "LUEUR",
@@ -4368,7 +4410,7 @@ function panel(screenMode) {
         : prefs.cones === 1
           ? "Les faisceaux indiquent le regard des gardes.<br>"
           : "") +
-        "Un tir détourne le regard. La lumière sur un mur peut te trahir.",
+        "LEURRE · Vise le sol et lance une douille pour détourner une patrouille.",
       "REPRENDRE",
     ],
     caught: [

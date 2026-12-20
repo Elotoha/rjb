@@ -1166,3 +1166,52 @@ for (const k of [0, 1]) {
   for (const gun of [0, 1]) assert.equal(sim.exports.reserve(p, gun), 0);
 }
 console.log("Veille 3.7 OK");
+
+// A closed door hides a casualty. Reports propagate locally, once per body.
+{
+  const { s, p, b } = patrol31();
+  Object.assign(p, { x: 7, z: -17 });
+  Object.assign(b, { x: 0, z: 0.35, a: Math.PI });
+  const body = { id: "casualty", x: 0, z: 1.75, hp: 0, type: "guard", f: 0 };
+  const mate = { ...b, x: 3, z: -2, id: "mate", a: 0 };
+  const far = { ...b, x: 0, z: -17, id: "far", a: 0 };
+  s.bots.push(body, mate, far);
+  // Hold the door shut by staying beyond the automatic patrol reach.
+  b.z = -0.6;
+  wait(s, 2);
+  assert(!body.reported);
+  s.doors[0] = 1;
+  wait(s, 7);
+  assert(body.reported);
+  assert.equal(mate.cue, "body");
+  assert(!far.cue);
+  assert.equal(mate.noise.x, body.x);
+  assert(!mate.aimingAt);
+  wait(s, 60);
+  assert.equal(s.events.filter((e) => e.kind === "report").length, 1);
+}
+{
+  const { s, p, b } = patrol31();
+  Object.assign(p, { x: 0, z: -15 });
+  Object.assign(b, { x: 2, z: -20, a: 0 });
+  play(s, { a: 0, key: "lure" });
+  assert(!b.cue);
+  play(s, { a: 0, key: "lure" });
+  assert.equal(s.casings.length, 1);
+  wait(s, 16);
+  const sound = s.events.find((e) => e.kind === "clink");
+  assert(sound && sound.z < -23);
+  assert.equal(b.cue, "lure");
+  assert.equal(b.noise.z, sound.z);
+  assert(!b.aimingAt);
+  assert.equal(p.inventory[0].n, 8);
+}
+{
+  const { s, p } = patrol31();
+  s.bots = [];
+  Object.assign(p, { x: 0, z: -1 });
+  play(s, { key: "lure", a: Math.PI });
+  wait(s, 18);
+  assert(s.events.find((e) => e.kind === "clink").z < 1);
+}
+console.log("Veille 3.8 OK");

@@ -2,7 +2,15 @@
 
 Jeu d’infiltration 3D jouable hors ligne en français pour Android 8 ou plus récent. Utiliser une version à jour d’Android System WebView avec WebGL accéléré.
 
-[Télécharger Veille 3.7 pour Android](https://github.com/Elotoha/rjb/raw/main/downloads/Veille-3.7.apk)
+[Télécharger Veille 3.8 pour Android](https://github.com/Elotoha/rjb/raw/main/downloads/Veille-3.8.apk)
+
+## Diversion et infiltration
+
+Visez une zone dégagée puis touchez **LEURRE** (V au clavier). Une douille rebondit jusqu’à neuf mètres devant vous. Visez le sol pour la lancer plus près. Elle ne coûte aucune munition et se recharge en douze secondes. Les gardes disponibles à dix mètres du bruit peuvent enquêter. Une paroi réduit cette portée à 3,5 mètres. Les sentinelles des tours restent à leur poste.
+
+Une patrouille qui aperçoit un garde ou une cible à terre le signale une seule fois aux gardes du même étage à treize mètres ou moins. Ils examinent le lieu de la découverte. Le témoin doit avoir une vue dégagée à moins de huit mètres. Un signal radio accompagne la découverte.
+
+Un arc près du viseur indique la direction du regard le plus menaçant. Les battements du cœur accélèrent avec le soupçon. En solo et en coopération, le bilan indique vos repérages et éliminations au couteau ainsi que le nombre de corps signalés pour le groupe.
 
 ## La place et les rues
 
@@ -73,7 +81,7 @@ Sur les marches, vous pouvez tirer vers les deux paliers, changer d’arme et re
 
 ## Mises à jour
 
-Installer la version 3.7 manuellement depuis la version 1.2 ou antérieure pour activer la vérification. À chaque ouverture, Veille consulte le numéro publié sur GitHub. Si une version plus récente est détectée, **Mettre à jour** ouvre le téléchargement dans le navigateur. Ouvrir ensuite l’APK téléchargé et confirmer la mise à jour dans Android. **Plus tard** ferme le jeu et la demande revient au prochain lancement.
+Installer la version 3.8 manuellement depuis la version 1.2 ou antérieure pour activer la vérification. À chaque ouverture, Veille consulte le numéro publié sur GitHub. Si une version plus récente est détectée, **Mettre à jour** ouvre le téléchargement dans le navigateur. Ouvrir ensuite l’APK téléchargé et confirmer la mise à jour dans Android. **Plus tard** ferme le jeu et la demande revient au prochain lancement.
 
 Sans réseau, le jeu démarre après un délai maximal de 4,5 secondes si aucune mise à jour obligatoire n’a déjà été détectée. Une version requise connue reste obligatoire même hors ligne.
 
@@ -148,7 +156,7 @@ La Villa des Pins est sous la pluie, le Domaine du Lac est plus lumineux et la R
 
 Les deux MP3, les illustrations vectorielles et les banques de bruitages sont embarqués. Les crédits et les informations sur les voix de synthèse figurent dans [les crédits sonores](sound/CREDITS.txt).
 
-## Construire la version 3.7
+## Construire la version 3.8
 
 Installer Java 21, Node.js avec npm, zip, les outils Android Build Tools 35.0.0 et la plateforme Android 35. Placer le compilateur Eclipse ECJ 3.38.0 sous `$SDK/ecj.jar`. Exécuter depuis la racine du dépôt en adaptant les chemins.
 

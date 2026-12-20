@@ -827,6 +827,23 @@
         padding: 1.75vmin 1.2vmin;
         font-size: 2.2vmin;
       }
+      #supplies #lure {
+        color: #ffe3a2;
+        min-width: 12vmin;
+      }
+      #supplies #lure:disabled {
+        color: #b4c5cb;
+        background: #0b1524bd;
+      }
+      #bearing {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 18vmin;
+        height: 18vmin;
+        pointer-events: none;
+        filter: drop-shadow(0 1px 2px #000);
+      }
       #reduce {
         color: #efbaff !important;
       }
@@ -872,6 +889,7 @@
       <div id="ping"></div>
       <div id="supplies">
         <button id="bag">SAC</button><button id="lamp">LAMPE</button
+        ><button id="lure" aria-label="Lancer une douille">LEURRE</button
         ><button id="reduce" hidden>RÉDUIRE</button>
       </div>
       <div id="wound"></div>
@@ -907,6 +925,17 @@
       ><button id="pause" aria-label="Pause">II</button>
       <div class="stick" id="move"><i></i><b>MARCHER</b></div>
       <div id="dot"></div>
+      <svg
+        id="bearing"
+        viewBox="0 0 100 100"
+        aria-hidden="true"
+        style="opacity: 0"
+      >
+        <path
+          d="M25 14 Q50 -3 75 14 Q50 4 25 14 M45 6 L50 0 L55 6Z"
+          fill="currentColor"
+        />
+      </svg>
       <button id="fireLeft" aria-label="Tirer"></button>
       <button id="fire" aria-label="Tirer"></button>
       <div class="stick" id="look"><i></i></div>

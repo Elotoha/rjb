@@ -644,7 +644,7 @@ export const sound = {
       step(listener, low);
     }
   },
-  update(hp, seen, guards) {
+  update(hp, seen, guards, suspicion = 0) {
     if (!bank) return;
     const now = ctx.currentTime;
     if (seen !== danger || (duckUntil && now >= duckUntil)) {
@@ -671,13 +671,33 @@ export const sound = {
         Math.random() - 0.5,
       );
     }
-    if (hp <= 2 && now > nextPulse) {
+    if (hp > 2 && suspicion > 0.16 && !seen && now > nextPulse) {
+      nextPulse = now + 1.02 - 0.49 * suspicion;
+      play("pulse", 0.055 + 0.145 * suspicion, null, 0.87 + 0.27 * suspicion);
+    }
+    if (hp > 0 && hp <= 2 && now > nextPulse) {
       nextPulse = now + (hp === 1 ? 0.59 : 0.77);
       play("pulse", hp === 1 ? 0.29 : 0.18);
     }
   },
   ready(b) {
     return bank && (typeof b.type !== "number" || calls);
+  },
+  distraction(e) {
+    if (e.kind === "toss") {
+      play(pick("cloth"), 0.28, e, 1.3);
+      play("click1", 0.18, e, 1.15, 0.06);
+    } else if (e.kind === "clink") {
+      for (const [delay, gain, pitch] of [
+        [0, 1.15, 1],
+        [0.14, 0.72, 1.17],
+        [0.225, 0.4, 1.28],
+      ])
+        play(pick("brass"), gain, e, pitch, delay);
+    } else {
+      play("radioDead", 0.44, e, 1.19, 0, "voice");
+      radio(6, e);
+    }
   },
   presence(b) {
     if (b.type === 1 && wildlife) {

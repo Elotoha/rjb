@@ -1107,6 +1107,83 @@ function swing(s, i, open) {
   s.doors[i] = Number(open);
   emit(s, "hinge", door);
 }
+// Throw a loose casing. A downward aim shortens the throw. Stop on the
+// near side of a wall so a closed door can never deliver a lure behind it.
+function toss(s, p) {
+  if (p.tiny || p.lureAt > s.t) return;
+  const dx = sin(p.a),
+    dz = -cos(p.a);
+  const reach =
+    p.pitch > 0 ? min(9, (p.low ? 1 : 1.55) / Math.tan(p.pitch)) : 9;
+  const d = max(0, ray(s, p, dx, dz, reach) - 0.12);
+  const pending = (s.casings ??= []);
+  pending.push({ x: p.x, z: p.z, f: p.f, dx, dz, d, at: s.t + 0.12 + d / 18 });
+  p.lureAt = s.t + 12;
+  emit(s, "toss", p);
+}
+function landCasings(s) {
+  const pending = s.casings;
+  if (!pending?.length) return;
+  for (let i = pending.length - 1; i >= 0; i--) {
+    const t = pending[i];
+    if (t.at > s.t) continue;
+    pending.splice(i, 1);
+    const d = max(0, ray(s, t, t.dx, t.dz, t.d + 0.12) - 0.12);
+    const point = { x: t.x + t.dx * d, z: t.z + t.dz * d, f: t.f };
+    emit(s, "clink", point);
+    for (const g of s.bots) {
+      if (
+        !g.hp ||
+        !g.weapon ||
+        g.trip ||
+        g.alert ||
+        g.watch ||
+        dist(g, point) > 10
+      )
+        continue;
+      if (
+        g.noise?.until > s.t &&
+        ["shot", "body", "help"].includes(g.noise.reason)
+      )
+        continue;
+      if (dist(g, point) > (unobstructed(s, g, point) ? 10 : 3.5)) continue;
+      investigate(s, g, "casing", point, "lure");
+      delete g.song;
+    }
+  }
+}
+// Discovery is persistent. Only a witness with a clear view can start a
+// local radio call. Nobody learns the attacker's ID or current position.
+function reportBodies(s) {
+  if (s.nextScan > s.t) return;
+  s.nextScan = s.t + 0.25;
+  const guards = s.bots.filter((b) => b.hp && b.weapon && !b.trip);
+  for (const body of s.bots) {
+    if (
+      body.hp ||
+      body.reported ||
+      !["guard", "elite", "vip"].includes(body.type)
+    )
+      continue;
+    const point = { x: body.x, z: body.z, f: body.f, spotY: 0.18 };
+    const witness = guards.find(
+      (g) =>
+        !g.alert &&
+        !g.watch &&
+        dist(g, body) < 8 &&
+        cos(atan2(body.x - g.x, g.z - body.z) - g.a) > cos(sightAngle(g)) &&
+        unobstructed(s, g, point),
+    );
+    if (!witness) continue;
+    body.reported = true;
+    emit(s, "report", witness);
+    for (const g of guards) {
+      if (g.alert || g.watch || dist(g, witness) > 13) continue;
+      investigate(s, g, "body", point, "body");
+      delete g.song;
+    }
+  }
+}
 function use(s, p, key) {
   if (p.reload || p.burst || (p.trip && !(p.trip.stairs && key === "swap")))
     return;
@@ -1117,6 +1194,7 @@ function use(s, p, key) {
     return;
   }
   const inv = p.inventory;
+  if (key === "lure") return toss(s, p);
   if (key === "reduce" && inv[0]?.k === 5 && inv[0].n && !p.tiny && p.cd <= 0) {
     inv[0].n--;
     p.tiny = tinyDuration;
@@ -1439,7 +1517,10 @@ function shoot(s, p) {
     emit(s, "stab", p);
     if (p.trip || p.tiny) return;
     const victim = knifeTarget(s, p);
-    if (victim) damage(s, victim, victim.hp + (victim.armor || 0), p, true);
+    if (victim) {
+      damage(s, victim, victim.hp + (victim.armor || 0), p, true);
+      if (!victim.hp) p.stealthKills = (p.stealthKills || 0) + 1;
+    }
     return;
   }
   w.n--;
@@ -1759,6 +1840,9 @@ function observe(s, b, players, dt) {
   }
   for (const id of Object.keys(attention))
     if (!s.players[id]) delete attention[id];
+  if (found && b.aimingAt !== found.id && !(found.spottedUntil > s.t))
+    found.detections = (found.detections || 0) + 1;
+  if (found) found.spottedUntil = s.t + 4;
   b.watch = focus?.p.id;
   b.cue = b.noise?.until > s.t ? b.noise.reason : undefined;
   return found;
@@ -2443,6 +2527,8 @@ export function step(s, inputs, dt) {
       );
       if (killer) damage(s, b, 100, killer);
     }
+  landCasings(s);
+  reportBodies(s);
   for (const p of players) p.lightSpot = lightSpot(s, p);
   // Enable local fights on first visit, then keep them alive even after the player leaves.
   for (const p of players) if (p.f) s.activeFloors[p.f] = true;
