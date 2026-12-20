@@ -5,14 +5,49 @@ import { ray, sightStart, sightRange, sightAngle } from "./sim.js";
 const segments = 40,
   stride = (segments + 1) * 6;
 const palette = ["#68dec6", "#ffbc49", "#ff573e"];
+export const torchColor = "#ffe1aa";
 export function vision() {
+  // Local coordinates keep the falloff independent of walls clipping the beam.
+  const torch = new T.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: T.DoubleSide,
+    blending: T.AdditiveBlending,
+    uniforms: { tint: { value: new T.Color(torchColor) } },
+    vertexShader: `
+      varying vec2 beam;
+      void main(){
+        beam=uv;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      }`,
+    fragmentShader: `
+      uniform vec3 tint;
+      varying vec2 beam;
+      void main(){
+        float d=length(beam);
+        float side=abs(beam.x)/max(.001,d);
+        float edge=1.-smoothstep(.72,1.,side);
+        float core=exp(-6.*side*side);
+        float light=(.13+.28*core)*edge*(1.-smoothstep(.42,1.04,d));
+        gl_FragColor=vec4(tint,light);
+        #include <colorspace_fragment>
+      }`,
+  });
+  torch.forceSinglePass = true;
   const fans = [];
   let stamp = -1,
-    previous;
+    previous,
+    previousMode,
+    previousMap,
+    active = 0;
   function allocate() {
     const geometry = new T.BufferGeometry(),
       points = new Float32Array(stride);
     geometry.setAttribute("position", new T.BufferAttribute(points, 3));
+    geometry.setAttribute(
+      "uv",
+      new T.BufferAttribute(new Float32Array((segments + 1) * 4), 2),
+    );
     geometry.setIndex(new T.BufferAttribute(new Uint16Array(segments * 6), 1));
     const mesh = new T.Mesh(
       geometry,
@@ -40,17 +75,26 @@ export function vision() {
     outline.geometry.setIndex(
       new T.BufferAttribute(new Uint16Array(segments * 8), 1),
     );
-    const fan = { mesh, points, outline, runs: [] };
+    const fan = { detailed: mesh.material, mesh, points, outline, runs: [] };
     fans.push(fan);
     return fan;
   }
   return {
-    update(state, p, time, parent) {
-      if (time - stamp < 0.062 && time >= stamp && previous === parent) return;
+    update(state, p, time, parent, mode = 0, map = true) {
+      if (
+        time - stamp < 0.062 &&
+        time >= stamp &&
+        previous === parent &&
+        mode === previousMode &&
+        map === previousMap
+      )
+        return;
       previous = parent;
+      previousMode = mode;
+      previousMap = map;
       stamp = time;
       let count = 0;
-      if (!p.trip)
+      if (!p.trip && (mode !== 2 || map))
         for (const b of state.bots) {
           if (
             !b.hp ||
@@ -71,9 +115,11 @@ export function vision() {
           fan.color = palette[tint];
           fan.b = b;
           fan.outline.material.color.set(fan.color);
-          mesh.material.color.set(fan.color);
-          mesh.material.opacity = [0.145, 0.24, 0.31][tint];
-          mesh.visible = true;
+          fan.detailed.color.set(fan.color);
+          fan.detailed.opacity = [0.145, 0.24, 0.31][tint];
+          mesh.visible = mode !== 2;
+          mesh.material = mode === 1 ? torch : fan.detailed;
+          fan.outline.visible = mode === 0;
           const angle = sightAngle(b),
             range = sightRange(b, p);
 
@@ -82,7 +128,8 @@ export function vision() {
           let first = -1,
             tri = 0,
             edge = 0;
-          const last = segments * 2 + 1;
+          const last = segments * 2 + 1,
+            geometryUV = mesh.geometry.attributes.uv;
           for (let i = 0; i <= segments; i++) {
             const a = b.a - angle + (2 * angle * i) / segments,
               x = Math.sin(a),
@@ -91,6 +138,22 @@ export function vision() {
             const near = sightStart(b, p, x, z);
             if (near < r) {
               if (first < 0) first = i;
+              if (mode === 1) {
+                const u = Math.sin(a - b.a);
+                // Normalize angular width without distorting radial distance.
+                const lateral = u / Math.sin(angle),
+                  forward = Math.sqrt(Math.max(0, 1 - lateral * lateral));
+                geometryUV.setXY(
+                  i,
+                  (lateral * r) / range,
+                  (forward * r) / range,
+                );
+                geometryUV.setXY(
+                  last - i,
+                  (lateral * near) / range,
+                  (forward * near) / range,
+                );
+              }
               points.set([b.x + x * r, 0.091, b.z + z * r], i * 3);
               points.set(
                 [b.x + x * near, 0.091, b.z + z * near],
@@ -119,17 +182,19 @@ export function vision() {
               first = -1;
             }
           }
+          if (mode === 1) geometryUV.needsUpdate = true;
           mesh.geometry.setDrawRange(0, tri);
           outline.geometry.setDrawRange(0, edge);
           mesh.geometry.index.needsUpdate =
             outline.geometry.index.needsUpdate = true;
           mesh.geometry.attributes.position.needsUpdate = true;
         }
+      active = map ? count : 0;
       for (let i = count; i < fans.length; i++) fans[i].mesh.visible = false;
     },
     draw(c, zoom) {
-      for (const { mesh, points, b, color, runs } of fans) {
-        if (!mesh.visible) continue;
+      for (let i = 0; i < active; i++) {
+        const { points, b, color, runs } = fans[i];
         c.fillStyle = color;
         c.strokeStyle = color;
         c.beginPath();

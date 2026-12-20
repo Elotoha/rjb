@@ -480,6 +480,9 @@
         color: white;
         padding: 1vmin;
       }
+      #choices select {
+        flex-shrink: 0;
+      }
       #choices input[type="checkbox"] {
         height: 5vmin;
       }
@@ -973,6 +976,21 @@
               <option value="2">Élevé</option>
             </select></label
           >
+          <label
+            >Cônes de vision des adversaires
+            <select id="cones">
+              <option value="0">Détaillé</option>
+              <option value="1">Torche</option>
+              <option value="2">Non</option>
+            </select>
+          </label>
+          <label
+            >Sur la minicarte
+            <select id="mapCones">
+              <option value="1">Activé</option>
+              <option value="0">Non</option>
+            </select>
+          </label>
           <label>Vibrations <input type="checkbox" id="haptic" /></label>
           <label>Économie batterie <input type="checkbox" id="eco" /></label>
           <label

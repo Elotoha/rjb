@@ -976,3 +976,59 @@ for (let level = 0; level < 3; level++) {
   assert(Number.isFinite(sim.exports.kg(p)));
 }
 console.log("Veille 3.3 OK");
+
+// Both displays share occlusion geometry but can be switched independently.
+{
+  const view = { exports: {} };
+  const bundle = buildSync({
+    entryPoints: ["awareness.js"],
+    bundle: true,
+    platform: "node",
+    write: false,
+  });
+  new Function("module", bundle.outputFiles[0].text)(view);
+  const fans = view.exports.vision(),
+    { s, p, b } = patrol31();
+  const parent = {
+    add(mesh) {
+      this.mesh = mesh;
+      mesh.parent = this;
+    },
+  };
+  let dots;
+  const canvas = {
+    arc() {
+      dots++;
+    },
+    beginPath() {},
+    closePath() {},
+    moveTo() {},
+    lineTo() {},
+    stroke() {},
+    fill() {},
+  };
+  for (const map of [true, false]) {
+    for (const mode of [0, 1, 2]) {
+      for (const [i, tint] of ["#68dec6", "#ffbc49", "#ff573e"].entries()) {
+        b.alert = i === 2;
+        b.cue = i === 1 ? "shot" : undefined;
+        fans.update(s, p, i, parent, mode, map);
+        dots = 0;
+        fans.draw(canvas, 1);
+        assert.equal(dots, Number(map));
+        if (map) assert.equal(canvas.fillStyle, tint);
+        assert.equal(parent.mesh.visible, mode !== 2);
+        if (mode === 1) assert(parent.mesh.material.isShaderMaterial);
+        if (mode !== 2)
+          assert.equal(parent.mesh.children[0].visible, mode === 0);
+      }
+    }
+  }
+  b.hp = 0;
+  fans.update(s, p, 4, parent, 1, true);
+  dots = 0;
+  fans.draw(canvas, 1);
+  assert.equal(dots, 0);
+  assert(!parent.mesh.visible);
+}
+console.log("Veille 3.4 OK");

@@ -1,5 +1,5 @@
 import { towers, towerZ, shell } from "./towers.js";
-import { vision } from "./awareness.js";
+import { vision, torchColor } from "./awareness.js";
 import { hamlets, building, litStreet } from "./village.js";
 import { streets } from "./streets.js";
 const fans = vision();
@@ -35,6 +35,7 @@ import {
   join,
   step as simulate,
   ray as trace,
+  sightStart,
   guns,
   context,
   exits,
@@ -55,6 +56,8 @@ const prefs = {
   precision: 85,
   difficulty: 1,
   graphics: -1,
+  cones: 1,
+  mapCones: 1,
   haptic: true,
   eco: false,
   sprint: true,
@@ -76,6 +79,7 @@ $("savePrefs").onclick = () => {
   } catch {}
   $("options").hidden = true;
   if (mode === "intro" && prefs.difficulty !== state.difficulty) load(index);
+  if (mode === "pause") panel("pause");
 };
 let pingAt = 0,
   pingMs = 0;
@@ -255,6 +259,75 @@ function batchRigid(node) {
   node.add(new T.Mesh(mergeGeometries(parts), combinedMaterial));
   parts.forEach((g) => g.dispose());
 }
+const torchLens = new T.MeshBasicMaterial({ color: torchColor });
+// A shared translucent shaft. Fade along its length and soften the silhouette.
+const beamShape = new T.CylinderGeometry(0.047, 0.79, 1, 24, 6, true).translate(
+  0,
+  -0.5,
+  0,
+);
+const beamMist = new T.ShaderMaterial({
+  transparent: true,
+  depthWrite: false,
+  blending: T.AdditiveBlending,
+  side: T.DoubleSide,
+  uniforms: { tint: { value: new T.Color(torchColor) } },
+  vertexShader: `
+    varying float density;
+    void main(){
+      vec4 v=modelViewMatrix*vec4(position,1.);
+      float facing=abs(dot(normalize(normalMatrix*normal),normalize(v.xyz)));
+      density=uv.y*uv.y*(.025+.15*facing);
+      gl_Position=projectionMatrix*v;
+    }`,
+  fragmentShader: `
+    varying float density;
+    uniform vec3 tint;
+    void main(){
+      gl_FragColor=vec4(tint,density);
+      #include <colorspace_fragment>
+    }`,
+});
+beamMist.forceSinglePass = true;
+function aimLamp(limb, b, p, scale, duck) {
+  const { arm, elbow, mist, flare } = limb;
+  arm.rotation.x = 1.14;
+  arm.rotation.z = 0;
+  elbow.rotation.x = 0.16 - 0.14 * duck;
+  const x = sin(b.a),
+    z = -cos(b.a),
+    dx = p.x - b.x,
+    dz = p.z - b.z;
+  const d = Math.hypot(dx, dz);
+  // Shorten the shaft before solid surfaces. The far end fades into the floor fan.
+  const length = clamp(
+    trace(state, b, x, z, 5.6, 0, false, {
+      eye: (b.y || 0) + 1.2 * scale,
+      slope: -0.28,
+    }) /
+      scale -
+      0.81,
+    0,
+    4.7 - duck * 1.5,
+  );
+  const radius = clamp(length / 4.7, 0.12, 1);
+  mist.scale.set(radius, length, radius);
+  mist.visible = length > 0.05;
+  const alignment = (dx * x + dz * z) / Math.max(0.001, d);
+  const clear =
+    alignment > 0.88 &&
+    length > 0.05 &&
+    d < 14 &&
+    !p.trip &&
+    sightStart(b, p, dx, dz) < 1 &&
+    trace(state, b, dx, dz, 1) >= 1;
+  const power = clear
+    ? clamp((alignment - 0.88) / 0.12, 0, 1) ** 3 * clamp((14 - d) / 6, 0, 1)
+    : 0;
+  flare.visible = power > 0.005;
+  flare.material.opacity = power * 1.18;
+  flare.scale.setScalar(1.1 + power * 2.7);
+}
 function agent(parent, guard = false, playerColor = null, elite = false) {
   const player = playerColor !== null;
   const trim = player ? playerColor : elite ? 0xd28346 : 0xb29969;
@@ -413,7 +486,38 @@ function agent(parent, guard = false, playerColor = null, elite = false) {
       part(elbow, 0, -0.399, -0.076, 0.084, 0.266, 0.093, 0x13181f);
       part(elbow, 0, -0.381, -0.073, 0.089, 0.215, 0.062, 0x52636c);
     }
-    limbs.push({ arm, leg, elbow, shin, s });
+    let torch, flare, mist;
+    if (guard && !player && s > 0) {
+      // The pistol points along the forearm's negative Y axis.
+      torch = group(elbow, 0, -0.426, 0.008);
+      part(torch, 0, 0, -0.04, 0.068, 0.134, 0.042, 0x15191e);
+      part(torch, 0, 0, 0, 0.082, 0.165, 0.082, 0x353c3e, tube);
+      part(torch, 0, -0.068, 0, 0.103, 0.057, 0.103, 0x867653, tube);
+      batchRigid(torch);
+      const lens = part(
+        torch,
+        0,
+        -0.099,
+        0,
+        0.086,
+        0.009,
+        0.086,
+        0xffffff,
+        tube,
+      );
+      lens.material = torchLens;
+      glow(torch, 0, -0.115, 0, 0.49, 0.49, torchColor, 0.98);
+      flare = glow(torch, 0, -0.13, 0, 1, 1, torchColor, 1);
+      // Glare is a lens effect, gated by line of sight in aimLamp.
+      flare.material.depthTest = false;
+      flare.renderOrder = 8;
+      mist = new T.Mesh(beamShape, beamMist);
+      mist.position.y = -0.105;
+      mist.castShadow = false;
+      torch.add(mist);
+      torch.visible = false;
+    }
+    limbs.push({ arm, leg, elbow, shin, s, torch, flare, mist });
     for (const node of [arm, leg, elbow, shin]) batchRigid(node);
   }
   batchRigid(body);
@@ -3373,7 +3477,7 @@ function model(b) {
   npc.vip = b.type === "vip";
   npc.root.position.set(b.x, b.y || 0, b.z);
   npc.body.traverse((o) => {
-    if (o.isMesh) o.castShadow = true;
+    if (o.isMesh && o.material !== beamMist) o.castShadow = true;
   });
   return npc;
 }
@@ -3389,7 +3493,7 @@ function actors(dt) {
         continue;
       n = model(b);
       n.root.traverse((m) => {
-        if (m.isMesh) m.castShadow = true;
+        if (m.isMesh && m.material !== beamMist) m.castShadow = true;
       });
       figures.set(b.id, n);
     }
@@ -3412,6 +3516,8 @@ function actors(dt) {
     q.x += dx * blend;
     q.z += dz * blend;
     q.y = onSteps ? q.z * 0.5 : b.y || 0;
+    const torchArm = n.limbs?.find((l) => l.torch);
+    if (torchArm) torchArm.torch.visible = !!b.hp && prefs.cones === 1;
     if (!b.hp) {
       n.fall = Math.min(1, (n.fall || 0) + dt * 1.48);
       if (b.type === 3) {
@@ -3469,10 +3575,12 @@ function actors(dt) {
     } else {
       n.aim = b.alert ? 1 : 0;
       walk(n, Math.hypot(dx, dz) * blend, dt);
+
       if (!b.inventory && !n.vip) {
         n.duck =
           (n.duck || 0) +
           (Number(!!b.low) - (n.duck || 0)) * Math.min(1, dt * 11);
+        if (torchArm?.torch.visible) aimLamp(torchArm, b, p, scale, n.duck);
         n.body.position.y -= 0.43 * n.duck;
         n.body.rotation.x = 0.14 * n.duck;
         for (const { leg, shin } of n.limbs) {
@@ -3950,7 +4058,7 @@ function renderState(dt) {
     expanded = false;
     $("map").classList.remove("wide");
   }
-  fans.update(state, p, seconds, deck(p.f));
+  fans.update(state, p, seconds, deck(p.f), prefs.cones, !!prefs.mapCones);
   radar();
 }
 function tick(dt) {
@@ -4153,12 +4261,17 @@ function panel(screenMode) {
   const content = {
     intro: [
       "VEILLE",
-      "Quatre hommes en costume. Trois au village, un au bunker −4. Rejoins ensuite l’annexe.<br>Observe les cônes. Accroupis-toi, lampe éteinte. Touche le radar pour ouvrir le plan.",
+      "Quatre hommes en costume. Trois au village, un au bunker −4. Rejoins ensuite l’annexe.<br>Observe les gardes. Accroupis-toi, lampe éteinte. Touche le radar pour ouvrir le plan.",
       "INFILTRER　›",
     ],
     pause: [
       "PAUSE",
-      "Vert · regard. Ambre · soupçon. Rouge · alerte.<br>Un tir détourne le regard. La lumière sur un mur peut te trahir.",
+      (prefs.cones === 0
+        ? "Vert · regard. Ambre · soupçon. Rouge · alerte.<br>"
+        : prefs.cones === 1
+          ? "Les faisceaux indiquent le regard des gardes.<br>"
+          : "") +
+        "Un tir détourne le regard. La lumière sur un mur peut te trahir.",
       "REPRENDRE",
     ],
     caught: [
