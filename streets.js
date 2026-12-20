@@ -29,9 +29,9 @@ export function streets({
       }
   });
   cobbles.wrapS = cobbles.wrapT = T.RepeatWrapping;
-  cobbles.repeat.set(10, 8);
+  cobbles.repeat.set(10, 13);
   const street = new T.Mesh(
-    new T.PlaneGeometry(76, 58),
+    new T.PlaneGeometry(76, 94),
     new T.MeshPhongMaterial({
       map: cobbles,
       bumpMap: cobbles,
@@ -41,7 +41,7 @@ export function streets({
     }),
   );
   street.rotation.x = -Math.PI / 2;
-  street.position.set(0, -0.013, -13);
+  street.position.set(0, -0.013, -31);
   street.receiveShadow = true;
   stage.add(street);
   const roof = group(stage);
@@ -266,6 +266,152 @@ export function streets({
         b(u, 3.16, 5.44, 0.81, 0.3, 0.76, stone);
       }
   }
+  // Unlit north quarter. All wall, pier and pew footprints come from village.js.
+  const basalt = 0x47474a,
+    ash = 0x70685d,
+    iron = 0x232226;
+  for (const h of town.dark) {
+    const { x, z, w, d, k } = h,
+      height = k === 6 ? 8 : 4.7;
+    for (const [u, v, a, b] of h.shell) {
+      box(u, height / 2, v, a, height, b, basalt);
+      for (const y of [0.24, 3.54, height - 0.15])
+        box(u, y, v, a + 0.12, 0.26, b + 0.12, ash);
+    }
+    for (const side of [-1, 1]) {
+      box(
+        x,
+        height / 2 + 1.25,
+        z + (side * d) / 2,
+        2.25,
+        height - 2.5,
+        0.42,
+        basalt,
+      );
+      box(
+        x + (side * w) / 2,
+        height / 2 + 1.25,
+        z,
+        0.42,
+        height - 2.5,
+        2.25,
+        basalt,
+      );
+      for (let u = -w / 2 + 2; u < w / 2; u += 4) {
+        if (Math.abs(u) < 1.9) continue;
+        const v = z + side * (d / 2 + 0.24);
+        box(x + u, 2, v, 1.3, 2.23, 0.09, 0x10141b);
+        for (const y of [1.32, 2.12, 2.82])
+          flat(x + u, y, v + side * 0.08, 1.65, 0.18, 0.1, wood).rotation.z =
+            Math.sin(u + y) * 0.25;
+      }
+    }
+    box(x, height, z, w + 0.96, 0.34, d + 0.9, iron);
+    box(x, 0.008, z, w, 0.03, d, 0x343233);
+    if (k === 6) continue;
+    for (const s of [-1, 1])
+      flat(
+        x,
+        height + 1.07,
+        z + s * d * 0.25,
+        w + 1,
+        0.32,
+        d * 0.57,
+        slate,
+        s * 0.29,
+      );
+    if (k === 8)
+      for (let j = 0; j < 4; j++) {
+        const a = j * 1.571 + 0.34;
+        flat(
+          x + Math.cos(a) * 2,
+          5.6 + Math.sin(a) * 2,
+          z + d / 2 + 0.56,
+          4.2,
+          0.39,
+          0.2,
+          wood,
+        ).rotation.z = a;
+      }
+  }
+  for (const [x, z, w, d] of town.pillars) {
+    box(x, 4, z, w, 8, d, basalt);
+    for (const y of [0.22, 0.6, 4.65, 5, 7.3])
+      box(x, y, z, w + 0.33, 0.23, d + 0.33, ash);
+  }
+  for (const [x, z, w, d] of town.pews) {
+    box(x, 0.46, z, w, 0.18, d, wood);
+    box(x, 0.69, z + 0.22, w, 0.73, 0.11, wood);
+    for (const sign of [-1, 1])
+      box(x + sign * 1.21, 0.22, z, 0.23, 0.46, 0.54, iron);
+  }
+  for (const z of [-70, -65, -55, -50]) {
+    for (let i = 0; i < 18; i++) {
+      const a = (Math.PI * (i + 0.5)) / 18;
+      flat(
+        6 * Math.cos(a),
+        4.8 + 3.1 * Math.sin(a),
+        z,
+        1.15,
+        0.62,
+        1,
+        i % 2 ? ash : basalt,
+      ).rotation.z = Math.atan2(3.1 * Math.cos(a), -6 * Math.sin(a));
+    }
+  }
+  for (const sign of [-1, 1]) {
+    const x = sign * 10;
+    box(x, 10, -49, 5, 4, 5, basalt);
+    box(x, 12, -49, 5.5, 0.46, 5.5, ash);
+    for (const u of [-1, 1]) box(x + u, 10, -46.45, 1.14, 2.56, 0.16, iron);
+    for (let i = 0; i < 7; i++)
+      box(x, 12.4 + i * 0.52, -49, 5 - i * 0.7, 0.57, 5 - i * 0.7, slate);
+    for (const z of [-70, -65, -55, -50])
+      box(sign * 16.36, 3.37, z, 0.8, 6.74, 1.2, ash);
+  }
+  for (const z of [-45.72, -73.72]) {
+    box(0, 5.27, z, 3.08, 3.08, 0.12, iron);
+    for (let j = 0; j < 16; j++) {
+      const a = (j * Math.PI) / 8;
+      flat(
+        1.6 * Math.cos(a),
+        5.27 + 1.6 * Math.sin(a),
+        z + 0.11,
+        0.68,
+        0.26,
+        0.25,
+        ash,
+      ).rotation.z = a + Math.PI / 2;
+      if (j < 8) flat(0, 5.27, z + 0.09, 3, 0.081, 0.11, basalt).rotation.z = a;
+    }
+  }
+  box(0, 0.035, -60, 2.4, 0.016, 26, 0x481e23);
+  box(0, 9.3, -46, 0.33, 3.42, 0.39, iron);
+  box(0, 9.84, -46, 2.2, 0.29, 0.39, iron);
+  for (const x of [-10, 10])
+    placard(stage, x, 1.65, -39, "MONASTÈRE ↑", "#e7d4a9", 1);
+  // Twin hinged wooden doors. Only the two leaves move.
+  const doors = town.leaves.map(({ x, z, vertical, width }) => {
+    const jamb = group(stage, x, 0, z);
+    jamb.rotation.y = vertical ? Math.PI / 2 : 0;
+    for (const sign of [-1, 1])
+      part(jamb, (sign * width) / 2, 1.25, 0, 0.12, 2.5, 0.38, wood);
+    part(jamb, 0, 2.44, 0, width + 0.14, 0.12, 0.34, wood);
+    batchRigid(jamb);
+    const wings = [-1, 1].map((sign) => {
+      const wing = group(jamb, (sign * width) / 2, 0, 0),
+        u = (-sign * width) / 4;
+      part(wing, u, 1.2, 0, width / 2 - 0.022, 2.38, 0.104, 0x61452e);
+      for (let j = 1; j < 5; j++)
+        part(wing, u * j * 0.4, 1.2, 0, 0.016, 2.33, 0.115, 0x35241c);
+      for (const y of [0.35, 1.9])
+        part(wing, u, y, 0, width * 0.46, 0.11, 0.14, iron);
+      part(wing, u * 1.71, 1.1, 0, 0.12, 0.12, 0.23, brass);
+      batchRigid(wing);
+      return wing;
+    });
+    return { jamb, wings, x, z };
+  });
   batchRigid(roof);
   roof.children[0].castShadow = true;
   for (const [x, z, w, d] of town.cover) {
@@ -311,7 +457,18 @@ export function streets({
   });
   const lights = town.lanterns.concat(town.houses.map((h) => [h.x, h.z]));
   let flicker = 0;
-  return (p, time) => {
+  let last = 0;
+  return (p, time, opened = []) => {
+    const speed = Math.min(1, Math.max(0, time - last) * 4);
+    last = time;
+    doors.forEach(({ jamb, wings, x, z }, i) => {
+      jamb.visible = Math.hypot(p.x - x, p.z - z) < 36;
+      if (!jamb.visible) return;
+      wings.forEach((wing, j) => {
+        const delta = (opened[i] ? (j ? -1 : 1) * 1.57 : 0) - wing.rotation.y;
+        wing.rotation.y += Math.sign(delta) * Math.min(Math.abs(delta), speed);
+      });
+    });
     if (p.f) return;
     const range = ([x, z]) => (x - p.x) ** 2 + (z - p.z) ** 2;
     lights.sort((a, b) => range(a) - range(b));

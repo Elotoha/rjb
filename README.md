@@ -2,7 +2,17 @@
 
 Jeu d’infiltration 3D jouable hors ligne en français pour Android 8 ou plus récent. Utiliser une version à jour d’Android System WebView avec WebGL accéléré.
 
-[Télécharger Veille 3.4 pour Android](https://github.com/Elotoha/rjb/raw/main/downloads/Veille-3.4.apk)
+[Télécharger Veille 3.5 pour Android](https://github.com/Elotoha/rjb/raw/main/downloads/Veille-3.5.apk)
+
+## Le quartier nord
+
+Contournez l’annexe par une des deux rues et continuez au nord. Le monastère abandonné, l’hospice et le moulin sont plongés dans le noir. Les chauves-souris et les chiens peuvent désormais se trouver dans ces bâtiments. Le monastère est facultatif. Deux binômes patrouillent de part et d’autre de la nef.
+
+Approchez d’une porte en bois pour l’ouvrir ou la fermer. Les gardes peuvent l’ouvrir, et les cibles peuvent fuir par les portes en appelant au secours. Une porte fermée bloque le regard et le tir. En réseau, tous les joueurs partagent son état.
+
+Les gardes au fusil à pompe infligent davantage de dégâts de près. Chaque tir est suivi du mouvement de pompe. Le rechargement complet des cinq cartouches dure environ deux secondes. Les sentinelles blindées du monastère et du bunker portent une mitrailleuse et tirent par rafales de cinq balles.
+
+Les airs de patrouille se déclenchent au hasard à proximité d’un garde isolé et calme. Réglez le volume des voix dans le menu Son. Un soupçon local interrompt la mélodie.
 
 ## Cônes de vision des adversaires
 
@@ -47,7 +57,7 @@ Avec le Shrinker équipé, **Réduire** (X) consomme une charge. Passez sous les
 
 Le bunker D accueille 4, 6 ou 8 gardes supplémentaires avant la salle finale, selon la difficulté. Une sentinelle patrouille dans chacun des secteurs A, B, C et E. Dès la première visite d’un secteur, gardes et créatures peuvent s’affronter, même si vous repartez. Les coups de feu, cris et grognements permettent de suivre les combats à l’oreille.
 
-Les gardes éliminés laissent leur pistolet, leurs chargeurs restants et un gilet usé. Touchez le pictogramme de proximité ou ouvrez le sac pour choisir parmi les objets au sol. Une meilleure armure remplace celle que vous portez et laisse la précédente sur place.
+Les gardes éliminés laissent leur arme, leurs chargeurs restants et un gilet usé. Touchez le pictogramme de proximité ou ouvrez le sac pour choisir parmi les objets au sol. Une meilleure armure remplace celle que vous portez et laisse la précédente sur place.
 
 Le chien grogne avant de charger. Vous disposez de trois secondes avant la première morsure. Les nouveaux [sons animaliers et leurs licences](sound/CREDITS.txt) sont inclus dans le jeu.
 
@@ -57,7 +67,7 @@ Sur les marches, vous pouvez tirer vers les deux paliers, changer d’arme et re
 
 ## Mises à jour
 
-Installer la version 3.4 manuellement depuis la version 1.2 ou antérieure pour activer la vérification. À chaque ouverture, Veille consulte le numéro publié sur GitHub. Si une version plus récente est détectée, **Mettre à jour** ouvre le téléchargement dans le navigateur. Ouvrir ensuite l’APK téléchargé et confirmer la mise à jour dans Android. **Plus tard** ferme le jeu et la demande revient au prochain lancement.
+Installer la version 3.5 manuellement depuis la version 1.2 ou antérieure pour activer la vérification. À chaque ouverture, Veille consulte le numéro publié sur GitHub. Si une version plus récente est détectée, **Mettre à jour** ouvre le téléchargement dans le navigateur. Ouvrir ensuite l’APK téléchargé et confirmer la mise à jour dans Android. **Plus tard** ferme le jeu et la demande revient au prochain lancement.
 
 Sans réseau, le jeu démarre après un délai maximal de 4,5 secondes si aucune mise à jour obligatoire n’a déjà été détectée. Une version requise connue reste obligatoire même hors ligne.
 
@@ -132,9 +142,9 @@ La Villa des Pins est sous la pluie, le Domaine du Lac est plus lumineux et la R
 
 Les deux MP3, les illustrations vectorielles et les banques de bruitages sont embarqués. Les crédits et les informations sur les voix de synthèse figurent dans [les crédits sonores](sound/CREDITS.txt).
 
-## Construire la version 3.4
+## Construire la version 3.5
 
-Installer Java 21, Node.js avec npm, zip, les outils Android Build Tools 35.0.0 et la plateforme Android 35. Placer le compilateur Eclipse ECJ 3.48.0 sous `$SDK/ecj.jar`. Exécuter depuis la racine du dépôt en adaptant les chemins.
+Installer Java 21, Node.js avec npm, zip, les outils Android Build Tools 35.0.0 et la plateforme Android 35. Placer le compilateur Eclipse ECJ 3.58.0 sous `$SDK/ecj.jar`. Exécuter depuis la racine du dépôt en adaptant les chemins.
 
 ```sh
 export SDK=/workspace/sdk

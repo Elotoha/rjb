@@ -328,7 +328,13 @@ function aimLamp(limb, b, p, scale, duck) {
   flare.material.opacity = power * 1.18;
   flare.scale.setScalar(1.1 + power * 2.7);
 }
-function agent(parent, guard = false, playerColor = null, elite = false) {
+function agent(
+  parent,
+  guard = false,
+  playerColor = null,
+  elite = false,
+  loadout = 1,
+) {
   const player = playerColor !== null;
   const trim = player ? playerColor : elite ? 0xd28346 : 0xb29969;
   const root = group(parent),
@@ -422,6 +428,15 @@ function agent(parent, guard = false, playerColor = null, elite = false) {
     part(body, 0, 1.32, -0.187, 0.054, 0.28, 0.02, 0xc38946);
     part(body, -0.145, 1.33, -0.177, 0.074, 0.022, 0.025, 0xf8e4ba);
   }
+  if (loadout === 3) {
+    part(body, 0, 1.26, 0, 0.62, 0.56, 0.52, 0x263230, padded);
+    for (const y of [1.12, 1.26, 1.4])
+      part(body, 0, y, -0.254, 0.52, 0.11, 0.08, 0x4c554b);
+    part(head, 0, 0.11, 0, 0.442, 0.29, 0.45, 0x222b2c, padded);
+    part(head, 0, 0.022, -0.2, 0.36, 0.094, 0.069, 0x7d4725);
+    for (const sign of [-1, 1])
+      part(body, sign * 0.314, 1.46, 0, 0.247, 0.233, 0.38, 0x414838, padded);
+  }
   const limbs = [];
   for (const s of [-1, 1]) {
     part(head, 0.15 * s, 0, 0, 0.055, 0.098, 0.064, guard ? dark : skin, dome);
@@ -483,13 +498,34 @@ function agent(parent, guard = false, playerColor = null, elite = false) {
     part(elbow, 0, -0.265, 0, 0.137, 0.064, 0.142, dark);
     part(elbow, 0, -0.35, 0, 0.131, 0.178, 0.15, guard ? dark : skin, padded);
     if (guard && s > 0) {
+      if (loadout >= 2) {
+        part(
+          elbow,
+          0,
+          -0.565,
+          -0.084,
+          0.119,
+          0.45,
+          0.144,
+          loadout === 3 ? 0x344139 : 0x603e27,
+        );
+        part(elbow, 0, -0.833, -0.101, 0.075, 0.36, 0.072, 0x181b1e, tube);
+        if (loadout === 3)
+          part(elbow, 0, -0.559, 0.034, 0.177, 0.193, 0.196, 0x485144);
+        else part(elbow, 0, -0.782, -0.025, 0.105, 0.17, 0.078, 0x965c31);
+      }
       part(elbow, 0, -0.399, -0.076, 0.084, 0.266, 0.093, 0x13181f);
       part(elbow, 0, -0.381, -0.073, 0.089, 0.215, 0.062, 0x52636c);
     }
     let torch, flare, mist;
     if (guard && !player && s > 0) {
       // The pistol points along the forearm's negative Y axis.
-      torch = group(elbow, 0, -0.426, 0.008);
+      torch = group(
+        elbow,
+        0,
+        loadout >= 2 ? -0.827 : -0.426,
+        loadout >= 2 ? 0.053 : 0.008,
+      );
       part(torch, 0, 0, -0.04, 0.068, 0.134, 0.042, 0x15191e);
       part(torch, 0, 0, 0, 0.082, 0.165, 0.082, 0x353c3e, tube);
       part(torch, 0, -0.068, 0, 0.103, 0.057, 0.103, 0x867653, tube);
@@ -2597,10 +2633,11 @@ function dress() {
       sleeve,
       padded,
     ).rotation.set(1.02, 0, 0.65);
-    part(hand, -0.06, -0.061, -0.414, 0.133, 0.16, 0.17, glove, padded);
+    const grip = weapon === 2 ? actionPart : hand;
+    part(grip, -0.06, -0.061, -0.414, 0.133, 0.16, 0.17, glove, padded);
     for (let i = 0; i < 4; i++)
       part(
-        hand,
+        grip,
         -0.052,
         -0.017,
         -0.36 - i * 0.034,
@@ -2610,7 +2647,7 @@ function dress() {
         glove,
         padded,
       );
-    part(hand, -0.09, 0.009, -0.39, 0.047, 0.054, 0.126, glove, padded);
+    part(grip, -0.09, 0.009, -0.39, 0.047, 0.054, 0.126, glove, padded);
     if (weapon === 2) {
       barrel(hand, 0, 0.051, -0.576, 0.068, 0.62, iron);
       barrel(hand, 0, -0.021, -0.51, 0.055, 0.48, steel);
@@ -2764,6 +2801,7 @@ $("skin").onclick = () => {
     localStorage.tenue = styleIndex;
   } catch {}
 };
+let pumpTime = -10;
 let hp, reload, kick, hurt, hit, eyeY;
 let state,
   myId = "local",
@@ -3385,6 +3423,16 @@ function effects() {
       case "beam":
         traceBeam(e, me);
         break;
+      case "help":
+        sound.help(e);
+        if (Math.hypot(e.x - pos.x, e.z - pos.z) < 13) {
+          damageLabel = "« Au secours ! Aidez-moi ! »";
+          damageTime = 1.6;
+        }
+        break;
+      case "hinge":
+        sound.hinged(e);
+        break;
       case "cry":
         sound.cry(e);
         break;
@@ -3403,6 +3451,7 @@ function effects() {
         if (me) kick = 0.16;
         break;
       case "shot":
+        if (me && e.k === 2) pumpTime = seconds;
         if (me) kick = 0.16;
         if (e.k < 4)
           dread.shell(
@@ -3473,6 +3522,7 @@ function model(b) {
             ? Number.parseInt((b.color || "#79c7ce").slice(1), 16)
             : null,
           b.type === "elite",
+          b.loadout,
         );
   npc.vip = b.type === "vip";
   npc.root.position.set(b.x, b.y || 0, b.z);
@@ -3573,9 +3623,10 @@ function actors(dt) {
         sound.horror("claw", b);
       }
     } else {
-      n.aim = b.alert ? 1 : 0;
+      n.aim = b.alert || b.loadout >= 2 ? 1 : 0;
       walk(n, Math.hypot(dx, dz) * blend, dt);
 
+      if (b.fleeing) n.body.rotation.x = 0.22;
       if (!b.inventory && !n.vip) {
         n.duck =
           (n.duck || 0) +
@@ -3866,7 +3917,12 @@ function renderState(dt) {
     : alert
       ? "SOUPÇON " + Math.round(alert * 100) + " %"
       : cue
-        ? { shot: "TIR ENTENDU", light: "LUEUR", step: "BRUIT" }[cue]
+        ? {
+            help: "APPEL AU SECOURS",
+            shot: "TIR ENTENDU",
+            light: "LUEUR",
+            step: "BRUIT",
+          }[cue]
         : p.running
           ? "COURSE"
           : dread.lit
@@ -3953,11 +4009,16 @@ function renderState(dt) {
       c === "cache" ? { kind: "gun", gun: { k: 1 } } : state.items[+c.slice(4)];
     const button = $("use");
     const lift = c.startsWith("lift");
-    const icon = !lift && item.kind !== "generator";
+    const door = c.startsWith("door");
+    const icon = !door && !lift && item.kind !== "generator";
     button.classList.toggle("pickup", icon);
     if (!icon) {
       delete button.dataset.icon;
-      if (lift) {
+      if (door)
+        button.textContent = state.doors[+c.slice(4)]
+          ? "Fermer la porte"
+          : "Ouvrir la porte";
+      else if (lift) {
         const i = +c.slice(4),
           [, , a, b] = exits[i];
         button.textContent =
@@ -4002,11 +4063,13 @@ function renderState(dt) {
     (p.f
       ? "−" + p.f + "  " + "ABCDEFGHI"[p.f - 1] + " • " + sectors[p.f]
       : building(index, p)?.name ||
-        (Math.abs(p.x) > 12
-          ? p.x < 0
-            ? "Rue Haute"
-            : "Rue Basse"
-          : mission.name)) +
+        (p.z < -42
+          ? "Quartier nord"
+          : Math.abs(p.x) > 12
+            ? p.x < 0
+              ? "Rue Haute"
+              : "Rue Basse"
+            : mission.name)) +
     " • " +
     (state.mode === "solo" ? "SOLO" : Object.keys(state.players).length + "/6");
   const inside = Object.values(state.players).filter(atAnnex).length;
@@ -4124,19 +4187,21 @@ function radar() {
   c.setTransform(1, 0, 0, 1, 0, 0);
   c.clearRect(0, 0, 240, 300);
   const large = expanded && !p.f;
-  const scale = large ? 2.99 : 8.45;
+  const scale = large ? 2.96 : 8.45;
   c.setTransform(
     scale,
     0,
     0,
     scale,
     large ? 120 : 120 - p.x * scale,
-    large ? 190 : 150 - p.z * scale,
+    large ? 241 : 150 - p.z * scale,
   );
   if (!p.f) {
-    for (const h of hamlets[index].houses) {
+    for (const h of [...hamlets[index].houses, ...hamlets[index].dark]) {
       c.fillStyle = "#223842";
-      c.fillRect(h.x - 6, h.z - 5, 12, 10);
+      const w = h.w || 12,
+        d = h.d || 10;
+      c.fillRect(h.x - w / 2, h.z - d / 2, w, d);
     }
   }
   c.fillStyle = "#77939c";
@@ -4154,14 +4219,26 @@ function radar() {
   for (const item of state.items)
     if (item.kind === "pack" && p.f === item.f)
       c.fillRect(item.x - 1, item.z - 1, 2, 2);
+  if (!p.f)
+    hamlets[index].leaves.forEach(({ x, z, vertical }, i) => {
+      if (!state.doors?.[i]) {
+        c.fillStyle = "#b68750";
+        c.fillRect(
+          x - (vertical ? 0.14 : 1),
+          z - (vertical ? 1 : 0.14),
+          vertical ? 0.28 : 2,
+          vertical ? 2 : 0.28,
+        );
+      }
+    });
   fans.draw(c, scale);
   if (!p.f) {
     c.save();
     c.textAlign = "center";
     c.font = "bold " + (large ? 2.35 : 1.55) + "px monospace";
     c.fillStyle = "#ffe1aa";
-    for (const h of hamlets[index].houses)
-      c.fillText(h.name.toUpperCase(), h.x, h.z - 1, 11);
+    for (const h of [...hamlets[index].houses, ...hamlets[index].dark])
+      c.fillText(h.name.toUpperCase(), h.x, h.z - 1, h.k === 6 ? 26 : 11);
     if (large) {
       c.fillText("VILLA", 0, -4, 12);
       c.fillStyle = "#8afde1";
@@ -4186,16 +4263,17 @@ function drawHand() {
   eye.updateProjectionMatrix();
   const draw = Math.max(0, 1 - (seconds - drawAt) * 4.6);
   const k = (kick / 0.16) * [0.55, 0.8, 1.3, 0.52, 1.16, 0.41, 0.09, 1][weapon],
-    q = sin((pi * reload) / 1.35);
+    duration = weapon === 2 ? 2.08 : 1.35,
+    q = sin((pi * reload) / duration);
   actionPart.position.z =
     weapon < 2
       ? k * 0.049
       : weapon === 2
-        ? 0.105 * sin(pi * Math.min(1, (0.16 - kick) * 6.25))
+        ? 0.105 * sin(pi * clamp((seconds - pumpTime - 0.265) / 0.38, 0, 1))
         : weapon === 3
           ? k * 0.04
           : -q * 0.12;
-  const stroke = clamp((1.35 - reload) / 1.35, 0, 1);
+  const stroke = clamp((duration - reload) / duration, 0, 1);
   const pull = reload ? Math.min(1, stroke * 4, (1 - stroke) * 3.8) : 0;
   magazinePart.position.y = -pull * (weapon === 3 ? 0.24 : 0.167);
   magazinePart.position.x = -pull * 0.06;
@@ -4407,7 +4485,7 @@ function frame(now) {
   seconds += dt;
   if (window.playing) tick(dt);
   view();
-  updateStreet(self(), seconds);
+  updateStreet(self(), seconds, state.doors);
   if (!self().f) {
     moon.position.set(camera.position.x - 7, 15, camera.position.z - 9);
     moon.target.position.set(camera.position.x, 0, camera.position.z);

@@ -23,7 +23,9 @@ for (let i = 0; i < 3; i++) {
   wait(s, 1000);
   assert.equal(s.bots.length, count);
   assert(
-    s.bots.filter((b) => typeof b.type === "number").every((b) => b.f > 0),
+    s.bots
+      .filter((b) => typeof b.type === "number")
+      .every((b) => b.f > 0 || (b.den && b.type <= 1)),
   );
   assert(s.events.some((e) => e.kind === "door"));
   assert(
@@ -813,6 +815,7 @@ for (const level of [0, 1, 2]) {
   const s = world(level, "solo", 2),
     p = join(s, "a");
   // Both flanks, every occupied room, the stair and the annexe can be reached.
+  s.doors.fill(1);
   const queue = [[0, 12]],
     visited = new Set(["0,12"]);
   for (const [x, z] of queue)
@@ -828,12 +831,14 @@ for (const level of [0, 1, 2]) {
         visited.add(String(q));
         queue.push(q);
       }
-      assert(queue.length < 4900);
+      assert(queue.length < 7300);
     }
   for (const side of [-1, 1])
     for (const z of [5, -12, -30])
       assert(visited.has([25 * side, z].join(",")));
   assert(visited.has("0,-36") && visited.has("0,-9"));
+  for (const name of ["0,-60", "-26,-54", "26,-63", "0,-76"])
+    assert(visited.has(name), name);
   // Unlit, crouched approach to the alleys from the spawn point.
   for (let i = 0; i < 220; i++) play(s, { x: -1, z: 0, low: true });
   assert(p.x < -13);
@@ -1032,3 +1037,87 @@ console.log("Veille 3.3 OK");
   assert(!parent.mesh.visible);
 }
 console.log("Veille 3.4 OK");
+// The nave door blocks movement, sight and fire for both clients.
+for (let level = 0; level < 3; level++) {
+  const s = world(level, "coop"),
+    p = join(s, "a"),
+    q = join(s, "q");
+  Object.assign(p, { x: 0, z: -45, shield: 0 });
+  Object.assign(q, { x: 0, z: -47, shield: 0 });
+  assert.equal(s.bots.filter((b) => b.den).length, 4);
+  const pairs = s.bots.filter((b) => b.id.startsWith("abbey"));
+  assert.equal(pairs.length, 4);
+  assert(pairs.some((b) => b.weapon.k === 3 && b.armor >= 4));
+  const key = context(s, p);
+  assert(key.startsWith("door"));
+  assert.equal(context(s, q), key);
+  assert(ray(s, p, 0, -1, 2) < 1);
+  play(s, { fire: true });
+  assert.equal(q.hp, 5);
+  sim.exports.interact(s, p, key);
+  assert.equal(ray(s, p, 0, -1, 2), 2);
+  p.cd = 0;
+  play(s, { fire: true });
+  assert.equal(q.hp, 3);
+  q.z = -46;
+  sim.exports.interact(s, p, key);
+  assert.equal(ray(s, p, 0, -1, 2), 2);
+  q.z = -47;
+  sim.exports.interact(s, q, key);
+  assert(ray(s, p, 0, -1, 2) < 1);
+  wait(s, 80);
+  assert(s.bots.find((b) => b.id === "sexton").x > -16);
+  for (const side of [-1, 1]) {
+    const [a, b] = pairs.filter((b) => Math.sign(b.x) === side);
+    assert(Math.hypot(a.x - b.x, a.z - b.z) < 2);
+  }
+}
+{
+  const s = world(0, "solo"),
+    p = join(s, "a"),
+    b = s.bots.find((b) => b.f === 0 && b.type === "vip");
+  s.bots = [b];
+  Object.assign(b, { x: 0, z: -47, a: Math.PI, wait: 2 });
+  Object.assign(p, { x: 0, z: -45 });
+  wait(s, 1);
+  assert(!b.fleeing);
+  sim.exports.interact(s, p, context(s, p));
+  wait(s, 20);
+  assert(b.fleeing && b.z < -49);
+  assert.equal(s.events.filter((e) => e.kind === "help").length, 1);
+}
+{
+  const s = world(0, "solo"),
+    p = join(s, "a"),
+    b = s.bots.find((b) => b.loadout === 3 && !b.f);
+  s.bots = [b];
+  Object.assign(p, { x: b.x, z: b.z + 4, shield: 60 });
+  b.attention = { a: 1 };
+  b.a = Math.PI;
+  wait(s, 20);
+  assert.equal(b.weapon.n, 31);
+  p.inventory = [{ k: 2, n: 1 }];
+  p.mags = [2];
+  play(s, { fire: true });
+  assert(p.reload > 2);
+  assert(b.armor === 0 && b.hp === 5);
+  wait(s, 54);
+  assert.equal(p.inventory[0].n, 5);
+  assert(!p.mags.length);
+}
+{
+  const { s, b } = patrol31();
+  b.wait = 10;
+  b.a = 0;
+  s.players.a.x = -6;
+  s.bots.push({
+    ...b,
+    id: "distant",
+    x: 26,
+    z: -54,
+    noise: { until: 10, x: 26, z: -54, reason: "shot" },
+  });
+  for (let i = 0; i < 165 && !b.song; i++) wait(s, 1);
+  assert(b.song);
+}
+console.log("Veille 3.5 OK");

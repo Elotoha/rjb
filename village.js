@@ -22,12 +22,12 @@ export const hamlets = orders.map((order, level) => {
     cover = [],
     lanterns = [],
     boundary = [
-      [0, -42, 76, 1],
+      [0, -78, 76, 1],
       [0, 15.5, 76, 1],
     ],
     solids = [];
   for (const side of [-1, 1]) {
-    boundary.push([side * 37.5, -13, 1, 58]);
+    boundary.push([side * 37.5, -31, 1, 94]);
     // Four breaks in the old garden wall on either side.
     for (const [a, b] of [
       [-42, -38],
@@ -89,13 +89,69 @@ export const hamlets = orders.map((order, level) => {
       });
     }
   }
-  return { houses, boundary, cover, lanterns, solids };
+  // North of the annexe, two ruined outbuildings flank a long nave.
+  const dark = [
+    { name: "Monastère", x: 0, z: -60, w: 32, d: 28, k: 6, side: 1 },
+    { name: "Hospice", x: -26, z: -54, w: 13, d: 14, k: 7, side: -1 },
+    { name: "Moulin", x: 26, z: -63, w: 13, d: 16, k: 8, side: 1 },
+  ];
+  const leaves = [];
+  function door(x, z, vertical = false, width = 2.2) {
+    leaves.push({
+      x,
+      z,
+      vertical,
+      width,
+      f: 0,
+      rect: [x, z, vertical ? 0.15 : width, vertical ? width : 0.15],
+    });
+  }
+  door([0, 6, -6][level], 1, false, 2);
+  door(0, -30, false, 3);
+  for (const h of [...houses, ...dark]) {
+    const a = (h.w || 12) / 2,
+      b = (h.d || 10) / 2;
+    h.shell = [];
+    for (const sign of [-1, 1]) {
+      door(h.x, h.z + b * sign);
+      door(h.x + a * sign, h.z, true);
+      if (h.k < 6) continue;
+      for (const end of [-1, 1]) {
+        h.shell.push(
+          [h.x + (end * (a + 1.1)) / 2, h.z + sign * b, a - 1.1, 0.42],
+          [h.x + sign * a, h.z + (end * (b + 1.1)) / 2, 0.42, b - 1.1],
+        );
+      }
+    }
+    if (h.k >= 6) solids.push(...h.shell);
+  }
+  const pillars = [],
+    pews = [];
+  for (const side of [-1, 1]) {
+    for (const z of [-70, -65, -55, -50]) pillars.push([side * 6, z, 1.1, 1.1]);
+    for (const z of [-67, -64, -56, -53]) pews.push([side * 3.4, z, 3, 0.54]);
+    for (const z of [-68, -52]) pillars.push([side * 11, z, 0.55, 10]);
+  }
+  solids.push(...pillars, ...pews);
+  return {
+    houses,
+    dark,
+    leaves,
+    pillars,
+    pews,
+    boundary,
+    cover,
+    lanterns,
+    solids,
+  };
 });
 export function building(level, p) {
   return (
     !p.f &&
-    hamlets[level].houses.find(
-      (h) => Math.abs(p.x - h.x) < 6 && Math.abs(p.z - h.z) < 5,
+    (p.z < -42 ? hamlets[level].dark : hamlets[level].houses).find(
+      (h) =>
+        Math.abs(p.x - h.x) < (h.w || 12) / 2 &&
+        Math.abs(p.z - h.z) < (h.d || 10) / 2,
     )
   );
 }

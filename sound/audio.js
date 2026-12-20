@@ -1,3 +1,6 @@
+import abbeyBytes from "./abbey.ogg";
+import abbeyCues from "./abbey.json";
+let abbey;
 import patrolBytes from "./patrol.ogg";
 import patrolCues from "./patrol.json";
 let patrolBank, performanceCue;
@@ -203,6 +206,10 @@ function unlock() {
     echo.connect(delay).connect(wall).connect(buses.fx);
     wall.connect(feedback).connect(delay);
     ctx
+      .decodeAudioData(abbeyBytes.buffer.slice(0))
+      .then((b) => (abbey = b))
+      .catch(() => ($("soundError").hidden = false));
+    ctx
       .decodeAudioData(patrolBytes.buffer.slice(0))
       .then((b) => (patrolBank = b))
       .catch(() => ($("soundError").hidden = false));
@@ -262,6 +269,8 @@ function play(
   side = 0,
 ) {
   if (!bank || hidden || !levels[channel]) return;
+  const extra = abbeyCues[name];
+  if (extra && !abbey) return;
   const patrol = patrolCues[name];
   if (patrol && !patrolBank) return;
   const streetCue = streetCues[name];
@@ -273,21 +282,23 @@ function play(
   if (effect && !combat) return;
   if (animal && !wildlife) return;
   const [start, duration] =
-    patrol || streetCue || newCue || effect || animal || cues[name];
+    extra || patrol || streetCue || newCue || effect || animal || cues[name];
   const src = ctx.createBufferSource(),
     gain = ctx.createGain(),
     pan = ctx.createStereoPanner();
-  src.buffer = patrol
-    ? patrolBank
-    : streetCue
-      ? townBank
-      : newCue
-        ? library
-        : effect
-          ? combat
-          : animal
-            ? wildlife
-            : bank;
+  src.buffer = extra
+    ? abbey
+    : patrol
+      ? patrolBank
+      : streetCue
+        ? townBank
+        : newCue
+          ? library
+          : effect
+            ? combat
+            : animal
+              ? wildlife
+              : bank;
   src.playbackRate.value = rate * pitchFactor(p);
   let node = src;
   if (p) {
@@ -392,24 +403,34 @@ export const sound = {
     if (!bank || !playing || hidden) return;
     const now = ctx.currentTime;
     mini = sizeOf(p);
-    const singer = bots.find((b) => b.song && b.f === p.f && !p.trip && b.hp);
-    if (performanceCue?.song !== singer?.song.start || !singer) {
+    const singer = bots
+      .filter((b) => b.song && b.f === p.f && !p.trip && b.hp)
+      .sort(
+        (a, b) =>
+          Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z),
+      )[0];
+    if (
+      performanceCue?.song !== singer?.song.start ||
+      performanceCue?.id !== singer?.id ||
+      !singer
+    ) {
       stopTune();
       if (singer && patrolBank) {
-        const track = play(singer.song.cue, 0.33, singer, 1, 0, "voice");
-        if (track) performanceCue = { ...track, song: singer.song.start };
+        const track = play(singer.song.cue, 0.7, singer, 1, 0, "voice");
+        if (track)
+          performanceCue = { ...track, id: singer.id, song: singer.song.start };
       }
     }
     if (performanceCue && singer) {
       const info = locate(singer);
       performanceCue.pan.pan.setTargetAtTime(info.pan, now, 0.06);
       performanceCue.gain.gain.setTargetAtTime(
-        0.32 * (info.wall ? 0.28 : 1) * clamp((14 - info.distance) / 10, 0, 1),
+        0.68 * (info.wall ? 0.42 : 1) * clamp((16 - info.distance) / 10, 0, 1),
         now,
         0.06,
       );
     }
-    if (!p.f && !p.trip && Math.abs(p.x) > 12) {
+    if (!p.f && !p.trip && (Math.abs(p.x) > 12 || p.z < -42)) {
       const h = building(mission.id, p),
         town = hamlets[mission.id];
       if (now > nextChime) {
@@ -423,7 +444,14 @@ export const sound = {
         const cue = ["knock", "hinge", "radioDead", "flock", "gasp", "scrape"][
           h.k
         ];
-        play(cue, 0.57, origin, 0.79, 0.42 + Math.random() * 0.95, "weather");
+        play(
+          cue || "hinge",
+          0.57,
+          origin,
+          0.79,
+          0.42 + Math.random() * 0.95,
+          "weather",
+        );
         if (h.k === 2) play("radio6", 0.39, origin, 0.79, 1.07, "voice");
       }
       lastHouse = h ? h.k : -1;
@@ -714,7 +742,27 @@ export const sound = {
     play("pulse", 0.61, null, 0.68, 0.28);
     play("fall", 0.55, null, 0.66);
   },
+  help(p) {
+    play("newhelp35", 1.14, p, 0.88 + Math.random() * 0.065, 0, "voice");
+  },
+  hinged(p) {
+    play("hinge", 0.4, p, 1.17);
+    play("knock", 0.25, p, 0.88, 0.29);
+  },
   weapon(k, p) {
+    if (abbey && k >= 1 && k <= 3) {
+      play(
+        ["", "newpistol", "newshotgun", "newmg"][k],
+        k === 3 ? 0.79 : 1.04,
+        p,
+        0.94 + Math.random() * 0.09,
+      );
+      if (k === 2) {
+        play("rack0", 0.64, p, 0.98, 0.29);
+        play("rack1", 0.75, p, 1.13, 0.495);
+      }
+      return;
+    }
     if (k === 5) {
       if (!p) {
         tone(1910, 128, 0.29, 0.26);
@@ -926,6 +974,13 @@ export const sound = {
     );
   },
   reload(i, k, p = null) {
+    if (k === 2 && abbey) {
+      if (i)
+        for (const t of [0.72, 0.97, 1.22, 1.47, 1.72])
+          play("rack2", 0.46, p, 1.23, t);
+      else play("rack1", 0.6, p);
+      return;
+    }
     const rate = [1.17, 1, 0.84, 0.64, 0.73][k] ?? 1;
     play("click" + i, 0.48, p, rate, p ? 0.36 : 0, "fx", 0.21);
     if (i) {

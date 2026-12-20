@@ -12,7 +12,7 @@ export const knife = 7;
 export const guns = [
   ["Silencieux", 10, 0.96, 1, 0.29],
   ["Pistolet", 8, 1, 2, 0.26],
-  ["Chasse", 5, 0.78, 2, 0.71],
+  ["Pompe", 5, 0.78, 2, 0.78],
   ["Mitrailleuse", 36, 0.73, 1, 0.47],
   ["Grenade", 3, 0.67, 5, 1.1],
   ["Shrinker", 6, 0.94, 0, 0.52],
@@ -200,6 +200,19 @@ export function ray(
   const ix = 1 / (dx || 1e-8),
     iz = 1 / (dz || 1e-8);
   if (shot && !p.f) maxD = towerHit(p, shot.eye, dx, shot.slope, dz, maxD);
+  if (!p.f && !ignoreDoors && s.doors) {
+    const leaves = hamlets[s.level].leaves;
+    for (let i = 0; i < leaves.length; i++) {
+      if (s.doors[i]) continue;
+      const [x, z, w, d] = leaves[i].rect;
+      const u = (x - p.x) * ix,
+        v = (z - p.z) * iz,
+        a = (w / 2 + r) * abs(ix),
+        b = (d / 2 + r) * abs(iz);
+      const t = max(0, u - a, v - b);
+      if (t < maxD && t <= min(u + a, v + b)) maxD = t;
+    }
+  }
   const blocks = p.f ? floorBlocks[p.f] : walls[s.level];
   const small = p.inventory && sizeOf(p) < 0.29;
   const first = (p.f - 1) * 3;
@@ -768,8 +781,123 @@ export function addKnives(s) {
   ])
     s.items.push({ uid: ++s.seq, f, x, z, kind: "gun", gun: gun(knife) });
 }
+function expandVillage(s) {
+  if (s.doors) return;
+  s.doors = hamlets[s.level].leaves.map((d) =>
+    Object.values(s.players).some((p) => dist(p, d) < 0.65) ? 1 : 0,
+  );
+  // Preserve casualties and equipment already dropped when upgrading a save.
+  const sentry = s.bots.find((b) => b.id === "vnorth-1" && b.weapon);
+  if (sentry) {
+    sentry.loadout = 2;
+    sentry.weapon = gun(2);
+  }
+  const veteran = [...s.bots]
+    .reverse()
+    .find((b) => b.f === 4 && b.weapon && b.type === "elite");
+  if (veteran) {
+    veteran.loadout = 3;
+    veteran.weapon = gun(3);
+    veteran.armor = 4;
+  }
+  const spawn = (id, path, k, type = "guard") => {
+    const [x, z] = path[0];
+    s.bots.push({
+      id,
+      path,
+      x,
+      z,
+      y: 0,
+      a: PI,
+      f: 0,
+      type,
+      goal: 1,
+      cd: 0,
+      wait: 0,
+      hp: k === 3 ? 5 : k === 2 ? 3 : type === 0 ? 1 : 2,
+      ...(k
+        ? { weapon: gun(k), clips: 2, loadout: k, armor: k === 3 ? 5 : 0 }
+        : { den: true }),
+    });
+  };
+  // Parallel lanes keep partners together in both directions.
+  for (const side of [-1, 1])
+    for (const offset of [0, 1.45]) {
+      const x = side * (7.8 + offset);
+      spawn(
+        "abbey" + side + "-" + offset,
+        [
+          [x, -70],
+          [x, -50],
+        ],
+        offset ? 1 : side === 1 ? 3 : 2,
+      );
+    }
+  spawn(
+    "porter",
+    [
+      [23, -54],
+      [29, -54],
+    ],
+    2,
+  );
+  spawn(
+    "sexton",
+    [
+      [-18, -60],
+      [-13, -60],
+    ],
+    1,
+  );
+  spawn(
+    "naveBat",
+    [
+      [0, -69],
+      [0, -62],
+    ],
+    null,
+    0,
+  );
+  spawn(
+    "cloisterDog",
+    [
+      [-14, -52],
+      [-14, -58],
+    ],
+    null,
+    1,
+  );
+  spawn(
+    "millDog",
+    [
+      [26, -67],
+      [26, -59],
+    ],
+    null,
+    1,
+  );
+  spawn(
+    "hospiceBat",
+    [
+      [-26, -54],
+      [-28, -55],
+    ],
+    null,
+    0,
+  );
+  for (const [x, z, kind] of [
+    [0, -72, "armor"],
+    [-26, -58, "med"],
+    [26, -63, "ammo"],
+    [0, -49, "med"],
+  ])
+    s.items.push({ uid: ++s.seq, f: 0, x, z, kind });
+}
 export function addVillage(s) {
-  if (s.village) return;
+  if (s.village) {
+    expandVillage(s);
+    return;
+  }
   s.village = true;
   const patrol = (id, path, isTarget = false) => {
     s.bots.push({
@@ -832,6 +960,7 @@ export function addVillage(s) {
       ]);
   }
   s.taken = false;
+  expandVillage(s);
 }
 const spawn = (p, s) => {
   const slot = p.slot;
@@ -909,6 +1038,14 @@ export function context(s, p) {
     ray(s, p, cache.x - p.x, cache.z - p.z, 1) >= 1
   )
     return "cache";
+  if (!p.f)
+    hamlets[s.level].leaves.forEach((door, i) => {
+      const d = dist(door, p);
+      if (d < best && ray(s, p, door.x - p.x, door.z - p.z, 1, 0, true) >= 1) {
+        best = d;
+        choice = "door" + i;
+      }
+    });
   return choice;
 }
 function emit(s, kind, p, k) {
@@ -946,6 +1083,22 @@ export function inReach(s, p, v) {
 export function interact(s, p, key) {
   if (!p.hp || p.trip || s.winner) return;
   use(s, p, key);
+}
+function swing(s, i, open) {
+  const door = hamlets[s.level].leaves[i];
+  if (
+    !open &&
+    [...s.bots, ...Object.values(s.players)].some(
+      (p) =>
+        p.hp &&
+        !p.f &&
+        abs(p.x - door.x) < door.rect[2] / 2 + 0.34 &&
+        abs(p.z - door.z) < door.rect[3] / 2 + 0.34,
+    )
+  )
+    return;
+  s.doors[i] = Number(open);
+  emit(s, "hinge", door);
 }
 function use(s, p, key) {
   if (p.reload || p.burst || (p.trip && !(p.trip.stairs && key === "swap")))
@@ -1020,12 +1173,16 @@ function use(s, p, key) {
     });
   }
   const pick = /^take(\d+)$/.exec(key);
-  const pinned = key === "cache" || /^lift[0-9]+$/.test(key);
+  const pinned = key === "cache" || /^(lift|door)[0-9]+$/.test(key);
   if (key !== "use" && !pick && !pinned) return;
   const idx = pick ? s.items.findIndex((v) => v.uid === Number(pick[1])) : -1;
   if (pick && (idx < 0 || !inReach(s, p, s.items[idx]))) return;
   const c = pick ? "item" + idx : context(s, p);
   if (pinned && c !== key) return;
+  if (c.startsWith("door")) {
+    const i = +c.slice(4);
+    return swing(s, i, !s.doors[i]);
+  }
   if (c.startsWith("lift")) {
     const i = +c.slice(4);
     if (locked(s, p, i)) return;
@@ -1104,11 +1261,11 @@ function damage(s, p, n, by, silent = false) {
     p.armor = Math.round((p.armor - blocked) * 100) / 100;
   }
   p.hp = max(0, Math.round((p.hp - n) * 100) / 100);
-  if (p.hp && p.weapon && by.inventory && n > 0) {
+  if (p.hp && p.weapon && by.inventory) {
     p.panic = { x: by.x, z: by.z, until: s.t + 3, left: 3 };
     p.low = true;
     p.alert = true;
-    p.cd = p.weapon.n ? 0.16 : max(0.16, p.cd);
+    p.cd = p.weapon.n && p.weapon.k !== 2 ? 0.16 : max(0.16, p.cd);
     investigate(s, p, by.id, by, "shot");
     delete p.song;
   }
@@ -1387,7 +1544,7 @@ function shoot(s, p) {
     } else if (distance < (k === 0 ? 2 : 11))
       b.noise = { source: p.id, x: source.x, z: source.z, until: s.t + 3 };
   }
-  if (!w.n && p.mags.includes(w.k)) p.reload = 1.35;
+  if (!w.n && p.mags.includes(w.k)) p.reload = w.k === 2 ? 2.08 : 1.35;
 }
 function audibleRange(s, guard, source, k) {
   const range = k === 0 ? 2 : k === 4 ? 22 : 17;
@@ -1598,7 +1755,7 @@ function suppress(s, b, dt, players, opposition) {
     return;
   }
   w.n--;
-  b.cd = --r.left ? 0.13 : 0.64;
+  b.cd = w.k === 2 ? 1.12 : --r.left ? 0.13 : 0.64;
   if (!r.left) r.left = 3;
   const dir = a + (Math.random() - 0.5) * 0.84,
     dx = sin(dir),
@@ -1649,9 +1806,69 @@ function suppress(s, b, dt, players, opposition) {
     )
       investigate(s, other, b.id, b, "shot");
 }
+function escape(s, b, dt, players) {
+  const threat = players.find(
+    (p) =>
+      p.hp &&
+      !p.trip &&
+      dist(p, b) < 10 &&
+      (dist(p, b) < 1.6 || cos(atan2(p.x - b.x, b.z - p.z) - b.a) > 0.46) &&
+      unobstructed(s, b, p),
+  );
+  if (threat) {
+    if (!(b.fleeUntil > s.t)) {
+      emit(s, "help", b);
+      for (const g of s.bots)
+        if (g.hp && g.weapon && dist(g, b) < 13 && !g.alert)
+          investigate(s, g, threat.id, b, "help");
+    }
+    b.fleeUntil = s.t + 6;
+    b.scare = { x: threat.x, z: threat.z };
+  }
+  b.fleeing = b.fleeUntil > s.t;
+  if (!b.fleeing) return false;
+  b.wait = 0;
+  b.via = null;
+  if (!(b.chooseAt > s.t)) {
+    b.chooseAt = s.t + 0.34;
+    let best = -Infinity;
+    for (let i = 0; i < 16; i++) {
+      const a = (i * PI) / 8,
+        x = sin(a),
+        z = -cos(a),
+        length = ray(s, b, x, z, 5, 0.32, true);
+      const score =
+        hypot(b.x + x * length - b.scare.x, b.z + z * length - b.scare.z) +
+        length * 0.83 +
+        cos(a - b.a) * 0.55;
+      if (score > best) {
+        best = score;
+        b.escapeAngle = a;
+      }
+    }
+  }
+  const x = sin(b.escapeAngle),
+    z = -cos(b.escapeAngle);
+  turn(b, b.x + x, b.z + z, dt * 3);
+  move(s, b, x * dt * 3.48 * sizeOf(b), z * dt * 3.48 * sizeOf(b));
+  return true;
+}
 function brain(s, b, dt, players, opposition) {
   if (!b.hp) return;
   if (b.trip) return transit(s, b, dt);
+  if (!b.f && (b.weapon || b.fleeing)) {
+    hamlets[s.level].leaves.forEach((d, i) => {
+      if (s.doors[i] || dist(d, b) > 1.24) return;
+      const dx = d.x - b.x,
+        dz = d.z - b.z;
+      if (
+        dx * sin(b.a) - dz * cos(b.a) > 0.25 &&
+        ray(s, b, dx, dz, 1, 0, true) >= 1
+      )
+        swing(s, i, true);
+    });
+  }
+  if (b.type === "vip" && escape(s, b, dt, players)) return;
   const monster = typeof b.type === "number",
     tower = b.type === "tower";
   b.cd -= dt;
@@ -1711,7 +1928,19 @@ function brain(s, b, dt, players, opposition) {
           ? dist(b, target) < 1.45
           : b.weapon?.n;
     if (b.cd <= 0 && canStrike) {
-      b.cd = b.type === 1 ? 1.75 : monster ? 1.25 : 1.1;
+      const k = b.weapon?.k;
+      if (k === 3) b.volley = ((b.volley || 0) + 1) % 5;
+      b.cd = monster
+        ? b.type === 1
+          ? 1.75
+          : 1.25
+        : k === 3
+          ? b.volley
+            ? 0.14
+            : 0.88
+          : k === 2
+            ? 1.33
+            : 0.83;
       if (b.weapon) {
         b.weapon.n--;
         if (!b.weapon.n && b.clips) {
@@ -1737,8 +1966,20 @@ function brain(s, b, dt, players, opposition) {
       if (b.weapon && !target.inventory) {
         target.noise = { source: b.id, x: b.x, z: b.z, until: s.t + 3 };
       }
-      if (monster || Math.random() < max(0.14, 0.42 - dist(b, target) * 0.025))
-        damage(s, target, monster && b.type >= 2 ? 2 : 1, b);
+      const distance = dist(b, target);
+      const chance =
+        k === 2
+          ? max(0.18, 0.85 - distance * 0.062)
+          : k === 3
+            ? max(0.19, 0.46 - distance * 0.021)
+            : max(0.17, 0.5 - distance * 0.027);
+      if (monster || Math.random() < chance)
+        damage(
+          s,
+          target,
+          monster && b.type >= 2 ? 2 : k === 2 ? (distance < 4 ? 3 : 2) : 1,
+          b,
+        );
       else if (target.inventory) emit(s, "miss", target);
     }
   }
@@ -1905,7 +2146,8 @@ function fireWeapon(s, p, input, dt) {
     input.fire = false;
     return;
   }
-  if (!w.n && p.mags.includes(w.k) && !p.reload) p.reload = 1.35;
+  if (!w.n && p.mags.includes(w.k) && !p.reload)
+    p.reload = w.k === 2 ? 2.08 : 1.35;
   if (p.reload > 0) {
     p.reload = max(0, p.reload - dt);
     if (!p.reload) {
@@ -1938,54 +2180,39 @@ function fireWeapon(s, p, input, dt) {
 // a tune: a hidden agent can listen without revealing their position.
 function patrolTunes(s, players) {
   const guards = s.bots.filter((b) => b.hp && b.weapon);
-  const busy = new Set();
-  for (const b of guards)
-    if (
-      b.alert ||
-      b.cue ||
-      b.noise?.until > s.t ||
-      Object.keys(b.attention || {}).length
-    )
-      busy.add(b.f);
+  // A distant investigation should not silence an entire village.
+  const quiet = (b) =>
+    !b.trip &&
+    !b.tiny &&
+    !b.alert &&
+    !b.cue &&
+    !(b.noise?.until > s.t) &&
+    !Object.keys(b.attention || {}).length &&
+    !guards.some((g) => g !== b && dist(g, b) < (g.alert ? 12 : 6));
   for (const b of s.bots)
-    if (
-      b.song &&
-      (!b.hp ||
-        busy.has(b.f) ||
-        b.trip ||
-        b.tiny ||
-        s.t - b.song.start > 3.5 ||
-        guards.some((g) => g !== b && dist(g, b) < 6))
-    )
+    if (b.song && (!b.hp || !quiet(b) || s.t - b.song.start > 3.5))
       delete b.song;
   s.nextTune ??= {};
   for (const f of new Set(
     players.filter((p) => p.hp && !p.trip).map((p) => p.f),
   )) {
-    if (busy.has(f)) {
-      s.nextTune[f] = max(s.nextTune[f] || 0, s.t + 8);
-      continue;
-    }
-    s.nextTune[f] ??= s.t + 6 + Math.random() * 5;
-    if (s.t < s.nextTune[f]) continue;
-    s.nextTune[f] = s.t + 2;
-    const alone = guards.filter(
+    const near = guards.filter(
       (g) =>
         g.f === f &&
-        !g.trip &&
-        !g.tiny &&
-        players.some((p) => dist(p, g) < 12) &&
-        !guards.some((other) => other !== g && dist(g, other) < 6),
+        players.some((p) => p.hp && !p.trip && dist(g, p) < 12) &&
+        quiet(g),
     );
-    if (!alone.length) continue;
-    const singer = alone[Math.floor(Math.random() * alone.length)];
+    if (!near.length || guards.some((g) => g.f === f && g.song)) continue;
+    s.nextTune[f] ??= s.t + 1 + Math.random() * 5;
+    if (s.t < s.nextTune[f]) continue;
+    const singer = near[Math.floor(Math.random() * near.length)];
     singer.song = {
       start: s.t,
       cue:
         (Math.random() < 0.54 ? "whistle" : "hum") +
         Math.floor(Math.random() * 4),
     };
-    s.nextTune[f] = s.t + 23 + Math.random() * 16;
+    s.nextTune[f] = s.t + 10 + Math.random() * 23;
   }
 }
 export function step(s, inputs, dt) {
