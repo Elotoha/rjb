@@ -1,4 +1,38 @@
 {
+  "down": [
+    "À terre, monsieur !",
+    "Couchez-vous ! Vite !",
+    "Baissez la tête !"
+  ],
+  "escort": [
+    "Suivez-moi ! Restez derrière moi !",
+    "On le sort de là !",
+    "Par ici, monsieur !"
+  ],
+  "flank": [
+    "Je fais le tour !",
+    "Je passe par derrière !"
+  ],
+  "hold": [
+    "Restez à couvert !",
+    "Ne bougez plus, monsieur !"
+  ],
+  "reroute": [
+    "Demi-tour ! C'est bloqué !",
+    "On change de chemin !"
+  ],
+  "screen": [
+    "Je vous couvre !",
+    "Restez derrière moi !"
+  ],
+  "replace": [
+    "Je prends le relais !",
+    "Je m'occupe de lui !"
+  ],
+  "crossfire": [
+    "Ils sont des deux côtés !",
+    "Attention, derrière nous !"
+  ],
   "body": [
     "Un homme à terre !",
     "Il bouge plus...",

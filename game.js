@@ -651,6 +651,19 @@ function turnToward(current, goal, dt, speed = 3.3) {
   const diff = Math.atan2(sin(goal - current), cos(goal - current));
   return current + clamp(diff, -dt * speed, dt * speed);
 }
+function prone(n, amount) {
+  const angle = (amount * pi) / 2;
+  n.body.rotation.x = -angle;
+  n.body.position.z = 0.86 * sin(angle);
+  n.body.position.y = 0.235 * sin(angle);
+  for (const { arm, elbow, leg, shin, s } of n.limbs) {
+    arm.rotation.x = 2.65 * amount;
+    arm.rotation.z = s * 0.48 * amount;
+    elbow.rotation.x = 1.05 * amount;
+    leg.rotation.x = 0.1 * amount;
+    shin.rotation.x = -0.25 * amount;
+  }
+}
 function walk(npc, dist, dt, poseNow) {
   const previous = npc.phase;
   npc.phase += (dist * pi) / (npc.vip ? 0.78 : 0.87);
@@ -3967,6 +3980,11 @@ function actors(dt) {
         n.body.rotation.x = 0;
         continue;
       }
+      if (b.duck) {
+        n.root.rotation.y = -b.a;
+        prone(n, b.duck + (1 - b.duck) * n.fall);
+        continue;
+      }
       n.body.rotation.x = (n.fall ** 2 * pi) / 2;
       n.body.position.y = 0.29 * n.fall;
       continue;
@@ -4020,7 +4038,11 @@ function actors(dt) {
       walk(n, Math.hypot(dx, dz) * blend, dt, poseNow);
       if (!poseNow) continue;
 
-      if (b.fleeing) n.body.rotation.x = 0.22;
+      if (n.vip) {
+        n.body.position.z = 0;
+        if (b.duck) prone(n, b.duck);
+        else if (b.fleeing) n.body.rotation.x = 0.22;
+      }
       if (!b.inventory && !n.vip) {
         n.duck =
           (n.duck || 0) +

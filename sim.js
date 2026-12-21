@@ -1,3 +1,4 @@
+import { createProtection, shields, proneHit } from "./protection.js";
 import dialogue from "./sound/dialogue.json";
 import {
   towers,
@@ -192,6 +193,17 @@ export const walls = [
   rooms,
 ];
 const { sin, cos, hypot, abs, min, max, atan2, PI } = Math;
+const protection = createProtection({
+  ray,
+  turn,
+  move,
+  swing,
+  say,
+  emit,
+  sizeOf,
+  unobstructed,
+  walls,
+});
 const dist = (a, b) => (a.f === b.f ? hypot(a.x - b.x, a.z - b.z) : Infinity);
 // Most patrol rays are only a step long. Cache fixed obstacles within
 // four metres of each 8 m cell. Doors still use their live state.
@@ -1064,6 +1076,9 @@ function bark(s, b) {
       continue;
     if (dist(g, b) > 8 && ray(s, g, b.x - g.x, b.z - g.z, 1) < 1) continue;
     investigate(s, g, b.id, b, "bark");
+    // The handler recognises his own hound immediately.
+    if (g.id === b.handler && g.noise.reason === "bark")
+      g.noise.look = min(g.noise.look, s.t + 0.16);
     delete g.song;
   }
 }
@@ -1344,7 +1359,20 @@ function landCasings(s) {
 // the actor who actually witnessed the event, subject to local acoustics.
 function say(s, b, topic) {
   if (!b.hp || !b.weapon || b.trip || !topic) return;
-  const urgent = ["hit", "fear", "body", "vip", "split"].includes(topic);
+  const urgent = [
+    "down",
+    "flank",
+    "escort",
+    "hold",
+    "replace",
+    "crossfire",
+    "reroute",
+    "hit",
+    "fear",
+    "body",
+    "vip",
+    "split",
+  ].includes(topic);
   if (!urgent && b.speakAt > s.t) return;
   const recent = (s.calls ??= []);
   if (
@@ -1363,6 +1391,10 @@ function say(s, b, topic) {
   const event = s.events[s.events.length - 1];
   event.line = b.lastLine;
   event.link = [
+    "flank",
+    "reroute",
+    "replace",
+    "crossfire",
     "split",
     "door",
     "search",
@@ -1373,6 +1405,7 @@ function say(s, b, topic) {
     "shot",
     "dog",
   ].includes(topic);
+  return true;
 }
 
 // Pick a spot beside a jamb, on the guard's side. Never cross a closed
@@ -1511,6 +1544,11 @@ function reportBodies(s) {
     );
     if (!witness) continue;
     body.reported = true;
+    if (body.escort) {
+      for (const g of guards)
+        if (g.escort === body.escort && dist(g, witness) < 13 && !g.duty)
+          g.contact = { ...point, id: body.id, at: s.t };
+    }
     emit(s, "report", witness);
     organize(s, guards, witness, body);
   }
@@ -1730,8 +1768,8 @@ function damage(s, p, n, by, silent = false, zone) {
   }
   p.hp = max(0, Math.round((p.hp - n) * 100) / 100);
   if (p.hp && p.weapon && by.inventory) {
-    if (!p.fear) say(s, p, "hit");
-    p.panic = { x: by.x, z: by.z, until: s.t + 3, left: 3 };
+    if (!p.fear && !p.escort) say(s, p, "hit");
+    p.panic = { x: by.x, z: by.z, until: s.t + (p.escort ? 0.45 : 3), left: 3 };
     p.low = true;
     p.alert = true;
     p.cd = p.weapon.n && p.weapon.k !== 2 ? 0.16 : max(0.16, p.cd);
@@ -1935,10 +1973,45 @@ function shoot(s, p) {
   for (const seg of shotPath(s, start, eye, dx, dz, slope)) {
     const o = seg.origin;
     let d = seg.d;
+    // The shotgun spreads, but a bodyguard in the same lane shields
+    // the principal from pellets he physically intercepts.
+    const screens =
+      k === 2 ? actors.filter((b) => b.escort && b.hp && b.f === o.f) : [];
+    function intercepted(v, t) {
+      if (v.type !== "vip") return false;
+      return screens.some((g) => {
+        if (g.escort !== v.id) return false;
+        const x = g.x - o.x,
+          z = g.z - o.z,
+          at = x * dx + z * dz;
+        if (at <= 0 || at >= t || abs(x * dz - z * dx) > 0.31 * sizeOf(g))
+          return false;
+        return !!impactZone(
+          g,
+          seg.eye + slope * at,
+          x * dz - z * dx,
+          dx,
+          dz,
+          slope,
+        );
+      });
+    }
     for (const b of actors) {
       if (b === p || !b.hp || (b.trip && !b.trip.stairs)) continue;
       const q = location(b);
       if (q.f !== o.f) continue;
+      if (b.duck) {
+        const hit = proneHit(b, sizeOf(b), o, seg.eye, dx, dz, slope, d);
+        if (!hit || (k === 2 && intercepted(b, hit.t))) continue;
+        if (k === 2)
+          damage(s, b, seg.offset + hit.t < 5 ? 5 : 2, p, false, hit.region);
+        else {
+          d = hit.t;
+          zone = hit.region;
+          target = b;
+        }
+        continue;
+      }
       const x = q.x - o.x,
         z = q.z - o.z,
         t = x * dx + z * dz,
@@ -1968,7 +2041,8 @@ function shoot(s, p) {
       const region = impactZone(b, h, x * dz - z * dx, dx, dz, slope);
       if (!region && k !== 4 && k !== 5) continue;
       if (k === 2) {
-        damage(s, b, seg.offset + t < 5 ? 5 : 2, p, false, region);
+        if (!intercepted(b, t))
+          damage(s, b, seg.offset + t < 5 ? 5 : 2, p, false, region);
         continue;
       }
       d = t;
@@ -2135,6 +2209,8 @@ export const sightRange = (b, p) =>
   (p.low && !p.lamp ? 0.72 : 1) *
   (sizeOf(p) < 0.5 ? 0.6 : 1);
 function investigate(s, b, id, point, reason) {
+  if (b.escort && reason === "shot" && s.players[id])
+    b.contact = { x: point.x, z: point.z, f: b.f, id, at: s.t };
   const n = b.noise;
   if (n?.until > s.t && n.reason === "shot" && reason !== "shot") return;
   if (n?.reason === reason && n.until > s.t && n.source === id) {
@@ -2255,7 +2331,7 @@ function observe(s, b, players, dt) {
   return found;
 }
 // A burst follows the last impact direction, never a hidden moving player.
-function suppress(s, b, dt, players, opposition) {
+function suppress(s, b, dt, players, opposition, leader) {
   const r = b.panic,
     w = b.weapon;
   b.alert = true;
@@ -2271,12 +2347,13 @@ function suppress(s, b, dt, players, opposition) {
     emit(s, "reload", b, w.k);
     return;
   }
-  w.n--;
-  b.cd = w.k === 2 ? 1.12 : --r.left ? 0.13 : 0.64;
-  if (!r.left) r.left = 3;
   const dir = a + (Math.random() - 0.5) * 0.84,
     dx = sin(dir),
     dz = -cos(dir);
+  if (shields(leader, b, { x: b.x + dx * 18, z: b.z + dz * 18 })) return;
+  w.n--;
+  b.cd = w.k === 2 ? 1.12 : --r.left ? 0.13 : 0.64;
+  if (!r.left) r.left = 3;
   const eye = (b.y || 0) + 1.08 * sizeOf(b);
   const slope =
     (1 - eye) / max(1, hypot(r.x - b.x, r.z - b.z)) +
@@ -2602,9 +2679,11 @@ function stalk(s, b, seen) {
 function brain(s, b, dt, players, opposition, leader) {
   if (!b.hp) return;
   if (b.trip) return transit(s, b, dt);
-  if (fearResponse(s, b, opposition, dt)) return;
+  if (b.protection) return;
+  if (!b.duty && fearResponse(s, b, opposition, dt)) return;
   if (
     !b.f &&
+    !b.duty &&
     (b.weapon || b.fleeing) &&
     !(b.plan?.door && b.plan.until > s.t)
   ) {
@@ -2624,7 +2703,8 @@ function brain(s, b, dt, players, opposition, leader) {
     tower = b.type === "tower";
   b.cd -= dt;
   if (b.panic) {
-    if (s.t < b.panic.until) return suppress(s, b, dt, players, opposition);
+    if (s.t < b.panic.until)
+      return suppress(s, b, dt, players, opposition, leader);
     delete b.panic;
     b.low = false;
     b.cd = max(b.cd, 0.25);
@@ -2663,7 +2743,15 @@ function brain(s, b, dt, players, opposition, leader) {
     if (seen) {
       delete b.plan;
       b.quietUntil = s.t + 20;
-      if (!b.alert)
+      if (b.escort && target.inventory)
+        b.contact = {
+          id: target.id,
+          at: s.t,
+          x: target.x,
+          z: target.z,
+          f: b.f,
+        };
+      if (!b.alert && !(b.escort && target.inventory))
         say(
           s,
           b,
@@ -2673,9 +2761,14 @@ function brain(s, b, dt, players, opposition, leader) {
               : "attack"
             : "monster",
         );
-    } else if (previousTarget && s.players[previousTarget]?.hp && !b.watch) {
+    } else if (
+      !b.duty &&
+      previousTarget &&
+      s.players[previousTarget]?.hp &&
+      !b.watch
+    ) {
       say(s, b, "lost");
-    } else if (!b.watch && b.cue && b.noise?.spoken !== true) {
+    } else if (!b.duty && !b.watch && b.cue && b.noise?.spoken !== true) {
       b.noise.spoken = true;
       const topic = {
         shot: "shot",
@@ -2726,7 +2819,7 @@ function brain(s, b, dt, players, opposition, leader) {
         : monster
           ? dist(b, target) < 1.45
           : b.weapon?.n;
-    if (b.cd <= 1e-8 && canStrike) {
+    if (b.cd <= 1e-8 && canStrike && !shields(leader, b, target)) {
       const k = b.weapon?.k;
       const distance = dist(b, target);
       const { interval, accuracy } = attackProfile(b, s.difficulty, distance);
@@ -2769,6 +2862,7 @@ function brain(s, b, dt, players, opposition, leader) {
     }
   }
   b.alert = !!seen;
+  if (b.duty && protection.guard(s, b, leader, dt, target)) return;
   if (b.weapon && !seen && guardPlan(s, b, dt)) return;
   if (
     monster &&
@@ -2911,8 +3005,11 @@ function brain(s, b, dt, players, opposition, leader) {
     return;
   }
   if (r < 0.21) {
-    if (search) b.noise = null;
-    else if (b.roam) {
+    if (search) {
+      // Listen for the next bark instead of returning to patrol between calls.
+      if (b.noise.reason === "bark") b.wait = 1.75;
+      b.noise = null;
+    } else if (b.roam) {
       b.roam = null;
       b.wait = [3.6, 1.2, 2.4][b.type] + (b.turn % 3) * 0.52;
       emit(s, "idle", b, b.type);
@@ -3007,6 +3104,7 @@ function patrolTunes(s, players) {
     !b.alert &&
     !b.cue &&
     !b.plan &&
+    !b.duty &&
     !b.fear &&
     !(b.quietUntil > s.t) &&
     !(b.noise?.until > s.t) &&
@@ -3262,6 +3360,7 @@ export function step(s, inputs, dt) {
     leaders = new Map();
   for (const b of s.bots)
     if (b.type === "vip" || b.type === "guard") leaders.set(b.id, b);
+  protection.update(s, dt, players, leaders);
   for (const [index, b] of s.bots.entries()) {
     if (!b.hp) continue;
     const x = Math.floor(b.x / 10) * 10 + 5,
@@ -3282,6 +3381,7 @@ export function step(s, inputs, dt) {
       );
     const full =
       hot.get(zone) ||
+      (b.duty && leaders.get(b.escort)?.protection?.phase !== "hold") ||
       b.trip ||
       b.tiny ||
       b.panic ||

@@ -77,8 +77,8 @@ Sources Freesound sous CC0, extraits de la catégorie Dog
 - [2-114587-A.ogg]: clip derived from Buddy Bark.wav (http://www.freesound.org/people/InDaHouse20/sounds/114587/) by InDaHouse20 [CC0]
 Adaptation pour Veille (découpage en six extraits, filtre passe-haut, fondus, normalisation, mono 32 kHz, Vorbis, spatialisation en jeu).
 
-Veille 4.4 — squad.ogg
-38 répliques françaises originales (dialogue.json), chacune synthétisée en
+Veille 4.5 — squad.ogg
+56 répliques françaises originales (dialogue.json), chacune synthétisée en
 deux versions par sherpa-onnx et Piper. Montage, filtrage, normalisation et
 conversion Vorbis à 22 050 Hz pour Veille. Les modèles ne sont pas embarqués.
 - fr_FR-siwis-medium, corpus SIWIS (CC BY 4.0, références ci-dessus).

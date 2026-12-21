@@ -2,7 +2,17 @@
 
 Jeu d’infiltration 3D jouable hors ligne en français pour Android 8 ou plus récent. Utiliser une version à jour d’Android System WebView avec WebGL accéléré.
 
-[Télécharger Veille 4.4 pour Android](https://github.com/Elotoha/rjb/raw/main/downloads/Veille-4.4.apk)
+[Télécharger Veille 4.5 pour Android](https://github.com/Elotoha/rjb/raw/main/downloads/Veille-4.5.apk)
+
+## Protection rapprochée en 4.5
+
+Dès qu’un homme en costume voit un intrus ou que ses gardes donnent l’alerte, écoutez les ordres. « À terre, monsieur ! » annonce que la cible va se plaquer au sol. Un tir à hauteur de tête passe alors au-dessus d’elle. Un garde interposé peut encaisser le tir, y compris au fusil à pompe.
+
+À toutes les difficultés, un garde fait écran, un guide ouvre la marche, un troisième couvre un autre angle et le quatrième peut sortir par une autre porte et longer la façade. Si un garde tombe, l’équipe réattribue les rôles en privilégiant la protection immédiate. En coopération, deux contacts opposés peuvent obliger les gardes à surveiller deux directions. Un bruit peut déclencher une évacuation sans donner aux gardes la position actuelle du tireur.
+
+Les trois cibles du village peuvent se réfugier dans un autre bâtiment du même côté du village. Le groupe peut changer de chemin si une sortie est menacée. Le guide surveille l’entrée du refuge et peut refermer la porte une fois ses équipiers rentrés. Vous pouvez la rouvrir. Au −4, l’escorte cherche un autre couvert dans le bunker D. La cible se cache une fois arrivée. La mission continue et le radar suit toujours son fragment.
+
+Les maîtres-chiens réagissent plus vite à leur propre chien et attendent un nouvel aboiement avant de reprendre leur ronde.
 
 ## Patrouilles et traques en 4.4
 
@@ -144,7 +154,7 @@ Sur les marches, vous pouvez tirer vers les deux paliers, changer d’arme et re
 
 ## Mises à jour
 
-Installer la version 4.4 manuellement depuis la version 1.2 ou antérieure pour activer la vérification. À chaque ouverture, Veille consulte le numéro publié sur GitHub. Si une version plus récente est détectée, **Mettre à jour** ouvre le téléchargement dans le navigateur. Ouvrir ensuite l’APK téléchargé et confirmer la mise à jour dans Android. **Plus tard** ferme le jeu et la demande revient au prochain lancement.
+Installer la version 4.5 manuellement depuis la version 1.2 ou antérieure pour activer la vérification. À chaque ouverture, Veille consulte le numéro publié sur GitHub. Si une version plus récente est détectée, **Mettre à jour** ouvre le téléchargement dans le navigateur. Ouvrir ensuite l’APK téléchargé et confirmer la mise à jour dans Android. **Plus tard** ferme le jeu et la demande revient au prochain lancement.
 
 Sans réseau, le jeu démarre après un délai maximal de 4,5 secondes si aucune mise à jour obligatoire n’a déjà été détectée. Une version requise connue reste obligatoire même hors ligne.
 
@@ -219,7 +229,7 @@ La Villa des Pins est sous la pluie, le Domaine du Lac est plus lumineux et la R
 
 Les deux MP3, les illustrations vectorielles et les banques de bruitages sont embarqués. Les crédits et les informations sur les voix de synthèse figurent dans [les crédits sonores](sound/CREDITS.txt).
 
-## Construire la version 4.4
+## Construire la version 4.5
 
 Installer Java 21, Node.js avec npm, zip, les outils Android Build Tools 35.0.0 et la plateforme Android 35. Placer le compilateur Eclipse ECJ 3.38.0 sous `$SDK/ecj.jar`. Exécuter depuis la racine du dépôt en adaptant les chemins.
 

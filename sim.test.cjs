@@ -1585,3 +1585,135 @@ for (const situation of ["alone", "pair", "wall", "tiny"]) {
   }
 }
 console.log("Recherches, dialogues, panique, traque et embuscades OK");
+// Protection teams use only heard/reported contacts. Verify physical travel,
+// not just the destination field, including distant simulation and saves.
+function detail(level = 0, difficulty = 1, index = 1) {
+  const s = world(level, "coop", difficulty),
+    p = join(s, "a");
+  const v = s.bots.filter((b) => b.type === "vip")[index];
+  const team = s.bots.filter((b) => b.escort === v.id);
+  s.bots = [v, ...team];
+  Object.assign(p, { x: v.x + 1, z: v.z, f: v.f, shield: 100 });
+  return { s, p, v, team };
+}
+const gap = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+const speech = (s, line) =>
+  s.events.some((e) => e.kind === "speech" && e.line.startsWith(line));
+for (let level = 0; level < 3; level++)
+  for (let index = 0; index < 4; index++) {
+    const { s, p, v, team } = detail(level, (level + index) % 3, index);
+    const start = { ...v };
+    wait(s, 1);
+    assert.equal(v.protection.phase, "down");
+    assert(speech(s, "down"));
+    assert.deepEqual(team.map((b) => b.duty.role).sort(), [
+      "cover",
+      "flank",
+      "guide",
+      "screen",
+    ]);
+    Object.assign(p, { x: 0, z: 10, f: 0 });
+    const flank = team.find((b) => b.duty.role === "flank");
+    const home = v.protection.home;
+    let exterior = false;
+    for (let n = 0; n < 600; n++) {
+      const prev = { ...v };
+      wait(s, 1);
+      assert(gap(prev, v) < 0.15);
+      assert(s.bots.every((b) => ray(s, b, 1, 1, 0.001, 0.31) > 0));
+      if (n === 18) assert.equal(v.duck, 1);
+      if (n === 100) {
+        assert(v.fleeing && !v.duck);
+        if (!level && !index) {
+          const copy = JSON.parse(JSON.stringify(s));
+          wait(copy, 480);
+          assert.equal(copy.bots[0].protection.phase, "hold");
+        }
+      }
+      if (
+        home &&
+        Math.abs(flank.x - home.x) > 6.2 &&
+        Math.abs(flank.z - home.z) > 5.2
+      )
+        exterior = true;
+    }
+    assert.equal(v.protection.phase, "hold");
+    assert.equal(v.duck, 1);
+    assert.equal(v.f, start.f);
+    assert(v.hp && gap(v, start) > 8 && gap(v, v.protection.goal) < 0.12);
+    assert(speech(s, "escort") && speech(s, "hold") && !speech(s, "reroute"));
+    if (home) {
+      assert(exterior && speech(s, "flank"), v.id);
+      assert(v.protection.entry.done && !s.doors[v.protection.entry.i]);
+    }
+  }
+{
+  const { s, p, v, team } = detail();
+  Object.assign(p, { x: v.x, z: v.z - 3 });
+  const other = join(s, "b");
+  Object.assign(other, { x: v.x, z: v.z + 1, f: v.f, shield: 40 });
+  wait(s, 1);
+  assert(v.protection.cross);
+  Object.assign(other, { x: 0, z: 10 });
+  Object.assign(p, { x: 0, z: 10 });
+  wait(s, 43);
+  assert(speech(s, "crossfire"));
+  const screen = team.find((g) => g.duty.role === "screen");
+  screen.hp = 0;
+  wait(s, 1);
+  assert(team.some((g) => g.hp && g.duty.role === "screen"));
+  wait(s, 55);
+  assert(!v.protection.cross);
+  assert(v.protection.threats.every((p) => p.x !== 0));
+  v.hp = 0;
+  wait(s, 1);
+  assert(team.every((g) => !g.hp || !g.duty));
+}
+{
+  const { s, p, v, team } = detail();
+  Object.assign(p, { x: v.x, z: v.z - 3 });
+  wait(s, 1);
+  const [before] = v.protection.route;
+  Object.assign(p, { x: 0, z: 10 });
+  wait(s, 66);
+  team[0].contact = { x: before.x, z: before.z + 0.5, f: 0, at: s.t, id: "b" };
+  wait(s, 4);
+  assert(gap(before, v.protection.route[0]) > 1);
+  wait(s, 12);
+  assert(speech(s, "reroute"));
+  wait(s, 510);
+  assert.equal(v.protection.phase, "hold");
+}
+{
+  const { s, p, v } = detail();
+  Object.assign(p, { x: -24, z: -1.5, inventory: [{ k: 1, n: 5 }] });
+  wait(s, 4);
+  assert(!v.protection, "a closed door hid the player");
+  play(s, { a: 0, fire: true });
+  assert(v.protection, "audible shot behind door");
+  assert(!s.events.some((e) => e.kind === "shot" && e.id !== p.id));
+}
+for (const k of [1, 2]) {
+  const { s, p, v, team } = detail();
+  Object.assign(p, { x: v.x, z: v.z - 3, inventory: [{ k, n: 5 }] });
+  const g = team[0];
+  Object.assign(g, { x: v.x, z: v.z - 1 });
+  play(s, { a: Math.PI, fire: true });
+  assert(v.hp && g.armor < 5, "a guard intercepts incoming fire");
+}
+{
+  const { s, p, v } = detail();
+  Object.assign(p, { x: v.x, z: v.z - 3, inventory: [{ k: 1, n: 5 }] });
+  wait(s, 13);
+  assert.equal(v.duck, 1);
+  s.bots = [v];
+  play(s, { a: Math.PI, fire: true });
+  assert(v.hp, "a standing shot passes above the prone target");
+  wait(s, 9);
+  play(s, { a: Math.PI, fire: true, pitch: Math.atan((1.6 - 0.235) / 3) });
+  assert(!v.hp);
+  assert(s.items.some((i) => i.kind === "fragment" && gap(i, v) < 1));
+}
+console.log(
+  "Protection, contournement, tirs croisés, relais, portes et cible au sol OK",
+);
