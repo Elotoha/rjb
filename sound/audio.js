@@ -901,7 +901,9 @@ export const sound = {
     }
     if (!ctx || !bank || !levels.fx) return;
     if (wildlife && p.k === 1) {
-      if (kind === "bite") {
+      if (kind === "bark")
+        play("k9" + p.bark, 1.35 * gain, p, 0.96 + Math.random() * 0.08);
+      else if (kind === "bite") {
         play("wolf_take_bone", 0.81, p, 0.94);
         play("hit", 0.31, p, 0.72, 0.045);
       } else if (kind === "warning") {

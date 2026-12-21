@@ -17,6 +17,7 @@ import { streets } from "./streets.js";
 const fans = vision();
 let updateStreet,
   expanded = false;
+import { tracker } from "./tracker.js";
 import { artwork } from "./inventory-art.js";
 import {
   inReach,
@@ -25,6 +26,7 @@ import {
   addVillage,
   addKnives,
   knife,
+  scanner,
   knifeTarget,
   centers,
   lowSpace,
@@ -2130,7 +2132,7 @@ function serpent(batchRigid) {
 }
 const scute = new T.CylinderGeometry(0.27, 0.5, 1, 5);
 const thorn = new T.ConeGeometry(0.5, 1, 6);
-function monster(type, batchRigid) {
+function monster(type, batchRigid, trained) {
   if (type === 3) return serpent(batchRigid);
   const root = group(underground),
     body = group(root),
@@ -2453,6 +2455,24 @@ function monster(type, batchRigid) {
       }
     } else {
       part(body, 0, 0.725, -0.23, 0.57, 0.53, 0.58, fur, padded);
+      if (trained) {
+        part(body, 0, 0.73, -0.12, 0.6, 0.54, 0.42, 0x353934, padded);
+        for (const side of [-1, 1]) {
+          part(body, side * 0.294, 0.8, -0.12, 0.035, 0.15, 0.29, 0xbc9454);
+          part(body, side * 0.313, 0.8, -0.12, 0.016, 0.047, 0.22, 0x322d29);
+        }
+        part(
+          body,
+          0,
+          0.918,
+          -0.409,
+          0.52,
+          0.085,
+          0.34,
+          0x9b7138,
+          padded,
+        ).rotation.x = 0.57;
+      }
       part(
         body,
         0,
@@ -2628,6 +2648,49 @@ function bakeMetal(node) {
     if (m.material === combinedMaterial) m.material = gunFinish;
 }
 
+const dial = document.createElement("canvas");
+dial.width = dial.height = 256;
+const trackerDisplay = tracker(dial),
+  dialMap = new T.CanvasTexture(dial);
+dialMap.colorSpace = T.SRGBColorSpace;
+dialMap.generateMipmaps = false;
+dialMap.minFilter = T.LinearFilter;
+const dialPlane = new T.PlaneGeometry(0.193, 0.193);
+function makeScanner(parent) {
+  part(parent, 0, 0.135, 0, 0.244, 0.268, 0.086, 0x293736, padded);
+  part(parent, 0, 0.145, 0.041, 0.218, 0.218, 0.018, 0x080f12, bevel);
+  for (const x of [-0.118, 0.118]) {
+    part(parent, x, 0.14, 0, 0.023, 0.24, 0.093, 0x11181d, padded);
+    for (let i = 0; i < 5; i++)
+      part(parent, x, 0.058 + i * 0.026, 0, 0.029, 0.012, 0.1, 0x485153);
+    for (const y of [0.029, 0.25])
+      part(parent, x, y, 0.048, 0.009, 0.009, 0.006, 0xb7b292);
+  }
+  part(parent, -0.083, 0.295, -0.01, 0.018, 0.075, 0.025, 0x182122, padded);
+  part(parent, -0.083, 0.328, -0.01, 0.019, 0.009, 0.027, 0xecac4a);
+  for (let i = 0; i < 5; i++)
+    part(
+      parent,
+      0.034 + i * 0.011,
+      0.024,
+      0.044,
+      0.006,
+      0.008,
+      0.005,
+      0x6aecc2,
+    );
+  for (let i = 0; i < 6; i++)
+    part(
+      parent,
+      -0.081 + i * 0.013,
+      0.023,
+      0.044,
+      0.007,
+      0.014,
+      0.006,
+      0x080c10,
+    );
+}
 function dress() {
   hand.traverse((child) => {
     if (child.material?.isMeshBasicMaterial) child.material.dispose();
@@ -2704,7 +2767,7 @@ function dress() {
     );
   part(hand, -0.047, -0.015, 0.002, 0.033, 0.047, 0.107, glove, padded);
   part(hand, 0, -0.036, 0, 0.066, 0.132, 0.078, black).rotation.x = -0.19;
-  if (weapon !== knife)
+  if (weapon < knife)
     part(hand, 0, 0.014, -0.079, 0.075, 0.049, 0.245, black, bevel);
   const steel = 0x65727b,
     edge = 0x9ca6a6,
@@ -2718,7 +2781,8 @@ function dress() {
   };
   gloves(part, hand, sleeve, glove);
   const support = weapon >= 2;
-  if (weapon === knife) {
+  if (weapon === scanner) makeScanner(hand);
+  else if (weapon === knife) {
     const blade = group(hand, 0, 0.033, 0);
     makeKnife(blade);
     blade.rotation.set(-0.46, 0.36, 0.33);
@@ -2998,15 +3062,24 @@ function dress() {
       part(hand, 0, 0.05, z, 0.065, 0.01, 0.065, black, tube).rotation.x =
         pi / 2;
   }
-  if (weapon !== knife) receiver(part, hand, actionPart, weapon, barrel);
+  if (weapon < knife) receiver(part, hand, actionPart, weapon, barrel);
   bakeMetal(actionPart);
   bakeMetal(magazinePart);
   bakeMetal(hand);
+  if (weapon === scanner) {
+    trackerDisplay.reset();
+    const screen = new T.Mesh(
+      dialPlane,
+      new T.MeshBasicMaterial({ map: dialMap, toneMapped: false }),
+    );
+    screen.position.set(0, 0.145, 0.052);
+    hand.add(screen);
+  }
   flash = glow(
     hand,
     0,
     0.045,
-    -[0.52, 0.265, 0.89, 0.89, 0.81, 0.74, 0.87, 0][weapon < 0 ? 1 : weapon],
+    -[0.52, 0.265, 0.89, 0.89, 0.81, 0.74, 0.87, 0, 0][weapon < 0 ? 1 : weapon],
     0.46,
     0.39,
     0xffba57,
@@ -3099,9 +3172,11 @@ function drawBag() {
       "gun" + i,
       guns[w.k][0],
       (i ? "Réserve" : "Équipé") +
-        (w.k === knife
-          ? " · Dos à moins de 1,55 m"
-          : " · " + w.n + "/" + guns[w.k][1]),
+        (w.k === scanner
+          ? " · Fragments · Autonomie illimitée"
+          : w.k === knife
+            ? " · Dos à moins de 1,55 m"
+            : " · " + w.n + "/" + guns[w.k][1]),
     ]);
   }
   for (const k of p.mags)
@@ -3119,11 +3194,12 @@ function drawBag() {
               med: "Soin",
               pack: "Sac perdu",
               card: "Carte magnétique",
+              fragment: "Fragment de clé",
               generator: "Générateur",
               armor: "Armure",
             }[v.kind],
         v.gun
-          ? (v.gun.k === knife ? "" : v.gun.n + " tirs · ") +
+          ? (v.gun.k >= knife ? "" : v.gun.n + " tirs · ") +
             masses[v.gun.k] +
             " kg"
           : v.kind === "armor"
@@ -3144,6 +3220,7 @@ function drawBag() {
     ground,
     pageGround,
     state.card,
+    state.fragments?.length,
     state.power,
     p.hp,
     p.limit,
@@ -3183,6 +3260,9 @@ function drawBag() {
     "/5" +
     (state.power ? "   /   Courant actif" : "") +
     (state.card ? "   /   Carte D" : "") +
+    (state.mode === "combat"
+      ? ""
+      : "   /   Fragments " + (state.fragments?.length ?? 0) + "/4") +
     (p.reload ? "   /   Recharge…" : "");
   $("pageGround").hidden = pages === 1;
   $("pageGround").textContent = pageGround + 1 + "/" + pages + " ›";
@@ -3767,7 +3847,7 @@ function retire(n) {
 }
 function model(b) {
   const shape = rig(
-    b.inventory ? null : b.type + "/" + (b.loadout ?? 1),
+    b.inventory ? null : b.handler ? "k9" : b.type + "/" + (b.loadout ?? 1),
     typeof b.type === "number"
       ? monsterHide
       : b.type === "vip" || b.inventory
@@ -3776,7 +3856,7 @@ function model(b) {
   );
   const npc =
     typeof b.type === "number"
-      ? monster(b.type, shape.batch)
+      ? monster(b.type, shape.batch, b.handler)
       : agent(
           shape.batch,
           deck(b.f),
@@ -3804,6 +3884,15 @@ function actors(dt) {
     if (b.id === myId) continue;
     active.add(b.id);
     let n = figures.get(b.id);
+    if (
+      !b.inventory &&
+      !b.trip &&
+      !p.trip &&
+      (b.f !== p.f || Math.hypot(b.x - p.x, b.z - p.z) > 36)
+    ) {
+      if (n) n.root.visible = false;
+      continue;
+    }
     if (!n) {
       if (b.f !== p.f && !b.trip?.stairs && !(p.trip?.stairs && b.f <= 1))
         continue;
@@ -4080,12 +4169,29 @@ function drawItems() {
         for (let j = 0; j < 6; j++)
           part(obj, 0, 0.16 + j * 0.1, 0, 0.77, 0.048, 0.73, 0x15191a);
         glow(obj, 0, 0.95, 0.37, 0.45, 0.45, 0xff3519, 1.4);
+      } else if (k === "fragment") {
+        for (const [w, d, color] of [
+          [0.42, 0.12, 0xffbe42],
+          [0.32, 0.14, 0x402c16],
+          [0.21, 0.16, 0xffdd85],
+        ]) {
+          part(obj, 0, 0.5, 0, w, w, d, color).rotation.z = pi / 4;
+        }
+        glow(obj, 0, 0.5, 0, 1.35, 1.35, 0xffc04b, 1.05);
       } else if (k === "card") {
         part(obj, 0, 0.56, 0, 0.54, 0.35, 0.04, 0xa4ebff);
         part(obj, 0, 0.63, 0, 0.54, 0.061, 0.05, 0x202530);
         glow(obj, 0, 0.56, 0, 1.1, 1.1, 0x36efff, 0.8);
       } else if (k === "ammo") crate(obj);
-      else if (k === knife) {
+      else if (k === scanner) {
+        const unit = group(obj, 0, 0.02, 0);
+        makeScanner(unit);
+        part(unit, 0, 0.145, 0.052, 0.19, 0.19, 0.01, 0x308475);
+        part(unit, 0, 0.145, 0.062, 0.047, 0.047, 0.01, 0xffcf52).rotation.z =
+          pi / 4;
+        batchRigid(unit);
+        unit.scale.setScalar(1.65);
+      } else if (k === knife) {
         const blade = group(obj, 0, 0.1, 0);
         makeKnife(blade);
         batchRigid(blade);
@@ -4155,7 +4261,11 @@ function drawItems() {
         0,
         1.55,
         1.55,
-        k === "med" ? 0xff5348 : k === "ammo" ? 0xffbd51 : 0x6abaff,
+        k === "med"
+          ? 0xff5348
+          : k === "ammo" || k === "fragment"
+            ? 0xffbd51
+            : 0x6abaff,
         0.9,
         true,
       );
@@ -4163,6 +4273,10 @@ function drawItems() {
     if (obj.parent !== deck(v.f)) deck(v.f).add(obj);
     obj.visible = true;
     obj.position.set(v.x, 0, v.z);
+    if (k === "fragment") {
+      obj.rotation.y = seconds * 1.35;
+      obj.position.y = 0.08 + 0.07 * Math.sin(seconds * 2.7);
+    }
   });
 }
 function renderState(dt) {
@@ -4297,7 +4411,8 @@ function renderState(dt) {
       (p.tiny <= 2.1 && lowSpace(p) ? "CONDUIT" : Math.ceil(p.tiny) + " s");
   $("fill").style.width = hp * 20 + "%";
   const fraction = w ? Math.min(1, w.n / guns[k][1]) : 0;
-  $("ammo").hidden = !w || k === knife;
+  $("ammo").hidden = !w || k >= knife;
+  for (const button of fireButtons) button.disabled = k === scanner;
   for (const button of fireButtons)
     button.ariaLabel = k === knife ? "Frapper" : "Tirer";
   if (w) {
@@ -4372,6 +4487,7 @@ function renderState(dt) {
               ammo: "Chargeur",
               med: "Soins",
               card: "Carte magnétique",
+              fragment: "Fragment de clé",
             }[item.kind];
         img.src = artwork(item.kind, k);
         button.replaceChildren(img);
@@ -4433,13 +4549,16 @@ function renderState(dt) {
   if (state.mode !== "combat" && !state.taken) {
     const alive = state.bots.filter((b) => b.type === "vip" && b.hp);
     const street = alive.find((b) => !b.f);
-    const hint =
-      street && !p.f
+    const dropped = state.items.filter((v) => v.kind === "fragment");
+    const hint = dropped.some((v) => v.f === p.f)
+      ? "Fragment au sol"
+      : street && !p.f
         ? building(index, street)?.name || "Village"
-        : !alive.some((b) => b.f)
+        : !alive.some((b) => b.f) && !dropped.some((v) => v.f)
           ? "Retour au village"
           : $("objective").textContent;
-    $("objective").textContent = 4 - alive.length + "/4  •  " + hint;
+    $("objective").textContent =
+      (state.fragments?.length ?? 0) + "/4  •  " + hint;
   }
   $("dot").style.background = hit ? "#ff785f" : "white";
   $("wound").style.opacity = hurt * 2;
@@ -4600,7 +4719,8 @@ function drawHand() {
   eye.aspect = camera.aspect;
   eye.updateProjectionMatrix();
   const draw = Math.max(0, 1 - (seconds - drawAt) * 4.6);
-  const k = (kick / 0.16) * [0.55, 0.8, 1.3, 0.52, 1.16, 0.41, 0.09, 1][weapon],
+  const k =
+      (kick / 0.16) * [0.55, 0.8, 1.3, 0.52, 1.16, 0.41, 0.09, 1, 0][weapon],
     duration = weapon === 2 ? 2.08 : 1.35,
     q = sin((pi * reload) / duration);
   actionPart.position.z =
@@ -4640,6 +4760,15 @@ function drawHand() {
     hand.position.y += 0.035 + 0.13 * thrust;
     hand.rotation.x -= 0.88 * thrust;
   }
+  if (weapon === scanner) {
+    hand.position.set(
+      0.182 + 0.002 * sin(step),
+      -0.202 + 0.003 * cos(step) - draw * 0.26,
+      -0.588,
+    );
+    hand.rotation.set(-0.102, -0.18, 0.018);
+    if (trackerDisplay.update(state, self(), yaw)) dialMap.needsUpdate = true;
+  }
   flash.visible = weapon < 5 && weapon !== 0 && kick > 0.089;
   renderer.clearDepth();
   renderer.render(overlay, eye);
@@ -4677,7 +4806,7 @@ function panel(screenMode) {
   const content = {
     intro: [
       "VEILLE",
-      "Quatre hommes en costume. Trois au village, un au bunker −4. Rejoins ensuite l’annexe.<br>Observe les gardes. Accroupis-toi, lampe éteinte. Touche le radar pour ouvrir le plan.",
+      "Récupère les quatre fragments sur les hommes en costume. Trois au village, un au −4. Puis rejoins l’annexe.<br>Équipe leur radar pour trouver les fragments. Les chiens donnent l’alerte.",
       "INFILTRER　›",
     ],
     pause: [
@@ -4699,7 +4828,7 @@ function panel(screenMode) {
       last ? "EXFILTRÉ" : "RÉUSSI",
       last
         ? "Les trois secteurs sont sécurisés. Mission accomplie."
-        : "Cibles éliminées. Prochaine zone · " + missions[index + 1]?.name,
+        : "Clé réunie. Prochaine zone · " + missions[index + 1]?.name,
       "CONTINUER　›",
     ],
   }[screenMode];
@@ -4711,8 +4840,17 @@ function panel(screenMode) {
     const missing = state.bots
       .filter((b) => b.type === "vip" && b.hp)
       .map((b) => (b.f ? "Bunker −4" : building(index, b)?.name || "Village"));
+    for (const v of state.items)
+      if (v.kind === "fragment")
+        missing.push(
+          "Fragment au sol · " +
+            (v.f ? "Bunker −4" : building(index, v)?.name || "Village"),
+        );
     $("desc").innerHTML =
       content[1] +
+      " · Fragments " +
+      (state.fragments?.length ?? 0) +
+      "/4" +
       "<br>" +
       (missing.length
         ? "Restent · " + missing.join(" · ")

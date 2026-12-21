@@ -2,7 +2,26 @@
 
 Jeu d’infiltration 3D jouable hors ligne en français pour Android 8 ou plus récent. Utiliser une version à jour d’Android System WebView avec WebGL accéléré.
 
-[Télécharger Veille 4.1 pour Android](https://github.com/Elotoha/rjb/raw/main/downloads/Veille-4.1.apk)
+[Télécharger Veille 4.2 pour Android](https://github.com/Elotoha/rjb/raw/main/downloads/Veille-4.2.apk)
+
+## Fragments et radar à main en 4.2
+
+Chaque homme en costume se déplace avec quatre gardes du corps blindés, deux à la mitrailleuse et deux au fusil à pompe. À sa mort, il laisse deux objets différents.
+
+- **Fragment de clé** — ramassez le losange doré. Les quatre fragments sont nécessaires pour l’extraction en solo et en coopération. Ils ne prennent aucune case du sac, restent acquis après la mort et sont communs au groupe. Dans une sauvegarde plus ancienne, les fragments des hommes déjà éliminés sont crédités à la reprise.
+- **Radar** — prenez-le puis équipez-le comme une arme depuis le sac. Il occupe une case et pèse 550 g. Sa batterie est illimitée. Toutes les 1,6 seconde, il relève les fragments manquants, portés ou au sol. Le haut de l’écran correspond à la direction du regard. Un chevron vers le haut ou le bas indique un étage supérieur ou inférieur. Sans chevron, le fragment se trouve au même étage. L’échelle s’adapte à la distance. Pour tirer, repassez sur une arme avec ⇄.
+
+Chaque maison du village contient deux chargeurs supplémentaires, dont un compatible avec le pistolet et le silencieux. Quatre autres se trouvent dans la villa.
+
+| Difficulté | Gardes armés sur la carte, escortes comprises | Chiens de patrouille |
+| --- | ---: | ---: |
+| Facile | 42 | 1 |
+| Normal | 54 à 56 | 4 |
+| Difficile | 74 à 76 | 6 |
+
+Les chiens en harnais peuvent vous voir à 21 m à découvert, 13 m si vous êtes accroupi. Ils entendent aussi vos courses. Les aboiements répétés attirent les gardes à 16 m en terrain dégagé, 8 m derrière un obstacle. Ils cherchent du côté du chien et doivent encore vous repérer. Les tours restent à leur poste. Les extraits de chiens enregistrés et leurs licences figurent dans `sound/CREDITS.txt`.
+
+Les quartiers de surface proches de chaque joueur et les étages occupés sont simulés à pleine fréquence. Les patrouilles lointaines avancent environ toutes les 0,4 seconde, avec un décalage entre personnages. Un combat ou une enquête réactive les personnages concernés. Quitter une zone ne recrée ni les gardes ni les objets.
 
 ## Gardes en 4.1
 
@@ -115,7 +134,7 @@ Sur les marches, vous pouvez tirer vers les deux paliers, changer d’arme et re
 
 ## Mises à jour
 
-Installer la version 4.1 manuellement depuis la version 1.2 ou antérieure pour activer la vérification. À chaque ouverture, Veille consulte le numéro publié sur GitHub. Si une version plus récente est détectée, **Mettre à jour** ouvre le téléchargement dans le navigateur. Ouvrir ensuite l’APK téléchargé et confirmer la mise à jour dans Android. **Plus tard** ferme le jeu et la demande revient au prochain lancement.
+Installer la version 4.2 manuellement depuis la version 1.2 ou antérieure pour activer la vérification. À chaque ouverture, Veille consulte le numéro publié sur GitHub. Si une version plus récente est détectée, **Mettre à jour** ouvre le téléchargement dans le navigateur. Ouvrir ensuite l’APK téléchargé et confirmer la mise à jour dans Android. **Plus tard** ferme le jeu et la demande revient au prochain lancement.
 
 Sans réseau, le jeu démarre après un délai maximal de 4,5 secondes si aucune mise à jour obligatoire n’a déjà été détectée. Une version requise connue reste obligatoire même hors ligne.
 
@@ -154,7 +173,7 @@ Sur chaque carte, descendez l’escalier au fond de la maison ou rejoignez l’a
 1. **A · Maintenance** — activez un des deux générateurs pour alimenter les accès profonds.
 2. **B · Laboratoire** — longez les vitres endommagées et cherchez les deux ascenseurs du fond. L’ascenseur central communique avec l’annexe.
 3. **C · Détention** — récupérez une carte magnétique près des cellules pour déverrouiller la suite.
-4. **D · Bunker** — franchissez les postes des gardes d’élite et cherchez la cible dans la salle du fond. Revenez dans l’annexe après les quatre éliminations.
+4. **D · Bunker** — franchissez les postes des gardes d’élite et cherchez la cible dans la salle du fond. Revenez dans l’annexe après avoir ramassé les quatre fragments.
 
 5. **E · Vivarium** — après activation du courant, prenez l’ascenseur −5 à l’ouest du laboratoire B, juste après la porte automatique. Ce détour facultatif abrite six serpents, du matériel et trois galeries reliées entre elles. Revenez au sud-ouest pour remonter en B ou prenez l’ascenseur central après la porte.
 6. **F · Égouts** — suivez les collecteurs et écoutez les remous du serpent. L’ascenseur est au nord-est.
@@ -162,13 +181,13 @@ Sur chaque carte, descendez l’escalier au fond de la maison ou rejoignez l’a
 8. **H · Réacteur** — contournez les colonnes incandescentes et méfiez-vous du fût inflammable. L’ascenseur est au nord.
 9. **I · Sanctuaire** — les arches éclairées aux bougies abritent un serpent de 85 points de vie. Le passage au nord-est ramène au laboratoire. Les profondeurs restent facultatives pour la mission.
 
-Des grilles au sol dissimulent deux raccourcis entre secteurs. Le courant et les autorisations sont partagés en réseau. Les monstres restent sous terre. La lumière extérieure pénètre par les portes ouvertes. Utilisez la lampe pour explorer le fond des pièces et certains couloirs à l’est aux niveaux −3, −6 et −7. Les chauves-souris attendent au plafond, les chiens réagissent aux pas, les loups-garous guettent à couvert et le serpent peut changer de secteur par ascenseur. Ils chargent à la vue ou au bruit et recherchent la dernière position détectée.
+Des grilles au sol dissimulent deux raccourcis entre secteurs. Le courant et les autorisations sont partagés en réseau. La lumière extérieure pénètre par les portes ouvertes. Utilisez la lampe pour explorer le fond des pièces et certains couloirs à l’est aux niveaux −3, −6 et −7. Les chauves-souris attendent au plafond, les chiens réagissent aux pas, les loups-garous guettent à couvert et le serpent peut changer de secteur par ascenseur. Ils chargent à la vue ou au bruit et recherchent la dernière position détectée.
 
 ## Jouer ensemble
 
 1. Sur le premier téléphone, choisissez **Réseau**, saisissez un nom de salle et choisissez Coop ou Combat. Le secteur de l’hôte est utilisé. Le pseudo et la couleur sont facultatifs.
 2. Sur les autres téléphones, entrez le même nom. Le premier arrivé est marqué d’une étoile et choisit quand **Lancer**. Jusqu’à six personnes peuvent participer, même après le départ.
-3. En **Coop**, éliminez les quatre cibles et retrouvez-vous tous vivants dans l’annexe. Le tir allié est actif. Les morts reviennent au départ après 2,5 secondes. En **Combat**, le premier à éliminer dix autres joueurs gagne. Les éliminations de gardes et les suicides ne comptent pas.
+3. En **Coop**, récupérez les quatre fragments et retrouvez-vous tous vivants dans l’annexe. Le tir allié est actif. Les morts reviennent au départ après 2,5 secondes. En **Combat**, le premier à éliminer dix autres joueurs gagne. Les éliminations de gardes et les suicides ne comptent pas.
 
 La latence approximative est affichée en millisecondes. Les joueurs portent une combinaison bleu nuit et un harnais à leur couleur. Les gardes portent un gilet kaki et une visière ambrée. Aucun nom ne flotte au-dessus des personnages. Le menu pause affiche les participants, mais la simulation continue en réseau. Si l’hôte quitte le salon, le joueur suivant prend la main.
 
@@ -190,7 +209,7 @@ La Villa des Pins est sous la pluie, le Domaine du Lac est plus lumineux et la R
 
 Les deux MP3, les illustrations vectorielles et les banques de bruitages sont embarqués. Les crédits et les informations sur les voix de synthèse figurent dans [les crédits sonores](sound/CREDITS.txt).
 
-## Construire la version 4.1
+## Construire la version 4.2
 
 Installer Java 21, Node.js avec npm, zip, les outils Android Build Tools 35.0.0 et la plateforme Android 35. Placer le compilateur Eclipse ECJ 3.38.0 sous `$SDK/ecj.jar`. Exécuter depuis la racine du dépôt en adaptant les chemins.
 

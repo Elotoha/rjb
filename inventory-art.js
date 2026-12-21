@@ -148,6 +148,12 @@ const shapes = {
     box(54, 37, 52, 24, "#ae7e45", 4) +
     repeat(3, (i) => box(59, 40 + i * 6, 42, 3, "#654830")) +
     box(70, 23, 20, 8, brass),
+  fragment:
+    path("M80 3 L115 36 80 69 45 36Z", brass) +
+    path("M80 10 L107 36 80 62 53 36Z", dark) +
+    path("M80 17 L99 36 80 55 61 36Z", "#ffda65") +
+    box(77, 32, 6, 13, dark) +
+    box(74, 27, 12, 10, dark, 5),
   card:
     '<g transform="rotate(-12 80 36)">' +
     box(42, 12, 76, 48, "#a8cbd3", 5) +
@@ -171,6 +177,16 @@ guns.push(
     path("M65 26H116L153 34L129 44H65Z") +
     path("M65 39L153 34L129 44H65Z", "#dce6e9") +
     box(71, 29, 41, 4, dark),
+);
+guns.push(
+  box(60, 1, 6, 14, dark) +
+    box(50, 9, 60, 60, steel, 7) +
+    box(53, 12, 54, 54, dark, 6) +
+    box(58, 15, 44, 44, "#103531", 4) +
+    '<circle cx="80" cy="37" r="17" stroke="#61ddbd" fill="none" stroke-width="1.7"/>' +
+    path("M87 24L92 29 87 34 82 29Z", brass) +
+    path("M70 39L75 44 70 49 65 44Z", brass) +
+    repeat(4, (i) => box(81 + 5 * i, 61, 3, 3, "#8affc7")),
 );
 const cache = new Map();
 export function artwork(kind, k) {

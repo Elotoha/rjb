@@ -25,7 +25,7 @@ for (let i = 0; i < 3; i++) {
   assert(
     s.bots
       .filter((b) => typeof b.type === "number")
-      .every((b) => b.f > 0 || (b.den && b.type <= 1)),
+      .every((b) => b.f > 0 || ((b.den || b.handler) && b.type <= 1)),
   );
   assert(s.events.some((e) => e.kind === "door"));
   assert(
@@ -139,7 +139,7 @@ for (const type of [0, 1, 2, 3]) {
     wait(s, 2);
     assert.equal(p.hp, 4);
   }
-  for (const kind of ["charge", "bite", "hit"])
+  for (const kind of [type === 1 ? "bark" : "charge", "bite", "hit"])
     assert(s.events.some((e) => e.kind === kind && e.k === type));
   assert(!s.events.some((e) => e.kind === "shot"));
 }
@@ -806,6 +806,11 @@ for (let level = 0; level < 3; level++) {
     Object.assign(p, { x: b.x, z: b.z + 1, f: b.f, a: 0, cd: 0 });
     play(s, { fire: true, a: 0 });
     assert(!b.hp);
+    assert(!s.taken);
+    const item = s.items.find((v) => v.owner === b.id);
+    assert(item?.kind === "fragment");
+    play(s, { key: "take" + item.uid });
+    assert.equal(s.fragments.length, i + 1);
     assert.equal(!!s.taken, i === 3);
   }
   Object.assign(p, { x: 0, z: -32, f: 0 });
@@ -1322,3 +1327,142 @@ for (const [type, h] of [
 assert.deepEqual(aim41(1, 1.6), [undefined, 5]);
 assert.deepEqual(aim41(3, 0.4), ["limb", 4]);
 console.log("Impacts localisés OK");
+
+// 4.2 — fresh worlds, checkpoints, all actors and pickups.
+for (const level of [0, 1, 2]) {
+  let count = 0;
+  for (const difficulty of [0, 1, 2]) {
+    const s = world(level, "solo", difficulty);
+    const armed = s.bots.filter((b) => b.weapon).length;
+    assert(armed > count);
+    count = armed;
+    const targets = s.bots.filter((b) => b.type === "vip");
+    for (const v of targets) {
+      const squad = s.bots.filter((b) => b.escort === v.id);
+      assert.equal(squad.length, 4);
+      assert(squad.every((g) => g.armor >= 5 && g.hp >= 5 && g.f === v.f));
+      assert.deepEqual(squad.map((b) => b.weapon.k).sort(), [2, 2, 3, 3]);
+    }
+    assert.equal(s.bots.filter((b) => b.handler).length, [1, 4, 6][difficulty]);
+    assert.equal(new Set(s.bots.map((b) => b.id)).size, s.bots.length);
+    for (const b of [...s.bots, ...s.items])
+      assert(ray(s, b, 1, 1, 1, 0.31) > 0, b.id || b.uid);
+    const ammo = s.items.slice(-16);
+    assert(ammo.every((v) => v.kind === "ammo" && !v.f));
+    for (const b of s.bots.filter((b) => b.handler)) {
+      const g = s.bots.find((g) => g.id === b.handler);
+      assert(g.weapon && Math.hypot(g.x - b.x, g.z - b.z) < 1.5);
+    }
+    const size = s.bots.length,
+      items = s.items.length;
+    sim.exports.addVillage(s);
+    assert.equal(size, s.bots.length);
+    assert.equal(items, s.items.length);
+  }
+  const s = world(level, "solo", 2),
+    p = join(s, "a");
+  const distant = s.bots.find((b) => b.type === "vip" && b.f === 4);
+  const start = distant.x;
+  let countUpdates = 0;
+  for (let i = 0; i < 100; i++) {
+    step(s, {}, 0.04);
+    countUpdates += s.bots.filter((b) => b.lastThink === s.t).length;
+  }
+  assert(countUpdates < 50 * s.bots.length);
+  assert(Math.abs(start - distant.x) > 1);
+  console.log(
+    "Zone",
+    level,
+    "PNJ par pas",
+    countUpdates / 100,
+    "sur",
+    s.bots.length,
+  );
+}
+{
+  const s = world(0, "solo", 2),
+    p = join(s, "a");
+  const b = s.bots.find((b) => b.handler),
+    g = s.bots.find((g) => g.id === b.handler);
+  s.bots = [g, b];
+  Object.assign(p, { x: 35, z: -11 });
+  Object.assign(b, { x: 35, z: 6, a: 0 });
+  Object.assign(g, { x: 34, z: 6, a: Math.PI });
+  wait(s, 1);
+  assert(b.alert && !g.alert);
+  assert.equal(g.noise.reason, "bark");
+  assert.equal(g.noise.source, b.id);
+  assert.equal(g.noise.z, 6);
+  wait(s, 89);
+  assert(
+    s.events.filter((e) => e.kind === "bark" && e.bark >= 0 && e.bark <= 5)
+      .length >= 3,
+  );
+  assert(g.x > 34.3);
+  assert(!s.events.some((e) => e.kind === "shot"));
+}
+{
+  const s = world(0, "solo", 2),
+    p = join(s, "a");
+  const b = s.bots.find((b) => b.handler),
+    g = s.bots.find((g) => g.id === b.handler);
+  s.bots = [g, b];
+  // A stone cottage wall shields the guard. The sound carries through it.
+  Object.assign(p, { x: 35, z: 5 });
+  Object.assign(b, { x: 32, z: 5, a: Math.PI / 2 });
+  Object.assign(g, { x: 28, z: 5, a: Math.PI / 2 });
+  assert(ray(s, g, 7, 0, 1) < 1);
+  wait(s, 1);
+  assert.equal(g.noise.reason, "bark");
+  assert.equal(g.noise.x, 32);
+  assert(!g.alert && !g.aimingAt);
+}
+{
+  const tracker = { exports: {} };
+  new Function(
+    "module",
+    buildSync({
+      entryPoints: ["tracker.js"],
+      bundle: true,
+      platform: "node",
+      write: false,
+    }).outputFiles[0].text,
+  )(tracker);
+  const { signals, relative } = tracker.exports;
+  const s = world(0, "coop", 1),
+    p = join(s, "a"),
+    q = join(s, "b");
+  const targets = s.bots.filter((b) => b.type === "vip");
+  const b = targets[0];
+  s.bots = targets;
+  assert.equal(signals(s).length, 4);
+  Object.assign(p, { x: b.x, z: b.z + 1, f: b.f, a: 0, cd: 0 });
+  play(s, { fire: true, a: 0 });
+  assert.equal(signals(s).length, 4);
+  const chip = s.items.find((v) => v.kind === "fragment"),
+    unit = s.items.find((v) => v.gun?.k === sim.exports.scanner);
+  assert(chip && unit);
+  Object.assign(q, { x: chip.x, z: chip.z, f: chip.f });
+  const action = "take" + chip.uid;
+  step(s, { a: { key: action }, b: { key: action } }, 0.04);
+  assert.deepEqual(s.fragments, [b.id]);
+  assert.equal(signals(s).length, 3);
+  sim.exports.interact(s, p, "take" + unit.uid);
+  assert.equal(p.inventory[0].k, sim.exports.scanner);
+  assert(Number.isFinite(sim.exports.kg(p)));
+  const shots = s.events.filter((e) => e.kind === "shot").length;
+  for (let i = 0; i < 40; i++) play(s, { fire: true, held: true });
+  assert.equal(s.events.filter((e) => e.kind === "shot").length, shots);
+  sim.exports.interact(s, p, "drop");
+  assert(s.items.some((v) => v.gun?.k === sim.exports.scanner));
+  const origin = { x: 0, z: 0, f: 2 };
+  assert.deepEqual(relative({ x: 1, z: -2, f: 0 }, origin, 0), {
+    x: 1,
+    y: -2,
+    vertical: -1,
+  });
+  const below = relative({ x: 3, z: 0, f: 4 }, origin, Math.PI / 2);
+  assert(Math.abs(below.x) < 1e-6 && below.y === -3 && below.vertical === 1);
+  assert.equal(relative(origin, origin, 0).vertical, 0);
+}
+console.log("Escortes, aboiements, fragments et radar OK");

@@ -8,7 +8,8 @@ import {
 } from "./towers.js";
 import { hamlets, litStreet } from "./village.js";
 import layouts from "./layout.json";
-export const knife = 7;
+export const knife = 7,
+  scanner = 8;
 export const guns = [
   ["Silencieux", 8, 0.96, 1, 0.29],
   ["Pistolet", 8, 1, 2, 0.26],
@@ -18,6 +19,7 @@ export const guns = [
   ["Shrinker", 6, 0.94, 0, 0.52],
   ["Arc plasma", 50, 0.75, 3, 0.1],
   ["Couteau", 1, 1, 0, 0.54],
+  ["Radar", 1, 1, 0, 0],
 ];
 export const transitionTime = 2,
   tinyDuration = 12 + 2 * transitionTime;
@@ -190,6 +192,25 @@ export const walls = [
 ];
 const { sin, cos, hypot, abs, min, max, atan2, PI } = Math;
 const dist = (a, b) => (a.f === b.f ? hypot(a.x - b.x, a.z - b.z) : Infinity);
+// Most patrol rays are only a step long. Cache fixed obstacles within
+// four metres of each 8 m cell. Doors still use their live state.
+const nearbyWalls = layouts.map(() => new Map());
+function streetBlocks(level, p, dx, dz, maxD, r) {
+  const blocks = walls[level];
+  if (max(abs(dx), abs(dz)) * maxD + r > 4) return blocks;
+  const x = Math.floor(p.x / 8) * 8 + 4,
+    z = Math.floor(p.z / 8) * 8 + 4;
+  const key = x * 1000 + z,
+    cache = nearbyWalls[level];
+  if (!cache.has(key))
+    cache.set(
+      key,
+      blocks.filter(
+        ([u, v, w, d]) => abs(u - x) <= 8 + w / 2 && abs(v - z) <= 8 + d / 2,
+      ),
+    );
+  return cache.get(key);
+}
 export function ray(
   s,
   p,
@@ -216,7 +237,9 @@ export function ray(
       if (t < maxD && t <= min(u + a, v + b)) maxD = t;
     }
   }
-  const blocks = p.f ? floorBlocks[p.f] : walls[s.level];
+  const blocks = p.f
+    ? floorBlocks[p.f]
+    : streetBlocks(s.level, p, dx, dz, maxD, r);
   const small = p.inventory && sizeOf(p) < 0.29;
   const first = (p.f - 1) * 3;
   if (p.f)
@@ -315,7 +338,7 @@ function move(s, p, x, z) {
 export const atAnnex = (p) =>
   p.hp && !p.f && p.z < -30.4 && p.z > -40 && abs(p.x) < 7;
 const gun = (k) => ({ k, n: guns[k][1] });
-export const masses = [1.15, 0.9, 3.3, 10.5, 5.1, 1.8, 5.4, 0.36],
+export const masses = [1.15, 0.9, 3.3, 10.5, 5.1, 1.8, 5.4, 0.36, 0.55],
   magMass = [0.21, 0.21, 0.4, 1.35, 1.05, 0.35, 0.85];
 export const capacity = 12,
   maxKg = 18;
@@ -900,9 +923,161 @@ function expandVillage(s) {
   ])
     s.items.push({ uid: ++s.seq, f: 0, x, z, kind });
 }
+
+function dropScanner(s, p) {
+  const offset =
+    [0.64, -0.64, 0].find((dx) => ray(s, p, dx, 0, 1, 0.12) >= 1) ?? 0;
+  s.items.push({
+    uid: ++s.seq,
+    kind: "gun",
+    gun: gun(scanner),
+    x: p.x + offset,
+    z: p.z,
+    f: p.f,
+  });
+}
+// The fragment ledger also marks worlds that already received their garrisons.
+function reinforce(s) {
+  if (s.fragments) return;
+  const targets = s.bots.filter((b) => b.type === "vip");
+  s.fragments = targets.filter((b) => !b.hp).map((b) => b.id);
+  s.taken = s.fragments.length === 4;
+  function post(id, path, k, extra = {}) {
+    const [x, z] = path[0];
+    const b = {
+      id,
+      path,
+      x,
+      z,
+      y: 0,
+      a: PI,
+      f: 0,
+      type: "guard",
+      goal: 1,
+      cd: 0,
+      wait: 0,
+      hp: k === 3 ? 5 : 3,
+      ...(k
+        ? { weapon: gun(k), clips: 2, loadout: k, armor: k === 3 ? 5 : 0 }
+        : { type: 1 }),
+      ...extra,
+    };
+    s.bots.push(b);
+    return b;
+  }
+  for (const vip of targets) {
+    if (!vip.hp) {
+      dropScanner(s, vip);
+      continue;
+    }
+    for (const dx of [-0.94, 0.94])
+      for (const dz of [-0.65, 0.65]) {
+        const path = vip.path.map(([x, z]) => [x + dx, z + dz]);
+        post(
+          "escort" + vip.id + ":" + dx + ":" + dz,
+          path,
+          dx * dz > 0 ? 3 : 2,
+          {
+            f: vip.f,
+            type: "elite",
+            escort: vip.id,
+            offset: [dx, dz],
+            hp: 6,
+            armor: 5,
+            clips: 4,
+            a: atan2(dx, -dz),
+          },
+        );
+      }
+  }
+  function ammo(x, z, caliber) {
+    s.items.push({ uid: ++s.seq, kind: "ammo", caliber, x, z, f: 0 });
+  }
+  for (const { x, z, k, target } of hamlets[s.level].houses) {
+    ammo(x - 1, z + 3.8, 1);
+    ammo(x + 1, z + 3.8, k % 2 ? 3 : 2);
+    if (!target && s.difficulty === 2)
+      post(
+        "inside" + k,
+        [
+          [x + 2, z - 2],
+          [x - 2, z - 2],
+          [x, z + 2],
+        ],
+        2,
+      );
+  }
+  for (const side of [-1, 1]) {
+    ammo(6 * side, -2, 1);
+    ammo(6 * side, -8, side < 0 ? 2 : 3);
+    const lane = (name, x, z, x2, z2, k, dog = false) => {
+      const path = [
+        [side * x, z],
+        [side * x2, z2],
+      ];
+      const guard = post(name + side, path, k);
+      if (dog) {
+        const dx = 0.86 * side;
+        post(
+          "k9" + guard.id,
+          path.map(([u, v]) => [u + dx, v]),
+          0,
+          {
+            handler: guard.id,
+            offset: [dx, 0],
+            a: atan2(side * (x2 - x), z - z2),
+          },
+        );
+      }
+    };
+    lane("cross", 18, -5.55, 29, -5.55, 1, side === 1 || s.difficulty > 0);
+    lane("rear", 20, -19, 31, -19, 1);
+    if (s.difficulty > 0) {
+      lane("northRoad", 15, -41, 31, -41, 2, true);
+      lane("orchard", 35, 6, 35, -14, 1);
+      lane("square", 10, -18, 10, -26, 1);
+    }
+    if (s.difficulty === 2) {
+      lane("outer", 35.6, -19, 35.6, -35, 1, true);
+      lane("front", 22, 13, 31, 13, 2);
+      lane("border", 12, -43, 6, -43, 1);
+      lane("market", 11, -25, 11, -17, 2);
+      lane("inner", 28, -2, 34, -2, 1);
+    }
+  }
+}
+
+function bark(s, b) {
+  if (s.t < (b.barkAt || 0)) return;
+  const clip = (b.barkIndex =
+    ((b.barkIndex ?? Math.floor(Math.random() * 6)) + 1) % 6);
+  b.barkAt =
+    s.t +
+    [0.57, 1.19, 0.94, 1.08, 1.07, 0.61][clip] +
+    0.16 +
+    Math.random() * 0.32;
+  emit(s, "bark", b, 1);
+  s.events[s.events.length - 1].bark = clip;
+  for (const g of s.bots) {
+    if (!g.hp || !g.weapon || g.trip || g.alert || g.watch || dist(g, b) > 16)
+      continue;
+    if (dist(g, b) > 8 && ray(s, g, b.x - g.x, b.z - g.z, 1) < 1) continue;
+    investigate(s, g, b.id, b, "bark");
+    delete g.song;
+  }
+}
+
+// Keep the escort on the leader's side of any wall, including through doorways.
+function station(s, b, leader) {
+  const [dx, dz] = b.offset;
+  const reach = max(0, ray(s, leader, dx, dz, 1, radius(b)) - 0.04);
+  return [leader.x + dx * reach, leader.z + dz * reach];
+}
+
 export function addVillage(s) {
   if (s.village) {
     expandVillage(s);
+    reinforce(s);
     return;
   }
   s.village = true;
@@ -968,6 +1143,7 @@ export function addVillage(s) {
   }
   s.taken = false;
   expandVillage(s);
+  reinforce(s);
 }
 const spawn = (p, s) => {
   const slot = p.slot;
@@ -1032,6 +1208,14 @@ export function context(s, p) {
   s.items.forEach((v, i) => {
     const d = dist(p, v);
     if (
+      v.kind === "fragment" &&
+      d < 1.48 &&
+      ray(s, p, v.x - p.x, v.z - p.z, 1) >= 1
+    ) {
+      best = -1;
+      choice = "item" + i;
+    }
+    if (
       (d < best || (v.kind === "pack" && d <= best)) &&
       ray(s, p, v.x - p.x, v.z - p.z, 1) >= 1
     ) {
@@ -1040,6 +1224,7 @@ export function context(s, p) {
     }
   });
   if (
+    best >= 0 &&
     !p.inventory.length &&
     dist(p, cache) < 1.48 &&
     ray(s, p, cache.x - p.x, cache.z - p.z, 1) >= 1
@@ -1319,8 +1504,12 @@ function use(s, p, key) {
   }
   if (v.kind === "generator") s.power = true;
   if (v.kind === "card") s.card = true;
+  if (v.kind === "fragment") {
+    if (!s.fragments.includes(v.owner)) s.fragments.push(v.owner);
+    s.taken = s.fragments.length === 4;
+  }
   if (v.kind === "ammo") {
-    const k = v.caliber ?? inv.find((w) => w.k !== knife)?.k;
+    const k = v.caliber ?? inv.find((w) => w.k < knife)?.k;
     if (k === undefined || !fits(p, magMass[k])) return;
     p.mags.push(k);
   }
@@ -1441,7 +1630,15 @@ function damage(s, p, n, by, silent = false, zone) {
     p.clips = 0;
   }
   if (p.type === "vip") {
-    s.taken = !s.bots.some((o) => o.type === "vip" && o.hp);
+    s.items.push({
+      uid: ++s.seq,
+      kind: "fragment",
+      owner: p.id,
+      x: p.x,
+      z: p.z,
+      f: p.f,
+    });
+    dropScanner(s, p);
     emit(s, "contract", p);
   }
   if (p.inventory) {
@@ -2036,11 +2233,17 @@ function attackProfile(b, difficulty, distance) {
     b.volley = ((b.volley || 0) + 1) % 5;
     return {
       interval: b.volley ? 0.14 : 0.88,
-      accuracy: max(0.19, 0.46 - distance * 0.021),
+      accuracy: max(0.19, (b.escort ? 0.77 : 0.46) - distance * 0.021),
     };
   }
   if (b.weapon.k === 2)
-    return { interval: 1.33, accuracy: max(0.18, 0.85 - distance * 0.062) };
+    return {
+      interval: b.escort ? 0.88 : 1.33,
+      accuracy: max(
+        0.18,
+        (b.escort ? 0.99 : 0.85) - distance * (b.escort ? 0.038 : 0.062),
+      ),
+    };
   if (b.type === "guard" && difficulty === 2) {
     const beyond = max(0, distance - 4);
     return {
@@ -2053,7 +2256,7 @@ function attackProfile(b, difficulty, distance) {
   return { interval: 0.83, accuracy: max(0.17, 0.5 - distance * 0.027) };
 }
 
-function brain(s, b, dt, players, opposition) {
+function brain(s, b, dt, players, opposition, leader) {
   if (!b.hp) return;
   if (b.trip) return transit(s, b, dt);
   if (!b.f && (b.weapon || b.fleeing)) {
@@ -2094,7 +2297,9 @@ function brain(s, b, dt, players, opposition) {
         b.f === p.f &&
         (monster || b.type === "elite" || !p.f) &&
         (p === detected ||
-          (dist(b, p) < 10 * (p.low ? 0.77 : 1) && visible(p))) &&
+          (dist(b, p) <
+            (b.handler ? (p.low ? 13 : 21) : 10 * (p.low ? 0.77 : 1)) &&
+            visible(p))) &&
         ray(s, b, p.x - b.x, p.z - b.z, 1) >= 1,
     )
     .sort((a, c) => dist(a, b) - dist(c, b))[0];
@@ -2110,7 +2315,8 @@ function brain(s, b, dt, players, opposition) {
         emit(s, "warning", b, 1);
       }
       b.lastSeen = s.t;
-      if (s.t >= b.nextBark) {
+      if (target.inventory) bark(s, b);
+      if (!target.inventory && s.t >= b.nextBark) {
         emit(s, "charge", b, 1);
         b.nextBark = s.t + 2.6;
       }
@@ -2208,10 +2414,20 @@ function brain(s, b, dt, players, opposition) {
         !p.trip &&
         p.moving &&
         !p.low &&
-        dist(p, b) < (p.running ? 10 : b.type === 1 ? 7 : 4),
+        dist(p, b) <
+          (b.handler
+            ? (p.running ? 19 : 12) *
+              (ray(s, b, p.x - b.x, p.z - b.z, 1) < 1 ? 0.45 : 1)
+            : p.running
+              ? 10
+              : b.type === 1
+                ? 7
+                : 4),
     );
-    if (heard)
+    if (heard) {
       b.noise = { source: heard.id, x: heard.x, z: heard.z, until: s.t + 2 };
+      if (b.handler) bark(s, b);
+    }
   }
   if (
     monster &&
@@ -2230,7 +2446,7 @@ function brain(s, b, dt, players, opposition) {
   if (monster) {
     b.chasing = !!(seen || search);
     if (b.chasing) b.roam = null;
-    else if (b.type !== 3 && !b.roam) {
+    else if (!b.handler && b.type !== 3 && !b.roam) {
       // Probe open directions on this side of closed doors, favouring long paths.
       let best = 0;
       b.turn = (b.turn || 0) + 1;
@@ -2249,14 +2465,26 @@ function brain(s, b, dt, players, opposition) {
     }
     b.resting = !b.chasing && b.wait > 0;
   }
-  const [x, z] = search ? [b.noise.x, b.noise.z] : b.roam || b.path[b.goal];
+  const following = !search && leader?.hp && leader.f === b.f && !leader.trip;
+  const [x, z] = search
+    ? [b.noise.x, b.noise.z]
+    : following
+      ? station(s, b, leader)
+      : b.roam || b.path[b.goal];
+  if (following && hypot(x - b.x, z - b.z) < 0.25) {
+    const a = b.handler
+      ? leader.a
+      : atan2(b.offset[0], -b.offset[1]) + 0.57 * sin(s.t * 1.25);
+    turn(b, b.x + sin(a), b.z - cos(a), dt);
+    return;
+  }
   let dx = x - b.x,
     dz = z - b.z;
   const r = hypot(dx, dz);
   // Choose a reachable corner when a wall blocks the return to patrol or a noise.
   if (
     (!seen || b.type === 3) &&
-    (!monster || b.type >= 2) &&
+    (!monster || b.handler || b.type >= 2) &&
     ray(s, b, dx, dz, 1, radius(b), true) < 1
   ) {
     if (
@@ -2303,15 +2531,19 @@ function brain(s, b, dt, players, opposition) {
   b.a += max(-dt * 4, min(dt * 4, atan2(sin(diff), cos(diff))));
   if (b.type === 1 && s.t < b.holdUntil) return;
   if (seen && (!monster || r < 0.84)) return;
-  const speed = monster
-    ? b.chasing
-      ? [4.4, 2.65, 4.2, 3.3][b.type]
-      : 1.25
-    : search
-      ? 2
-      : b.type === "vip"
-        ? 1.1
-        : 1.46;
+  const speed = following
+    ? leader.fleeing
+      ? 4.6
+      : 2.1
+    : monster
+      ? b.chasing
+        ? [4.4, 2.65, 4.2, 3.3][b.type]
+        : 1.25
+      : search
+        ? 2
+        : b.type === "vip"
+          ? 1.1
+          : 1.46;
   const len = hypot(dx, dz) || 1;
   const step = min(len, speed * dt * sizeOf(b)) * max(0, cos(diff));
   move(s, b, (dx / len) * step, (dz / len) * step);
@@ -2328,7 +2560,7 @@ function transit(s, p, dt) {
 }
 function fireWeapon(s, p, input, dt) {
   const w = p.inventory[0];
-  if (!w) {
+  if (!w || w.k === scanner) {
     input.fire = false;
     return;
   }
@@ -2475,9 +2707,12 @@ export function step(s, inputs, dt) {
       b.squeak = 0.7 + Math.random() * 0.55;
     }
   }
+  const occupants = {};
+  for (const actor of [...players, ...s.bots])
+    if (actor.hp && actor.f) (occupants[actor.f] ??= []).push(actor);
   for (const [i, [x, z]] of gates.entries()) {
     const was = s.open[i];
-    const near = [...players, ...s.bots].some(
+    const near = occupants[gateFloor(i)]?.some(
       (b) =>
         b.hp &&
         b.f === gateFloor(i) &&
@@ -2614,8 +2849,50 @@ export function step(s, inputs, dt) {
     const squads = forces[b.f] || (forces[b.f] = [[], []]);
     squads[Number(typeof b.type === "number")].push(b);
   }
+  // Only inhabited neighbourhoods run at frame rate. Stagger distant patrols
+  // and integrate elapsed time rather than freezing or respawning their actors.
+  const hot = new Map(),
+    leaders = new Map();
   for (const b of s.bots)
-    brain(s, b, dt, players, forces[b.f]?.[Number(typeof b.type !== "number")]);
+    if (b.type === "vip" || b.type === "guard") leaders.set(b.id, b);
+  for (const [index, b] of s.bots.entries()) {
+    if (!b.hp) continue;
+    const x = Math.floor(b.x / 10) * 10 + 5,
+      z = Math.floor(b.z / 10) * 10 + 5;
+    const zone = b.f || (x + 100) * 1000 + z;
+    if (!hot.has(zone))
+      hot.set(
+        zone,
+        players.some(
+          (p) =>
+            p.hp &&
+            ((p.trip?.stairs && b.f <= 1) ||
+              (p.f === b.f &&
+                (b.f ||
+                  hypot(max(0, abs(p.x - x) - 5), max(0, abs(p.z - z) - 5)) <=
+                    22))),
+        ),
+      );
+    const full =
+      hot.get(zone) ||
+      b.trip ||
+      b.tiny ||
+      b.panic ||
+      b.alert ||
+      b.noise?.until > s.t;
+    if (!full && s.t < (b.nextThink ?? (index % 10) * 0.04)) continue;
+    const elapsed = full ? dt : min(0.45, s.t - (b.lastThink || 0));
+    b.lastThink = s.t;
+    b.nextThink = full ? 0 : s.t + 0.39;
+    brain(
+      s,
+      b,
+      elapsed,
+      full ? players : [],
+      forces[b.f]?.[Number(typeof b.type !== "number")],
+      leaders.get(b.handler || b.escort),
+    );
+  }
   patrolTunes(s, players);
   if (
     !s.winner &&
