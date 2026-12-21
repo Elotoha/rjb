@@ -139,8 +139,19 @@ export function visibility() {
         if (Math.abs(w.plane - (w.vertical ? eye.x : eye.z)) > 0.02)
           candidate.push(w);
       }
-      for (const { node, box } of cells) {
+      for (const cell of cells) {
+        const { node, box } = cell;
         if (!node.visible) continue;
+        // Measure from the nearest point of a long facade. Keep a two-metre
+        // overlap so minor movement at the boundary cannot flash the trim.
+        if (node.userData.range) {
+          cell.far =
+            box.distanceToPoint(eye) > node.userData.range - (cell.far ? 2 : 0);
+          if (cell.far) {
+            hide(node);
+            continue;
+          }
+        }
         if (node.userData.sector && node.userData.sector !== f) {
           hide(node);
           continue;

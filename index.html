@@ -414,22 +414,44 @@
         border-color: #89f4d6;
         background: #89f4d61a;
       }
-      #fireLeft,
-      #fire {
+      .trigger {
         position: absolute;
         bottom: 43%;
         width: 17vmin;
         height: 17vmin;
         border-radius: 50%;
-        border: 2px solid #ff9284;
+        border: 1px solid #fff7;
         padding: 0;
-        background: radial-gradient(
-          circle,
-          #ff5043 39%,
-          #8d241dd9 41%,
-          #370807b0 62%
-        );
-        box-shadow: 0 0 2vmin #ff301633;
+        background: #11252f55;
+        color: #efffffad;
+        display: grid;
+        place-items: center;
+        -webkit-tap-highlight-color: transparent;
+      }
+      .trigger::before,
+      .trigger::after {
+        content: "";
+        grid-area: 1 / 1;
+        pointer-events: none;
+        border-radius: 50%;
+      }
+      .trigger::before {
+        width: 42%;
+        height: 42%;
+        border: 1px solid;
+        background: #d9faff18;
+      }
+      .trigger::after {
+        width: 61%;
+        height: 61%;
+        --tick: linear-gradient(currentColor, currentColor);
+        background:
+          radial-gradient(circle, currentColor 5%, transparent 7%),
+          var(--tick) top / 1px 24%,
+          var(--tick) bottom / 1px 24%,
+          var(--tick) left / 24% 1px,
+          var(--tick) right / 24% 1px;
+        background-repeat: no-repeat;
       }
       #fire {
         right: calc(6% + 7vmin);
@@ -437,10 +459,10 @@
       #fireLeft {
         left: calc(7% + 7vmin);
       }
-      #fireLeft:active,
-      #fire:active {
-        filter: brightness(1.7);
-        transform: scale(0.94);
+      .trigger.pressed {
+        color: #fff3ea;
+        border-color: #ffb19b;
+        background: #c44638a6;
       }
 
       #prefs {
@@ -941,8 +963,8 @@
           fill="currentColor"
         />
       </svg>
-      <button id="fireLeft" aria-label="Tirer"></button>
-      <button id="fire" aria-label="Tirer"></button>
+      <button id="fireLeft" class="trigger" aria-label="Tirer"></button>
+      <button id="fire" class="trigger" aria-label="Tirer"></button>
       <div class="stick" id="look"><i></i></div>
       <div id="notice"></div>
       <button hidden id="use"></button>

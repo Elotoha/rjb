@@ -119,7 +119,7 @@ export function streets({
     b(0, 0.01, 0, 12, 0.04, 10, 0x483e38);
     b(0, 0.039, 0, 2, 0.014, 9.8, k === 1 ? 0x4b171b : 0x383b43);
     for (const [u, v, w, d] of h.panels) {
-      box(u, 1.63, v, w, 3.26, d, facade);
+      box(u, 1.63, v, w, 3.26, d, facade, true);
       box(u, 0.27, v, w + 0.05, 0.54, d + 0.05, 0x363438);
       box(u, 3.1, v, w + 0.09, 0.15, d + 0.09, stone);
     }
@@ -150,7 +150,7 @@ export function streets({
           box(u, 1.18, v + j * 0.37, 0.12, 0.32, 0.13, j ? 0x314d41 : brass);
     }
     const eaves = k === 3 ? 3.7 : 6.25;
-    b(0, (3.26 + eaves) / 2, 0, 12.25, eaves - 3.26, 10.22, facade);
+    box(x, (3.26 + eaves) / 2, z, 12.25, eaves - 3.26, 10.22, facade, true);
     // Stone dressings, shopfronts and rainwater pipes.
     b(-4.2, eaves + 1.6, -2.1, 1.04, 3.2, 0.98, 0x523d36);
     b(-4.2, eaves + 3.18, -2.1, 1.21, 0.19, 1.13, stone);
@@ -301,7 +301,7 @@ export function streets({
     const { x, z, w, d, k } = h,
       height = k === 6 ? 8 : 4.7;
     for (const [u, v, a, b] of h.shell) {
-      box(u, height / 2, v, a, height, b, basalt);
+      box(u, height / 2, v, a, height, b, basalt, true);
       for (const y of [0.24, 3.54, height - 0.15])
         box(u, y, v, a + 0.12, 0.26, b + 0.12, ash);
     }
@@ -362,7 +362,7 @@ export function streets({
       }
   }
   for (const [x, z, w, d] of town.pillars) {
-    box(x, 4, z, w, 8, d, basalt);
+    box(x, 4, z, w, 8, d, basalt, true);
     for (const y of [0.22, 0.6, 4.65, 5, 7.3])
       box(x, y, z, w + 0.33, 0.23, d + 0.33, ash);
   }

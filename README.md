@@ -2,7 +2,13 @@
 
 Jeu d’infiltration 3D jouable hors ligne en français pour Android 8 ou plus récent. Utiliser une version à jour d’Android System WebView avec WebGL accéléré.
 
-[Télécharger Veille 3.9 pour Android](https://github.com/Elotoha/rjb/raw/main/downloads/Veille-3.9.apk)
+[Télécharger Veille 4.0 pour Android](https://github.com/Elotoha/rjb/raw/main/downloads/Veille-4.0.apk)
+
+## Nouveautés de la 4.0
+
+Les deux boutons de tir reprennent le fond translucide et le trait fin des commandes de déplacement et de visée. Le cercle autour du petit réticule devient rouge à l’appui. La position et la surface tactile restent identiques.
+
+Approchez-vous pour distinguer le camouflage des gardes, les attaches de leurs sacs, les filtres de leurs masques et les écailles des serpents. Les vitrines condamnées, le lierre des balcons et les étals habillent les rues. Dans les sous-sols, les chevrons peints sur les rideaux métalliques indiquent leur sens d’ouverture.
 
 ## Performances sur Android
 
@@ -10,7 +16,7 @@ Dans **Réglages → Graphismes**, Auto vise 60 images/s. La résolution baisse 
 
 Après quelques secondes de jeu, ouvrez **Pause → Réglages** pour lire la cadence récente, la taille du rendu 3D et le profil utilisé. Les commandes et la minicarte restent à la taille de l’écran. Les performances dépendent du téléphone.
 
-Le niveau de détail des personnages varie avec leur distance. Un mur ou une porte peut masquer un personnage pour le rendu. Sa patrouille et ses sons continuent. [Méthode, résultats et tests du rendu](docs/rendu-3.9.md).
+Le niveau de détail des personnages varie avec leur distance. Un mur ou une porte peut masquer un personnage pour le rendu. Sa patrouille et ses sons continuent. [Méthode, résultats et tests du rendu](docs/rendu-4.0.md).
 
 ## Diversion et infiltration
 
@@ -44,7 +50,7 @@ Dans **Réglages**, au menu ou en pause, choisissez **Torche** (par défaut) pou
 
 Les malles kaki contiennent les munitions. Les trousses rouges sont réservées aux soins. En bas à droite, le premier nombre indique les coups disponibles et le second la réserve.
 
-Ramassez le couteau devant le départ, équipez-le dans le sac et approchez un garde de dos à 1,95 m ou moins. Quand « FRAPPE SILENCIEUSE » apparaît, appuyez sur un bouton rouge. Un seul coup suffit même contre un garde blindé. Un garde armé blessé par un tir se baisse et riposte par rafales pendant trois secondes vers le point de départ du tir. Changez de position à couvert.
+Ramassez le couteau devant le départ, équipez-le dans le sac et approchez un garde de dos à 1,95 m ou moins. Quand « FRAPPE SILENCIEUSE » apparaît, appuyez sur l’un des deux boutons de tir. Un seul coup suffit même contre un garde blindé. Un garde armé blessé par un tir se baisse et riposte par rafales pendant trois secondes vers le point de départ du tir. Changez de position à couvert.
 
 En patrouille, les gardes isolés peuvent siffler ou chantonner. Ils se taisent au moindre soupçon. Leurs pas changent selon le sol et restent bien audibles à 6–8 mètres. Les pas du joueur sont plus discrets.
 
@@ -89,7 +95,7 @@ Sur les marches, vous pouvez tirer vers les deux paliers, changer d’arme et re
 
 ## Mises à jour
 
-Installer la version 3.9 manuellement depuis la version 1.2 ou antérieure pour activer la vérification. À chaque ouverture, Veille consulte le numéro publié sur GitHub. Si une version plus récente est détectée, **Mettre à jour** ouvre le téléchargement dans le navigateur. Ouvrir ensuite l’APK téléchargé et confirmer la mise à jour dans Android. **Plus tard** ferme le jeu et la demande revient au prochain lancement.
+Installer la version 4.0 manuellement depuis la version 1.2 ou antérieure pour activer la vérification. À chaque ouverture, Veille consulte le numéro publié sur GitHub. Si une version plus récente est détectée, **Mettre à jour** ouvre le téléchargement dans le navigateur. Ouvrir ensuite l’APK téléchargé et confirmer la mise à jour dans Android. **Plus tard** ferme le jeu et la demande revient au prochain lancement.
 
 Sans réseau, le jeu démarre après un délai maximal de 4,5 secondes si aucune mise à jour obligatoire n’a déjà été détectée. Une version requise connue reste obligatoire même hors ligne.
 
@@ -97,7 +103,7 @@ Sans réseau, le jeu démarre après un délai maximal de 4,5 secondes si aucune
 
 En paysage, déplacez-vous avec le stick gauche. Un glissement simple reste une marche même au-delà du cercle. Pour courir, touchez le stick une fois puis appuyez de nouveau dans les 330 ms et maintenez en glissant. La jauge verte mesure l’endurance. Après épuisement, il faut en récupérer au moins 30 %. Accroupissez-vous pour marcher discrètement.
 
-Glissez sur la moitié droite pour viser. Appuyez sur le bouton rouge au-dessus de l’un ou l’autre pad pour tirer. Glisser sur un bouton depuis un pad ne déclenche aucun tir. La mitrailleuse tire par rafale de quatre balles. Le compteur indique les tirs restants dans l’arme et sa capacité. La réserve est indiquée séparément. Le rechargement est automatique. Le lance-grenades peut tuer le tireur et ses alliés à courte distance.
+Glissez sur la moitié droite pour viser. Pour tirer, appuyez sur le petit réticule au-dessus du pad gauche ou droit. Glisser sur un bouton depuis un pad ne déclenche aucun tir. La mitrailleuse tire par rafale de quatre balles. Le compteur indique les tirs restants dans l’arme et sa capacité. La réserve est indiquée séparément. Le rechargement est automatique. Le lance-grenades peut tuer le tireur et ses alliés à courte distance.
 
 Le menu **Réglages** conserve la sensibilité de visée, la précision des gestes fins, l’inversion verticale, la course par double appui, les vibrations et la difficulté. Le nombre de gardes est fixé à la création de la mission. En réseau, le choix de l’hôte s’applique à tous.
 
@@ -107,7 +113,7 @@ Le menu **Réglages** conserve la sensibilité de visée, la précision des gest
 Au départ, retournez-vous. Le Shrinker violet est à gauche de la position de départ sur la carte et l’Arc plasma bleu à droite. Chaque arme a sa batterie. Les batteries occupent chacune une case.
 
 - **Shrinker** — la cible rétrécit en deux secondes, reste à 20 % pendant douze secondes puis retrouve sa taille en deux secondes. Deux sons distincts signalent les transitions. Vitesse et dégâts suivent la taille. Pendant ces seize secondes, le ramassage et le dépôt sont bloqués. Un joueur réduit voit le décor au ras du sol et peut être écrasé par un autre joueur de taille normale. Les petits monstres poussent des cris aigus.
-- **Arc plasma** — maintenez le rond rouge ou la touche E pour tirer. Une batterie fournit 50 impulsions. Le rayon est bloqué par les obstacles et touche aussi les alliés. Le compteur affiche la charge et le nombre de batteries en réserve.
+- **Arc plasma** — maintenez un bouton de tir ou la touche E pour tirer. Une batterie fournit 50 impulsions. Le rayon est bloqué par les obstacles et touche aussi les alliés. Le compteur affiche la charge et le nombre de batteries en réserve.
 
 ## Sac et survie
 
@@ -164,7 +170,7 @@ La Villa des Pins est sous la pluie, le Domaine du Lac est plus lumineux et la R
 
 Les deux MP3, les illustrations vectorielles et les banques de bruitages sont embarqués. Les crédits et les informations sur les voix de synthèse figurent dans [les crédits sonores](sound/CREDITS.txt).
 
-## Construire la version 3.9
+## Construire la version 4.0
 
 Installer Java 21, Node.js avec npm, zip, les outils Android Build Tools 35.0.0 et la plateforme Android 35. Placer le compilateur Eclipse ECJ 3.38.0 sous `$SDK/ecj.jar`. Exécuter depuis la racine du dépôt en adaptant les chemins.
 

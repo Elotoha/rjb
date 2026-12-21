@@ -25,7 +25,7 @@ function noiseMap() {
   return tex;
 }
 const grain = noiseMap();
-export function surface() {
+export function surface(blocks) {
   const mat = new T.MeshPhongMaterial({
     vertexColors: true,
     specular: 0x15191b,
@@ -33,14 +33,15 @@ export function surface() {
   });
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.grain = { value: grain };
+    shader.uniforms.blocks = { value: blocks };
     shader.vertexShader =
-      "attribute vec3 bakedLight; varying vec3 fixedLight; varying vec3 worldPos; varying vec3 faceAxis;\n" +
+      "attribute float stonework; varying float masonry; attribute vec3 bakedLight; varying vec3 fixedLight; varying vec3 worldPos; varying vec3 faceAxis;\n" +
       shader.vertexShader.replace(
         "#include <begin_vertex>",
-        "#include <begin_vertex>\nworldPos=position;faceAxis=abs(normal);fixedLight=bakedLight;",
+        "#include <begin_vertex>\nmasonry=stonework;worldPos=position;faceAxis=abs(normal);fixedLight=bakedLight;",
       );
     shader.fragmentShader =
-      "uniform sampler2D grain; varying vec3 fixedLight; varying vec3 worldPos; varying vec3 faceAxis;\n" +
+      "uniform sampler2D blocks; varying float masonry; uniform sampler2D grain; varying vec3 fixedLight; varying vec3 worldPos; varying vec3 faceAxis;\n" +
       shader.fragmentShader
         .replace(
           "#include <lights_fragment_maps>",
@@ -57,6 +58,10 @@ export function surface() {
     float detail=n.x*grainScale+m*(plant?.51:.13);
     if(faceAxis.y>.5 && worldPos.y<.09 && worldPos.z<1.){
        detail+=.19*(texture2D(grain,p*vec2(.014,.54)).y-.5);
+    }
+    if(masonry>.5 && faceAxis.y<.1) {
+      // Mortar courses continue over panel seams in world space.
+      diffuseColor.rgb*=mix(vec3(1.),texture2D(blocks,p*.27).rgb*1.22,.84);
     }
     diffuseColor.rgb*=max(.15,1.+detail);
     if(faceAxis.y<.1)diffuseColor.rgb*=.5+.5*smoothstep(0.,.67,worldPos.y);

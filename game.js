@@ -7,6 +7,12 @@ import { darkness } from "./darkness.js";
 import { towers, towerZ, shell } from "./towers.js";
 import { vision, torchColor } from "./awareness.js";
 import { hamlets, building, litStreet } from "./village.js";
+import {
+  streetDetails,
+  masonry,
+  shutterPaint,
+  bunkerDetails,
+} from "./scenery.js";
 import { streets } from "./streets.js";
 const fans = vision();
 let updateStreet,
@@ -205,6 +211,8 @@ function texture(size, draw) {
   t.colorSpace = T.SRGBColorSpace;
   return t;
 }
+const blocks = texture(512, masonry);
+blocks.wrapS = blocks.wrapT = T.RepeatWrapping;
 const halo = texture(128, (c, n) => {
   const grad = c.createRadialGradient(64, 64, 0, 64, 64, 64);
   grad.addColorStop(0, "white");
@@ -262,8 +270,28 @@ const tube = new T.CylinderGeometry(0.5, 0.5, 1, 20);
 const padded = new T.CapsuleGeometry(0.5, 0.52, 4, 10).scale(1, 1 / 1.52, 1);
 // Regrouper les surfaces rigides en conservant les articulations animées.
 const combinedMaterial = new T.MeshLambertMaterial({ vertexColors: true });
+import {
+  gloves,
+  receiver,
+  tailoredSuit,
+  fabric,
+  fieldKit,
+  armouredLimbs,
+  scales,
+  muzzle,
+  panel as bevel,
+  near,
+} from "./models.js";
 import { batchRigid as mergeStatic, rig } from "./detail.js";
 const batchRigid = (node) => mergeStatic(node, combinedMaterial);
+const fatigues = new T.MeshLambertMaterial({
+  vertexColors: true,
+  map: texture(256, fabric),
+});
+const monsterHide = new T.MeshLambertMaterial({
+  vertexColors: true,
+  map: texture(256, (ctx, n) => fabric(ctx, n, true)),
+});
 const torchLens = new T.MeshBasicMaterial({ color: torchColor });
 // A shared translucent shaft. Fade along its length and soften the silhouette.
 const beamShape = new T.CylinderGeometry(0.047, 0.79, 1, 24, 6, true).translate(
@@ -387,6 +415,7 @@ function agent(
       part(body, 0, 1.31, z, 0.29, 0.034, 0.024, trim);
     }
   } else if (guard) {
+    fieldKit(part, body, head, loadout === 3, cloth, trim);
     part(head, 0, 0.11, 0, 0.362, 0.258, 0.374, cloth, padded);
     part(head, 0, 0.107, -0.193, 0.134, 0.078, 0.052, 0x111921);
     for (const s of [-1, 1]) {
@@ -448,6 +477,7 @@ function agent(
     }
     glow(head, 0.09, 0.04, -0.2, 0.26, 0.21, 0xff6034, 0.91);
   } else {
+    tailoredSuit(part, head, body);
     part(body, 0, 1.373, -0.157, 0.19, 0.28, 0.044, 0xf5ebda);
     part(body, 0, 1.32, -0.187, 0.054, 0.28, 0.02, 0xc38946);
     part(body, -0.145, 1.33, -0.177, 0.074, 0.022, 0.025, 0xf8e4ba);
@@ -512,6 +542,7 @@ function agent(
         part(arm, 0, -0.14, 0, 0.177, 0.065, 0.208, trim, padded);
         part(leg, 0, -0.281, 0, 0.222, 0.036, 0.254, 0x101920);
       } else {
+        armouredLimbs(part, s, arm, leg, shin, trim);
         part(arm, 0, -0.067, 0, 0.202, 0.191, 0.239, dark, padded);
         part(arm, s * 0.092, -0.069, 0, 0.019, 0.053, 0.136, trim);
         part(leg, s * 0.118, -0.165, 0, 0.055, 0.139, 0.161, cloth);
@@ -668,7 +699,7 @@ function build() {
   const cyan = new T.PointLight(0x9fe0ff, 15, 9);
   cyan.position.set(3.2, 4, 10);
   stage.add(cyan);
-  function box(x, y, z, w, h, d, col) {
+  function box(x, y, z, w, h, d, col, stone = false) {
     if (y - h / 2 <= 0.001 && h >= 1.8 && Math.max(w, d) > 1.2)
       culling.surface.push(screenWall(x, z, w, d, y + h / 2));
     const g = cube.clone().scale(w, h, d).translate(x, y, z);
@@ -677,13 +708,20 @@ function build() {
     for (let i = 0; i < g.attributes.position.count; i++)
       colors.push(c.r, c.g, c.b);
     g.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
+    g.setAttribute(
+      "stonework",
+      new T.Uint8BufferAttribute(
+        new Uint8Array(g.attributes.position.count).fill(stone ? 1 : 0),
+        1,
+      ),
+    );
     pieces.push(g);
   }
   obstacles = [...annex, ...hamlets[index].boundary];
   for (const rect of obstacles) {
     if (plaza.includes(rect)) continue;
     const [x, z, w, d] = rect;
-    box(x, 1.3, z, w, 2.6, d, 0x263336);
+    box(x, 1.3, z, w, 2.6, d, 0x263336, true);
     box(x, 2.6, z, w + 0.14, 0.12, d + 0.14, 0x141d23);
   }
   part(stage, 0, -0.08, -35, 24, 0.15, 10, 0x35464e);
@@ -720,7 +758,7 @@ function build() {
   };
   const panel = (x, z, w, d, color) => {
     obstacles.push([x, z, w, d]);
-    box(x, 1.63, z, w, 3.26, d, color);
+    box(x, 1.63, z, w, 3.26, d, color, color === mission.box);
     box(x, 0.13, z, w + 0.05, 0.26, d + 0.05, 0x382f2b);
     box(x, 3.12, z, w + 0.05, 0.17, d + 0.05, 0x53453a);
   };
@@ -811,7 +849,7 @@ function build() {
   box(0, 3.34, -5, 18.86, 0.24, 12.95, 0x242427);
   const upperX = index === 1 ? -3 : index === 2 ? 3 : 0,
     upperW = index === 0 ? 17 : 11.5;
-  box(upperX, 4.96, -5.5, upperW, 3.16, 11, mission.box);
+  box(upperX, 4.96, -5.5, upperW, 3.16, 11, mission.box, true);
   box(upperX, 6.6, -5.5, upperW + 0.9, 0.3, 11.86, 0x1a232b);
   for (let x = upperX - upperW / 2 + 2; x < upperX + upperW / 2 - 1; x += 4)
     windowAt(x, 4.95, 0.07, x < upperX + 1);
@@ -956,6 +994,17 @@ function build() {
     texture,
     batchRigid,
   });
+  streetDetails({
+    stage,
+    part,
+    group,
+    batchRigid,
+    town: hamlets[index],
+    plaza,
+    entry,
+    upperX,
+    upperW,
+  });
   obstacles.push(...hamlets[index].solids);
   // Corniches en pierre, colonnes et garde-corps du balcon.
   for (const s of [-1, 1]) {
@@ -986,7 +1035,7 @@ function build() {
   // Keep the architecture in spatial batches. A single village-sized
   // bounding sphere used to submit every street even from the far north.
   const chunks = new Map(),
-    finish = surface();
+    finish = surface(blocks);
   for (const g of pieces) {
     g.computeBoundingBox();
     const center = g.boundingBox.getCenter(new V());
@@ -1139,14 +1188,23 @@ for (const button of fireButtons) {
     if (!window.playing || !bag.hidden) return;
     button.setPointerCapture(e.pointerId);
     firing.add(e.pointerId);
+    button.classList.add("pressed");
     e.preventDefault();
     act();
   };
   for (const kind of ["pointerup", "pointercancel", "lostpointercapture"])
-    button.addEventListener(kind, (e) => firing.delete(e.pointerId));
+    button.addEventListener(kind, (e) => {
+      firing.delete(e.pointerId);
+      if (![...firing].some((id) => button.hasPointerCapture(id)))
+        button.classList.remove("pressed");
+    });
+}
+function releaseTriggers() {
+  firing.clear();
+  for (const button of fireButtons) button.classList.remove("pressed");
 }
 window.addEventListener("blur", () => {
-  firing.clear();
+  releaseTriggers();
   keys.KeyE = 0;
 });
 function crouch(value) {
@@ -1708,12 +1766,33 @@ function cellar() {
       for (const s of [-1, 1])
         part(base, x + s * 1.63, 0.022, z, 0.068, 0.025, 7.65, color);
     }
+  bunkerDetails({
+    part,
+    group,
+    underground,
+    batchRigid,
+    centers,
+    colors: sectorColors,
+  });
+  const paint = texture(512, shutterPaint);
+  const shutter = mergeGeometries([
+    plane.clone().translate(0, 0, 0.125),
+    plane.clone().rotateY(pi).translate(0, 0, -0.125),
+  ]);
+  const steelDoor = new T.MeshPhongMaterial({
+    map: paint,
+    shininess: 27,
+    specular: 0x545e5d,
+  });
   for (const [x, z] of gates) {
     const door = group(underground, x, 0, z);
     part(door, 0, 1.87, 0, 4, 2.96, 0.24, 0x263645);
-    for (let i = 0; i < 9; i++)
-      part(door, 0, 0.52 + i * 0.3, 0, 4, 0.048, 0.29, 0x56707d);
-    part(door, 0, 1.3, 0, 4, 0.13, 0.31, 0xb97f38);
+    for (const y of [0.419, 1.19, 2.311, 3.31])
+      part(door, 0, y, 0, 4, 0.063, 0.297, 0x566571);
+    for (const s of [-1, 1]) {
+      part(door, s * 1.911, 1.87, 0, 0.148, 2.96, 0.307, 0x293744);
+      part(door, s * 0.064, 1.87, 0, 0.058, 2.96, 0.311, 0x36434b);
+    }
     for (const side of [-1, 1]) {
       const bulb = new T.Mesh(
         cube,
@@ -1746,6 +1825,10 @@ function cellar() {
     }
     batchRigid(door);
     door.children[0].castShadow = true;
+    const plate = new T.Mesh(shutter, steelDoor);
+    plate.position.y = 1.87;
+    plate.scale.set(4, 2.96, 1);
+    door.add(plate);
     movers.push(door);
     for (const face of [-1, 1])
       placard(
@@ -2027,6 +2110,7 @@ function serpent(batchRigid) {
       ).rotation.set(0.65, 0, -side * 0.43);
   }
   batchRigid(body);
+  scales(part, head, jaw);
   batchRigid(head);
   batchRigid(jaw);
   glow(root, 0, 0.04, 0, 1.5, 1.3, 0, 0.94, true);
@@ -2161,6 +2245,7 @@ function monster(type, batchRigid) {
         );
     }
     const length = r * (type === 0 ? 0.37 : 0.79);
+    muzzle(part, body, jaw, y, z, r, length, type === 0);
     jaw.position.set(0, y - r * 0.22, z - r * 0.34);
     part(
       body,
@@ -2285,6 +2370,29 @@ function monster(type, batchRigid) {
         );
         bone.position.copy(start).lerp(end, 0.5);
         bone.lookAt(end);
+      }
+      const vein = near(part);
+      for (const i of [3, 5, 7]) {
+        const end = new V(points[i][0] * s, ...points[i].slice(1)),
+          start = new V(0.34 * s, 0.29, -0.06).lerp(
+            new V(points[i - 1][0] * s, ...points[i - 1].slice(1)),
+            0.43,
+          );
+        const rib = vein(
+          wing,
+          0,
+          0,
+          0,
+          0.009,
+          0.009,
+          start.distanceTo(end),
+          0x915262,
+        );
+        rib.position.copy(start).lerp(end, 0.5);
+        rib.quaternion.setFromUnitVectors(
+          new V(0, 0, 1),
+          end.sub(start).normalize(),
+        );
       }
       tuft(wing, 0.34 * s, 0.35, -0.06, 0.044, 0.16, -0.4, -s * 0.42, ivory);
       batchRigid(wing);
@@ -2597,7 +2705,7 @@ function dress() {
   part(hand, -0.047, -0.015, 0.002, 0.033, 0.047, 0.107, glove, padded);
   part(hand, 0, -0.036, 0, 0.066, 0.132, 0.078, black).rotation.x = -0.19;
   if (weapon !== knife)
-    part(hand, 0, 0.014, -0.079, 0.075, 0.049, 0.245, black);
+    part(hand, 0, 0.014, -0.079, 0.075, 0.049, 0.245, black, bevel);
   const steel = 0x65727b,
     edge = 0x9ca6a6,
     iron = 0x252f35,
@@ -2608,6 +2716,7 @@ function dress() {
   const pin = (x, y, z, r, c) => {
     part(hand, x, y, z, r, 0.008, r, c, tube).rotation.z = pi / 2;
   };
+  gloves(part, hand, sleeve, glove);
   const support = weapon >= 2;
   if (weapon === knife) {
     const blade = group(hand, 0, 0.033, 0);
@@ -2615,7 +2724,7 @@ function dress() {
     blade.rotation.set(-0.46, 0.36, 0.33);
     bakeMetal(blade);
   } else if (!support) {
-    part(actionPart, 0, 0.049, -0.08, 0.073, 0.052, 0.25, metal);
+    part(actionPart, 0, 0.049, -0.08, 0.073, 0.052, 0.25, metal, bevel);
     part(actionPart, 0, 0.078, -0.084, 0.041, 0.009, 0.222, black);
     part(actionPart, 0, 0.088, -0.181, 0.009, 0.017, 0.013, 0x90ffd6);
     for (const s of [-1, 1]) {
@@ -2676,8 +2785,7 @@ function dress() {
           black,
         );
     }
-    part(actionPart, 0, 0.052, 0.046, 0.048, 0.035, 0.005, 0x202631);
-    part(actionPart, 0, 0.053, 0.05, 0.011, 0.011, 0.004, 0x7d848a, dome);
+
     part(actionPart, 0, 0.05, -0.109, 0.047, 0.061, 0.053, 0x374047);
     for (let i = 0; i < 3; i++)
       part(
@@ -2714,7 +2822,7 @@ function dress() {
     // Receiver and a second gloved hand under the fore-end.
     const width = weapon === 2 ? 0.094 : weapon === 3 ? 0.14 : 0.158;
     const base = weapon === 2 ? 0x68422b : weapon === 3 ? 0x4c584a : 0x49525b;
-    part(hand, 0, 0.02, -0.116, width, 0.123, 0.36, metal);
+    part(hand, 0, 0.02, -0.116, width, 0.123, 0.36, metal, bevel);
     part(hand, 0, 0.086, -0.116, width * 0.88, 0.013, 0.35, iron);
     part(hand, 0, 0.028, 0.066, width * 0.89, 0.094, 0.024, base, padded);
     for (const side of [-1, 1]) {
@@ -2890,6 +2998,7 @@ function dress() {
       part(hand, 0, 0.05, z, 0.065, 0.01, 0.065, black, tube).rotation.x =
         pi / 2;
   }
+  if (weapon !== knife) receiver(part, hand, actionPart, weapon, barrel);
   bakeMetal(actionPart);
   bakeMetal(magazinePart);
   bakeMetal(hand);
@@ -3140,7 +3249,7 @@ $("bag").onclick = () => {
   $("move").reset();
   pad.reset();
   trigger = false;
-  firing.clear();
+  releaseTriggers();
   key = "";
   for (const k in keys) keys[k] = 0;
   bag.hidden = false;
@@ -3652,7 +3761,11 @@ function retire(n) {
 function model(b) {
   const shape = rig(
     b.inventory ? null : b.type + "/" + (b.loadout ?? 1),
-    combinedMaterial,
+    typeof b.type === "number"
+      ? monsterHide
+      : b.type === "vip" || b.inventory
+        ? combinedMaterial
+        : fatigues,
   );
   const npc =
     typeof b.type === "number"
@@ -3891,7 +4004,20 @@ function makeKnife(node) {
   part(node, 0, -0.076, 0, 0.036, 0.151, 0.039, 0x212728);
   for (let i = 0; i < 8; i++)
     part(node, 0, -0.017 - i * 0.017, 0, 0.04, 0.007, 0.043, 0x535844);
-  part(node, 0, 0, 0, 0.104, 0.013, 0.047, 0x987740);
+  part(node, 0, 0, 0, 0.104, 0.013, 0.047, 0x987740, bevel);
+  for (let i = 0; i < 6; i++)
+    part(
+      node,
+      0.03,
+      0.021 + i * 0.01,
+      0,
+      0.009,
+      0.006,
+      0.012,
+      0x526265,
+    ).rotation.z = 0.38;
+  part(node, 0, 0.011, 0, 0.068, 0.011, 0.019, 0x464e51, bevel);
+  part(node, 0.002, 0.088, 0.008, 0.004, 0.08, 0.002, 0xb7c5c6);
   part(node, 0, 0.083, 0, 0.058, 0.155, 0.011, 0x88969c);
   part(node, -0.026, 0.083, 0, 0.009, 0.155, 0.012, 0xe6f4f6);
   part(node, 0.007, 0.08, 0.006, 0.014, 0.111, 0.002, 0x374245);
@@ -4146,7 +4272,7 @@ function renderState(dt) {
     if (fx.life > 0 && (fx.life -= dt) <= 0) fx.root.removeFromParent();
   $("death").hidden = !!hp;
   if (!hp) {
-    firing.clear();
+    releaseTriggers();
     $("deathTitle").textContent = p.crushed ? "ÉCRASÉ" : "ÉLIMINÉ";
     $("countdown").textContent =
       "RETOUR AU DÉPART  ·  " + Math.ceil(p.respawn) + " s";
@@ -4525,7 +4651,7 @@ function panel(screenMode) {
   $("look").reset();
   damageTime = 0;
   trigger = false;
-  firing.clear();
+  releaseTriggers();
   key = "";
   $("net").hidden = false;
   $("net").textContent = mode === "intro" ? "RÉSEAU" : "ACCUEIL";

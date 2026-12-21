@@ -28,12 +28,26 @@ const proxy = [
     CylinderGeometry: new T.CylinderGeometry(0.5, 0.5, 1, 4),
   },
 ];
+// Hardware under a few pixels can share the cheaper primitives. Keep the
+// full outline on helmets, large limbs and the main sections of a weapon.
+const coarsePanel = new T.BoxGeometry();
+function geometryAt(m, tier) {
+  const g = m.geometry;
+  if (tier > 0 && g.userData.boxProxy) return coarsePanel;
+  // A tapered cylinder is a blade tip or scale, not a round fastener.
+  if (
+    g.type === "CylinderGeometry" &&
+    g.parameters.radiusTop !== g.parameters.radiusBottom
+  )
+    return g;
+  const span = Math.max(m.scale.x, m.scale.y, m.scale.z);
+  const small = span < 0.055 ? 2 : span < 0.13 ? 1 : 0;
+  return proxy[Math.max(tier, small)][g.type] || g;
+}
 function combine(parts, tier) {
   const pieces = parts.map((m) => {
     m.updateMatrix();
-    const g = (proxy[tier][m.geometry.type] || m.geometry)
-      .clone()
-      .applyMatrix4(m.matrix);
+    const g = geometryAt(m, tier).clone().applyMatrix4(m.matrix);
     const colors = new Float32Array(g.attributes.position.count * 3);
     for (let j = 0; j < colors.length; j += 3)
       m.material.color.toArray(colors, j);
@@ -68,9 +82,15 @@ export function rig(key, material) {
     const variants = (template[joints.length] ??= [0, 0.055, 0.15, 0.25].map(
       (threshold, tier) => {
         const selected = parts.filter(
-          (m) => Math.max(m.scale.x, m.scale.y, m.scale.z) >= threshold,
+          (m) =>
+            tier <= (m.userData.lastTier ?? 3) &&
+            Math.max(m.scale.x, m.scale.y, m.scale.z) >= threshold,
         );
-        return combine(selected.length ? selected : parts, tier);
+        // Retain the joint silhouette when all its parts are small.
+        const base = selected.length
+          ? selected
+          : parts.filter((m) => m.userData.lastTier === undefined);
+        return base.length ? combine(base, tier) : null;
       },
     ));
     const mesh = new T.Mesh(variants[0], material);
@@ -83,14 +103,18 @@ export function rig(key, material) {
     select(distance, quality) {
       const next = detailLevel(distance, quality, level);
       if (next !== level) {
-        for (const j of joints) j.mesh.geometry = j.variants[next];
+        for (const j of joints) {
+          const geometry = j.variants[next];
+          j.mesh.visible = !!geometry;
+          if (geometry) j.mesh.geometry = geometry;
+        }
         level = next;
       }
       return level;
     },
     dispose() {
       if (!key)
-        for (const variants of template) for (const g of variants) g.dispose();
+        for (const variants of template) for (const g of variants) g?.dispose();
     },
   };
 }

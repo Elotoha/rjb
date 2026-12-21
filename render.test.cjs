@@ -7,6 +7,7 @@ const bundle = buildSync({
     contents: `
  export * from "./visibility.js";
  export * from "./detail.js";
+ export {panel, near} from "./models.js";
  export * from "./quality.js";
  export * from "./lighting.js";
  export * from "./instances.js";
@@ -24,6 +25,10 @@ new Function("module", "require", bundle.outputFiles[0].text)(
   require,
 );
 const {
+  collectCells,
+  near,
+  panel,
+  batchRigid,
   throughPortals,
   centers,
   behindWall,
@@ -112,6 +117,54 @@ for (const d of [1, 8, 18, 40]) {
 }
 a.parts.select(1, 2);
 assert.equal(a.mesh.geometry, full);
+// Nearby bolt-on parts may be larger than the normal size threshold.
+const kit = rig(null, mat);
+const joint = new T.Group();
+const fixture = new T.Mesh(panel, mat);
+joint.add(fixture);
+near((parent) => {
+  const attachment = new T.Mesh(panel, mat);
+  parent.add(attachment);
+  return attachment;
+})(joint);
+kit.batch(joint);
+const body = joint.children[0];
+assert.equal(body.geometry.index.count, panel.index.count * 2);
+for (const label of ["position", "normal", "uv", "color"]) {
+  const values = body.geometry.getAttribute(label).array;
+  assert(values.every(Number.isFinite));
+}
+kit.select(9, 2);
+assert.equal(body.geometry.index.count, 36);
+kit.select(3, 2);
+assert.equal(body.geometry.index.count, panel.index.count * 2);
+kit.dispose();
+const blade = new T.Group(),
+  tip = new T.CylinderGeometry(0, 0.5, 1, 4);
+const pointy = new T.Mesh(tip, mat);
+pointy.scale.setScalar(0.05);
+blade.add(pointy);
+batchRigid(blade, mat);
+assert.equal(blade.children[0].geometry.index.count, tip.index.count);
+
+// Trim follows the nearest part of the facade, with hysteresis on return.
+const trim = new T.Mesh(new T.BoxGeometry(15, 1, 1), mat);
+trim.position.set(7, 1, -10);
+trim.userData.range = 14;
+const cells = collectCells([trim]);
+const view = visibility();
+for (const [z, visible] of [
+  [4, true],
+  [5, false],
+  [4, false],
+  [1, true],
+]) {
+  cam.position.set(0, 1, z);
+  view.begin(cam, 0, [], cells);
+  assert.equal(trim.visible, visible);
+  view.end();
+  assert(trim.visible);
+}
 const q = renderBudget();
 for (let i = 0; i < 800; i++) q.sample(-1, false, 0.05);
 assert.equal(q.level, 2);
