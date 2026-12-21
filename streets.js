@@ -1,3 +1,6 @@
+import { streetLightMap } from "./lighting.js";
+import { instanceDoors, instanceStatic } from "./instances.js";
+import { wall } from "./visibility.js";
 import * as T from "three";
 import { hamlets } from "./village.js";
 import { shaft } from "./atmosphere.js";
@@ -5,6 +8,7 @@ import { shaft } from "./atmosphere.js";
 export function streets({
   index,
   plaza,
+  screens,
   stage,
   box,
   part,
@@ -35,6 +39,8 @@ export function streets({
     new T.PlaneGeometry(76, 94),
     new T.MeshPhongMaterial({
       map: cobbles,
+      lightMap: streetLightMap(town.lanterns),
+      lightMapIntensity: 2.8,
       bumpMap: cobbles,
       bumpScale: 0.012,
       shininess: 42,
@@ -431,8 +437,14 @@ export function streets({
       batchRigid(wing);
       return wing;
     });
-    return { jamb, wings, x, z };
+    jamb.userData.doorRadius = width + 0.2;
+    screens.push({
+      ...wall(x, z, vertical ? 0.1 : width, vertical ? width : 0.1, 2.38),
+      open: () => Math.abs(wings[0].rotation.y) > 0.001 || !jamb.visible,
+    });
+    return { jamb, wings, x, z, width };
   });
+  const submit = instanceDoors(stage, doors);
   batchRigid(roof);
   roof.children[0].castShadow = true;
   // Dress the existing cover footprints, keeping saved positions and patrols valid.
@@ -571,12 +583,13 @@ export function streets({
     for (const s of [-1, 1])
       box(x + s * w * 0.41, 1.04, z, 0.13, 2.1, d + 0.08, wood);
   }
+  const bulbs = [];
   for (const [x, z] of town.lanterns) {
     const sign = Math.sign(x);
     box(x, 2.25, z, 0.22, 4.5, 0.22, slate);
     box(x + sign * 0.44, 3.54, z, 1.13, 0.12, 0.18, slate);
     box(x + sign * 0.9, 3.34, z, 0.57, 0.31, 0.57, slate);
-    glass(x + sign * 0.9, 3.1, z, 0.35, 0.3, 0.35, 0xffcd86);
+    bulbs.push(glass(x + sign * 0.9, 3.1, z, 0.35, 0.3, 0.35, 0xffcd86));
     glow(stage, x + sign * 0.9, 3.01, z, 2.4, 2.4, 0xffae56, 0.76);
     glow(stage, x, 0.05, z, 6, 6, 0xffac5b, 0.31, true);
     shaft(stage, 0xffac5b)(
@@ -600,6 +613,7 @@ export function streets({
 
     placard(stage, side * 14, 2, -33.5, "ANNEXE  ↑", "#9effdc");
   }
+  instanceStatic(stage, bulbs);
   const pool = [0, 1].map(() => {
     const l = new T.PointLight(0xffaf65, 0, 7);
     stage.add(l);
@@ -608,7 +622,7 @@ export function streets({
   const lights = town.lanterns.concat(town.houses.map((h) => [h.x, h.z]));
   let flicker = 0;
   let last = 0;
-  return (p, time, opened = []) => {
+  function update(p, time, opened = []) {
     const speed = Math.min(1, Math.max(0, time - last) * 4);
     last = time;
     doors.forEach(({ jamb, wings, x, z }, i) => {
@@ -633,5 +647,6 @@ export function streets({
       pane.visible = aura.visible = !(
         flicker - time < 1.6 && Math.sin(time * 18 + h.k * 2) > 0.12
       );
-  };
+  }
+  return { update, submit };
 }

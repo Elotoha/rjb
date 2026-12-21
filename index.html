@@ -493,6 +493,11 @@
       #choices input[type="checkbox"] {
         height: 5vmin;
       }
+      #reading {
+        display: block;
+        font: bold 2.8vmin monospace;
+        color: #89f4d6;
+      }
       #options p {
         font: 2.9vmin Arial;
         color: #a6c2c7;
@@ -1008,9 +1013,10 @@
             >Graphismes
             <select id="graphics">
               <option value="-1">Auto</option>
-              <option value="0">Bas</option>
+              <option value="0">Économique</option>
               <option value="1">Moyen</option>
               <option value="2">Élevé</option>
+              <option value="3">Ultra</option>
             </select></label
           >
           <label
@@ -1037,6 +1043,7 @@
             >Inverser axe vertical <input type="checkbox" id="invert"
           /></label>
         </div>
+        <output id="reading"></output>
         <p>
           La difficulté s’applique à la prochaine mission. En réseau, l’hôte
           choisit.

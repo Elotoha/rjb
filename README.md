@@ -2,7 +2,15 @@
 
 Jeu d’infiltration 3D jouable hors ligne en français pour Android 8 ou plus récent. Utiliser une version à jour d’Android System WebView avec WebGL accéléré.
 
-[Télécharger Veille 3.8 pour Android](https://github.com/Elotoha/rjb/raw/main/downloads/Veille-3.8.apk)
+[Télécharger Veille 3.9 pour Android](https://github.com/Elotoha/rjb/raw/main/downloads/Veille-3.9.apk)
+
+## Performances sur Android
+
+Dans **Réglages → Graphismes**, Auto vise 60 images/s. La résolution baisse si le ralentissement dure et remonte par paliers une fois le rendu stabilisé. Les quatre profils manuels sont Économique, Moyen, Élevé et Ultra. La case Économie batterie prend la priorité sur ce réglage et vise 30 images/s en qualité Économique.
+
+Après quelques secondes de jeu, ouvrez **Pause → Réglages** pour lire la cadence récente, la taille du rendu 3D et le profil utilisé. Les commandes et la minicarte restent à la taille de l’écran. Les performances dépendent du téléphone.
+
+Le niveau de détail des personnages varie avec leur distance. Un mur ou une porte peut masquer un personnage pour le rendu. Sa patrouille et ses sons continuent. [Méthode, résultats et tests du rendu](docs/rendu-3.9.md).
 
 ## Diversion et infiltration
 
@@ -81,7 +89,7 @@ Sur les marches, vous pouvez tirer vers les deux paliers, changer d’arme et re
 
 ## Mises à jour
 
-Installer la version 3.8 manuellement depuis la version 1.2 ou antérieure pour activer la vérification. À chaque ouverture, Veille consulte le numéro publié sur GitHub. Si une version plus récente est détectée, **Mettre à jour** ouvre le téléchargement dans le navigateur. Ouvrir ensuite l’APK téléchargé et confirmer la mise à jour dans Android. **Plus tard** ferme le jeu et la demande revient au prochain lancement.
+Installer la version 3.9 manuellement depuis la version 1.2 ou antérieure pour activer la vérification. À chaque ouverture, Veille consulte le numéro publié sur GitHub. Si une version plus récente est détectée, **Mettre à jour** ouvre le téléchargement dans le navigateur. Ouvrir ensuite l’APK téléchargé et confirmer la mise à jour dans Android. **Plus tard** ferme le jeu et la demande revient au prochain lancement.
 
 Sans réseau, le jeu démarre après un délai maximal de 4,5 secondes si aucune mise à jour obligatoire n’a déjà été détectée. Une version requise connue reste obligatoire même hors ligne.
 
@@ -91,7 +99,7 @@ En paysage, déplacez-vous avec le stick gauche. Un glissement simple reste une 
 
 Glissez sur la moitié droite pour viser. Appuyez sur le bouton rouge au-dessus de l’un ou l’autre pad pour tirer. Glisser sur un bouton depuis un pad ne déclenche aucun tir. La mitrailleuse tire par rafale de quatre balles. Le compteur indique les tirs restants dans l’arme et sa capacité. La réserve est indiquée séparément. Le rechargement est automatique. Le lance-grenades peut tuer le tireur et ses alliés à courte distance.
 
-Le menu **Réglages** conserve la sensibilité de visée, la précision des gestes fins, l’inversion verticale, la course par double appui, les vibrations et la difficulté. Le nombre de gardes est fixé à la création de la mission. En réseau, le choix de l’hôte s’applique à tous. Les profils graphiques Bas, Moyen, Élevé et Auto permettent d’adapter le rendu. L’économie de batterie limite le rendu à environ 30 images/s en qualité basse. Le mode normal vise 60 images/s selon l’appareil.
+Le menu **Réglages** conserve la sensibilité de visée, la précision des gestes fins, l’inversion verticale, la course par double appui, les vibrations et la difficulté. Le nombre de gardes est fixé à la création de la mission. En réseau, le choix de l’hôte s’applique à tous.
 
 ## Armes expérimentales
 [Arc plasma au niveau −5](docs/plasma-2.7.jpg) · [Vue miniature](docs/shrinker-2.7.jpg)
@@ -156,7 +164,7 @@ La Villa des Pins est sous la pluie, le Domaine du Lac est plus lumineux et la R
 
 Les deux MP3, les illustrations vectorielles et les banques de bruitages sont embarqués. Les crédits et les informations sur les voix de synthèse figurent dans [les crédits sonores](sound/CREDITS.txt).
 
-## Construire la version 3.8
+## Construire la version 3.9
 
 Installer Java 21, Node.js avec npm, zip, les outils Android Build Tools 35.0.0 et la plateforme Android 35. Placer le compilateur Eclipse ECJ 3.38.0 sous `$SDK/ecj.jar`. Exécuter depuis la racine du dépôt en adaptant les chemins.
 

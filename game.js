@@ -1,3 +1,8 @@
+import { bakeLights } from "./lighting.js";
+import { instanceStatic } from "./instances.js";
+import { visibility, collectCells, wall as screenWall } from "./visibility.js";
+const culling = visibility();
+let outdoorCells = [];
 import { darkness } from "./darkness.js";
 import { towers, towerZ, shell } from "./towers.js";
 import { vision, torchColor } from "./awareness.js";
@@ -53,6 +58,9 @@ import { sound } from "./sound/audio.js";
 import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
+let measuredFrames = 0,
+  measuredTime = 0,
+  lastFrameRate = "";
 const $ = (id) => document.getElementById(id);
 const prefs = {
   sensitivity: 100,
@@ -72,6 +80,11 @@ try {
 $("prefs").onclick = () => {
   for (const [id, v] of Object.entries(prefs))
     $(id)[typeof v === "boolean" ? "checked" : "value"] = v;
+  const reading = $("reading");
+  reading.textContent =
+    mode === "pause" && lastFrameRate
+      ? lastFrameRate
+      : "Auto vise 60 i/s · Économie batterie vise 30 i/s";
   $("options").hidden = false;
 };
 $("savePrefs").onclick = () => {
@@ -101,10 +114,15 @@ const scene = new T.Scene(),
 let resolution = 1;
 function resize(scale = resolution) {
   resolution = scale;
-  renderer.setSize(innerWidth, innerHeight, false);
-  renderer.setPixelRatio(
-    resolution *
-      Math.min(devicePixelRatio, 1320 / innerWidth, 768 / innerHeight),
+  const ratio = Math.min(
+    devicePixelRatio,
+    1320 / innerWidth,
+    768 / innerHeight,
+  );
+  renderer.setDrawingBufferSize(
+    innerWidth,
+    innerHeight,
+    Math.min(devicePixelRatio, resolution * ratio),
   );
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
@@ -244,24 +262,8 @@ const tube = new T.CylinderGeometry(0.5, 0.5, 1, 20);
 const padded = new T.CapsuleGeometry(0.5, 0.52, 4, 10).scale(1, 1 / 1.52, 1);
 // Regrouper les surfaces rigides en conservant les articulations animées.
 const combinedMaterial = new T.MeshLambertMaterial({ vertexColors: true });
-function batchRigid(node) {
-  const rigid = node.children.filter(
-    (m) => m.isMesh && m.material.isMeshLambertMaterial,
-  );
-  if (!rigid.length) return;
-  const parts = rigid.map((m) => {
-    m.updateMatrix();
-    const geometry = m.geometry.clone().applyMatrix4(m.matrix);
-    const colors = new Float32Array(geometry.attributes.position.count * 3);
-    for (let j = 0; j < colors.length; j += 3)
-      m.material.color.toArray(colors, j);
-    geometry.setAttribute("color", new T.BufferAttribute(colors, 3));
-    return geometry;
-  });
-  node.remove(...rigid);
-  node.add(new T.Mesh(mergeGeometries(parts), combinedMaterial));
-  parts.forEach((g) => g.dispose());
-}
+import { batchRigid as mergeStatic, rig } from "./detail.js";
+const batchRigid = (node) => mergeStatic(node, combinedMaterial);
 const torchLens = new T.MeshBasicMaterial({ color: torchColor });
 // A shared translucent shaft. Fade along its length and soften the silhouette.
 const beamShape = new T.CylinderGeometry(0.047, 0.79, 1, 24, 6, true).translate(
@@ -332,6 +334,7 @@ function aimLamp(limb, b, p, scale, duck) {
   flare.scale.setScalar(1.1 + power * 2.7);
 }
 function agent(
+  batchRigid,
   parent,
   guard = false,
   playerColor = null,
@@ -425,6 +428,24 @@ function agent(
       part(body, i * 0.124, 1.17, -0.201, 0.11, 0.152, 0.08, 0x394037);
     for (let i = 0; i < 3; i++)
       part(body, 0, 1.205 + i * 0.065, 0.29, 0.31, 0.025, 0.025, dark);
+    // Webbing, fasteners and the inset rim of the night visor.
+    for (const side of [-1, 1]) {
+      part(
+        head,
+        side * 0.12,
+        0.052,
+        -0.188,
+        0.105,
+        0.012,
+        0.034,
+        0x89958d,
+      ).rotation.z = side * 0.16;
+      part(head, side * 0.183, 0.08, 0, 0.022, 0.038, 0.045, 0x939780);
+      part(body, side * 0.143, 1.228, 0.294, 0.034, 0.41, 0.018, 0x222724);
+      part(body, side * 0.143, 1.325, 0.309, 0.047, 0.045, 0.013, 0xaca17b);
+      for (const row of [1.035, 1.083, 1.131])
+        part(body, side * 0.135, row, -0.243, 0.086, 0.016, 0.012, 0x5e6451);
+    }
     glow(head, 0.09, 0.04, -0.2, 0.26, 0.21, 0xff6034, 0.91);
   } else {
     part(body, 0, 1.373, -0.157, 0.19, 0.28, 0.044, 0xf5ebda);
@@ -597,7 +618,7 @@ function turnToward(current, goal, dt, speed = 3.3) {
   const diff = Math.atan2(sin(goal - current), cos(goal - current));
   return current + clamp(diff, -dt * speed, dt * speed);
 }
-function walk(npc, dist, dt, look = 0) {
+function walk(npc, dist, dt, poseNow) {
   const previous = npc.phase;
   npc.phase += (dist * pi) / (npc.vip ? 0.78 : 0.87);
   if (
@@ -608,12 +629,16 @@ function walk(npc, dist, dt, look = 0) {
   npc.speed +=
     (Math.min(1, dist / Math.max(0.001, dt * 1.35)) - npc.speed) *
     (1 - Math.exp(-dt * 13));
-  npc.pose(npc.phase, npc.speed, npc.aim, look);
+  if (poseNow) npc.pose(npc.phase, npc.speed, npc.aim);
 }
 let stage, mission, index, obstacles;
 function build() {
   if (stage) {
     stage.traverse((o) => {
+      if (o.isInstancedMesh) o.dispose();
+      o.material?.lightMap?.dispose();
+      const map = o.material?.map;
+      if (map?.isCanvasTexture && map !== halo) map.dispose();
       if (
         o.geometry &&
         o.geometry !== cube &&
@@ -626,13 +651,14 @@ function build() {
       if (
         o.material &&
         o.material !== combinedMaterial &&
-        !materials.has(o.material.color?.getHex())
+        materials.get(o.material.color?.getHex()) !== o.material
       )
         o.material.dispose();
     });
     scene.remove(stage);
   }
   stage = group(scene);
+  culling.surface.length = 0;
   scene.background = new T.Color(mission.color);
   weather.configure(index, mission.color);
   const pieces = [];
@@ -643,6 +669,8 @@ function build() {
   cyan.position.set(3.2, 4, 10);
   stage.add(cyan);
   function box(x, y, z, w, h, d, col) {
+    if (y - h / 2 <= 0.001 && h >= 1.8 && Math.max(w, d) > 1.2)
+      culling.surface.push(screenWall(x, z, w, d, y + h / 2));
     const g = cube.clone().scale(w, h, d).translate(x, y, z);
     const c = new T.Color(col),
       colors = [];
@@ -793,6 +821,7 @@ function build() {
   for (let i = 0; i < 12; i++)
     box(entry, 0.012, 1.7 + i * 1.14, 2.36, 0.025, 1.09, 0x606465);
   for (const s of [-1, 1]) {
+    const trees = [];
     const edge = entry + s * 1.24;
     box(
       (s * 12 + edge) / 2,
@@ -809,18 +838,21 @@ function build() {
       obstacles.push([x, z, 0.56, 0.56]);
       box(x, 1.5, z, 0.55, 3, 0.55, 0x40312b);
       for (let j = 0; j < 3; j++)
-        part(
-          stage,
-          x,
-          3.15 + j * 1.02,
-          z,
-          3.4 - j * 0.77,
-          3.4,
-          3.4 - j * 0.77,
-          0x173629,
-          dome,
+        trees.push(
+          part(
+            stage,
+            x,
+            3.15 + j * 1.02,
+            z,
+            3.4 - j * 0.77,
+            3.4,
+            3.4 - j * 0.77,
+            0x173629,
+            dome,
+          ),
         );
     }
+    instanceStatic(stage, trees);
     for (const z of [2.4, 7.5, 12.5]) {
       const x = entry + s * 1.42;
       box(x, 0.31, z, 0.14, 0.62, 0.14, 0x202626);
@@ -843,15 +875,12 @@ function build() {
         [0x214834, 0x2d5237, 0x254532][k % 3],
       );
   }
-  for (const [x, z] of [
+  const warm = new T.Color(0xffb976);
+  const staticLights = [
     [-5, -8],
     [4, -2],
     [entry, 2],
-  ]) {
-    const light = new T.PointLight(0xffb976, 12, 6);
-    light.position.set(x, 2.6, z);
-    stage.add(light);
-  }
+  ].map(([x, z]) => ({ x, y: 2.6, z, color: warm }));
   // Guérites surélevées et projecteurs du jardin.
   const posts = [];
   for (const x of towers) {
@@ -918,6 +947,7 @@ function build() {
     index,
     stage,
     plaza,
+    screens: culling.surface,
     box,
     part,
     group,
@@ -953,9 +983,25 @@ function build() {
     }
   }
   mission.walls = obstacles;
-  const building = new T.Mesh(mergeGeometries(pieces), surface());
-  building.castShadow = building.receiveShadow = true;
-  stage.add(building);
+  // Keep the architecture in spatial batches. A single village-sized
+  // bounding sphere used to submit every street even from the far north.
+  const chunks = new Map(),
+    finish = surface();
+  for (const g of pieces) {
+    g.computeBoundingBox();
+    const center = g.boundingBox.getCenter(new V());
+    const key =
+      Math.floor((center.x + 12) / 24) + "/" + Math.floor((center.z + 9) / 21);
+    if (!chunks.has(key)) chunks.set(key, []);
+    chunks.get(key).push(g);
+  }
+  for (const list of chunks.values()) {
+    const geometry = mergeGeometries(list);
+    bakeLights(geometry, staticLights);
+    const building = new T.Mesh(geometry, finish);
+    building.castShadow = building.receiveShadow = true;
+    stage.add(building);
+  }
   for (const s of [-1, 1]) {
     shaft(stage, 0xffcb82)(
       new V(entry + s * 0.65, 2.77, 1.9),
@@ -978,6 +1024,7 @@ function build() {
     }
   }
   pieces.forEach((p) => p.dispose());
+  outdoorCells = collectCells(stage.children);
 }
 function ray(x, z, dx, dz, maxD) {
   return trace(state, { x, z, f: self().f }, dx, dz, maxD);
@@ -1598,6 +1645,26 @@ const zoneColor = (z) =>
             ? 1
             : 0
   ];
+// Group the static bunker trim by sector and by side of its portal plane.
+function sectorBatches(base) {
+  const groups = new Map();
+  for (const mesh of [...base.children]) {
+    const z = mesh.position.z;
+    if (mesh.scale.z > 17 || z === -23) continue;
+    let sector = 1;
+    for (let f = 2; f < centers.length; f++)
+      if (Math.abs(centers[f] - z) < Math.abs(centers[sector] - z)) sector = f;
+    const key = sector * 2 + Number(z > centers[sector]);
+    if (!groups.has(key)) {
+      const cell = group(underground);
+      cell.userData.sector = sector;
+      groups.set(key, cell);
+    }
+    groups.get(key).add(mesh);
+  }
+  batchRigid(base);
+  for (const cell of groups.values()) batchRigid(cell);
+}
 function cellar() {
   const base = group(underground);
   bunkerMaterials();
@@ -1761,7 +1828,7 @@ function cellar() {
     glow(underground, x, 1.8, -104.53, 1.3, 1.7, 0x9acd80, 0.4);
   }
   sectorDetails(base);
-  batchRigid(base);
+  sectorBatches(base);
   for (const [x, z, a, b, end] of exits.filter((_, i) => i < 8 || i >= 10)) {
     if (!a && b === 1) stairEntry(underground, landingZ[1], -1);
     else if (!a) portal(underground, x, z, "↑ SURFACE");
@@ -1775,6 +1842,9 @@ function cellar() {
 cellar();
 const staticCells = underground.children.filter(
   (n) => n.position.z < -5 && !movers.includes(n),
+);
+const indoorCells = collectCells(
+  underground.children.filter((n) => !movers.includes(n)),
 );
 import { haunt } from "./haunt.js";
 const dread = haunt({
@@ -1794,7 +1864,7 @@ const dread = haunt({
   texture,
 });
 // Tapered cross-sections form a continuous spine, hood and wedge-shaped skull.
-function serpent() {
+function serpent(batchRigid) {
   const root = group(underground),
     body = group(root),
     head = group(body, 0, 2.38, -0.16);
@@ -1976,8 +2046,8 @@ function serpent() {
 }
 const scute = new T.CylinderGeometry(0.27, 0.5, 1, 5);
 const thorn = new T.ConeGeometry(0.5, 1, 6);
-function monster(type) {
-  if (type === 3) return serpent();
+function monster(type, batchRigid) {
+  if (type === 3) return serpent(batchRigid);
   const root = group(underground),
     body = group(root),
     legs = [];
@@ -2002,6 +2072,28 @@ function monster(type) {
   const head = (y, z, r) => {
     part(body, 0, y, z, r, 0.89 * r, r, skin, dome);
     for (const s of [-1, 1]) {
+      part(
+        body,
+        s * r * 0.208,
+        y + r * 0.069,
+        z - r * 0.479,
+        0.009,
+        0.021,
+        0.009,
+        0x150a07,
+      );
+      for (let j = 0; j < 4; j++)
+        tuft(
+          body,
+          s * r * (0.32 + 0.045 * j),
+          y + r * (0.26 - 0.056 * j),
+          z + r * 0.18,
+          r * 0.11,
+          r * 0.42,
+          0.63,
+          -s * 0.44,
+          j % 2 ? skin : fur,
+        );
       tuft(
         body,
         s * r * 0.31,
@@ -3193,6 +3285,8 @@ $("reduce").onclick = () => command("reduce");
 addEventListener("pagehide", save);
 function load(n, remote) {
   marks = [];
+  lastFrameRate = "";
+  measuredTime = measuredFrames = 0;
   checkpoint = 0;
   dread.reset();
   dread.lit = false;
@@ -3202,13 +3296,9 @@ function load(n, remote) {
     fx.life = 0;
     fx.root.removeFromParent();
   }
-  for (const obj of [
-    ...loot.filter(Boolean),
-
-    ...explosions.map((e) => e.light),
-    ...[...figures.values()].map((v) => v.root),
-  ])
-    obj.removeFromParent();
+  for (const item of loot) if (item) retireItem(item);
+  for (const e of explosions) e.light.removeFromParent();
+  for (const n of figures.values()) retire(n);
   figures.clear();
   nearby.clear();
   previousFloor = fade = progress = 0;
@@ -3548,11 +3638,27 @@ function effects() {
   }
   state.events = [];
 }
+function retire(n) {
+  n.rig.dispose();
+  n.root.traverse((m) => {
+    if (m.isSprite || m.material?.map === halo) m.material.dispose();
+    if (m.material?.isMeshPhongMaterial) {
+      m.geometry.dispose();
+      m.material.dispose();
+    }
+  });
+  n.root.removeFromParent();
+}
 function model(b) {
+  const shape = rig(
+    b.inventory ? null : b.type + "/" + (b.loadout ?? 1),
+    combinedMaterial,
+  );
   const npc =
     typeof b.type === "number"
-      ? monster(b.type)
+      ? monster(b.type, shape.batch)
       : agent(
+          shape.batch,
           deck(b.f),
           b.type !== "vip",
           b.inventory
@@ -3561,11 +3667,14 @@ function model(b) {
           b.type === "elite",
           b.loadout,
         );
+  npc.rig = shape;
   npc.vip = b.type === "vip";
   npc.root.position.set(b.x, b.y || 0, b.z);
+  npc.casters = [];
   npc.body.traverse((o) => {
-    if (o.isMesh && o.material !== beamMist) o.castShadow = true;
+    if (o.isMesh && o.material !== beamMist) npc.casters.push(o);
   });
+  npc.lamp = npc.limbs?.find((l) => l.torch);
   return npc;
 }
 function actors(dt) {
@@ -3579,9 +3688,7 @@ function actors(dt) {
       if (b.f !== p.f && !b.trip?.stairs && !(p.trip?.stairs && b.f <= 1))
         continue;
       n = model(b);
-      n.root.traverse((m) => {
-        if (m.isMesh && m.material !== beamMist) m.castShadow = true;
-      });
+
       figures.set(b.id, n);
     }
     const onSteps = b.trip?.stairs;
@@ -3603,7 +3710,30 @@ function actors(dt) {
     q.x += dx * blend;
     q.z += dz * blend;
     q.y = onSteps ? q.z * 0.5 : b.y || 0;
-    const torchArm = n.limbs?.find((l) => l.torch);
+    const torchArm = n.lamp;
+    const distance = Math.hypot(q.x - p.x, q.z - p.z);
+    const tier = n.rig.select(
+      distance / Math.max(0.55, scale),
+      weather.quality,
+    );
+    const shadows =
+      distance < [8, 11, 15, 21][weather.quality] + (n.casts ? 0.6 : 0);
+    if (shadows !== n.casts) {
+      n.casts = shadows;
+      for (const mesh of n.casters) mesh.castShadow = shadows;
+    }
+    const poseNow =
+      changed ||
+      n.tier !== tier ||
+      !tier ||
+      seconds >= (n.nextPose || 0) ||
+      n.fall ||
+      n.lampOn !== prefs.cones;
+    n.tier = tier;
+    n.lampOn = prefs.cones;
+    if (poseNow)
+      n.nextPose = seconds + [0, 1 / 30, 1 / 15, 1 / 10][tier] - 0.001;
+
     if (torchArm) torchArm.torch.visible = !!b.hp && prefs.cones === 1;
     if (!b.hp) {
       n.fall = Math.min(1, (n.fall || 0) + dt * 1.48);
@@ -3618,10 +3748,11 @@ function actors(dt) {
     }
     if (n.fall) n.body.position.y = 0;
     n.fall = 0;
-    n.body.rotation.x = 0;
+    if (poseNow) n.body.rotation.x = 0;
     n.root.rotation.y = turnToward(n.root.rotation.y, -b.a, dt, 9);
     if (n.animate) {
-      n.animate(seconds * (b.chasing ? 1.5 : b.resting ? 0.12 : 0.78), b);
+      if (poseNow)
+        n.animate(seconds * (b.chasing ? 1.5 : b.resting ? 0.12 : 0.78), b);
       if (b.type === 0) {
         n.flight =
           (n.flight ?? 0) +
@@ -3661,7 +3792,8 @@ function actors(dt) {
       }
     } else {
       n.aim = b.alert || b.loadout >= 2 ? 1 : 0;
-      walk(n, Math.hypot(dx, dz) * blend, dt);
+      walk(n, Math.hypot(dx, dz) * blend, dt, poseNow);
+      if (!poseNow) continue;
 
       if (b.fleeing) n.body.rotation.x = 0.22;
       if (!b.inventory && !n.vip) {
@@ -3680,7 +3812,7 @@ function actors(dt) {
   }
   for (const [id, n] of figures)
     if (!active.has(id)) {
-      n.root.removeFromParent();
+      retire(n);
       figures.delete(id);
     }
 }
@@ -3765,6 +3897,13 @@ function makeKnife(node) {
   part(node, 0.007, 0.08, 0.006, 0.014, 0.111, 0.002, 0x374245);
   part(node, 0, 0.193, 0, 0.082, 0.067, 0.016, 0xbecbce, tip);
 }
+function retireItem(item) {
+  item.traverse((o) => {
+    if (o.material === combinedMaterial) o.geometry.dispose();
+    if (o.material?.map === halo) o.material.dispose();
+  });
+  item.removeFromParent();
+}
 function drawItems() {
   for (const obj of loot) if (obj) obj.visible = false;
   state.items.forEach((v, i) => {
@@ -3776,7 +3915,7 @@ function drawItems() {
     const k = v.gun?.k ?? v.kind;
     let obj = loot[i];
     if (!obj || obj.key !== k) {
-      obj?.removeFromParent();
+      if (obj) retireItem(obj);
       obj = loot[i] = group(deck(v.f));
       obj.key = k;
       if (k === "armor" || k === "pack") {
@@ -3816,6 +3955,7 @@ function drawItems() {
       else if (k === knife) {
         const blade = group(obj, 0, 0.1, 0);
         makeKnife(blade);
+        batchRigid(blade);
         blade.rotation.z = -pi / 2;
         blade.rotation.y = 0.2;
         blade.scale.setScalar(1.95);
@@ -3874,6 +4014,7 @@ function drawItems() {
         for (const w of [0.09, 0.33])
           part(obj, 0, 0.24, 0, w, 0.42 - w, 0.46, 0xffffff);
       }
+      if (k !== "ammo") batchRigid(obj);
       glow(
         obj,
         0,
@@ -4530,23 +4671,49 @@ function rainfall(dt) {
 }
 load(clamp(unlocked | 0, 0, 2));
 panel("intro");
-let previous = performance.now();
+let previous = performance.now(),
+  carry = 0;
 function frame(now) {
-  if (
-    now > previous &&
-    now - previous <
-      (document.hidden ? 900 : !window.playing ? 48 : prefs.eco ? 32 : 15)
-  ) {
+  // Keep the cadence on 90/120 Hz displays without penalising skipped
+  // refreshes or trying to catch up after the app was in the background.
+  const interval = document.hidden
+    ? 900
+    : !window.playing
+      ? 50
+      : 1000 / (prefs.eco ? 30 : 60);
+  const spent = now - previous;
+  if (spent > 0 && spent + carry < interval - 0.6) {
     requestAnimationFrame(frame);
     return;
   }
+  carry =
+    spent > interval * 1.6
+      ? 0
+      : clamp(carry + spent - interval, -0.5, interval * 0.8);
   const dt = clamp((now - previous) / 1000, 0, 0.05);
   const elapsed = (now - previous) / 1000;
   previous = now;
   seconds += dt;
-  if (window.playing) tick(dt);
+  if (window.playing) {
+    if (elapsed > 0 && elapsed < 0.5) {
+      measuredFrames++;
+      measuredTime += elapsed;
+      if (measuredTime >= 1.5) {
+        lastFrameRate =
+          Math.round(measuredFrames / measuredTime) +
+          " i/s · " +
+          renderer.domElement.width +
+          " × " +
+          renderer.domElement.height +
+          " · " +
+          ["Économique", "Moyen", "Élevé", "Ultra"][weather.quality];
+        measuredFrames = measuredTime = 0;
+      }
+    }
+    tick(dt);
+  } else measuredFrames = measuredTime = 0;
   view();
-  updateStreet(self(), seconds, state.doors);
+  updateStreet.update(self(), seconds, state.doors);
   if (!self().f) {
     moon.position.set(camera.position.x - 7, 15, camera.position.z - 9);
     moon.target.position.set(camera.position.x, 0, camera.position.z);
@@ -4583,6 +4750,7 @@ function frame(now) {
     resolution,
     mode,
     player.trip?.stairs ? 3 : trace(state, player, sin(yaw), -cos(yaw), 5),
+    weather.quality,
   );
   torch.position.copy(camera.position);
   if (self().f) {
@@ -4614,8 +4782,30 @@ function frame(now) {
         power * 16 * Math.max(0, Math.min(1, (7 - source.distanceTo(pos)) / 2));
     });
   }
+  if (player.trip?.stairs) updateStreet.submit();
   landingView(self());
-  if (!player.trip?.stairs)
+  if (!player.trip?.stairs) {
+    culling.begin(
+      camera,
+      player.f,
+      state.lifted,
+      player.f ? indoorCells : outdoorCells,
+    );
+    if (!player.f) updateStreet.submit();
+    for (const n of figures.values()) {
+      if (!n.root.visible) continue;
+      const scale = n.root.scale.x;
+      // Preserve silhouettes of fallen bodies and the reach of large creatures.
+      const radius = n.fall ? 2.3 : n.animate ? 1.9 : 1.55;
+      culling.object(
+        n.root,
+        radius * scale,
+        (n.animate ? 3.5 : 2.08) * scale,
+        n.casts ? 22 : 0,
+        n.lamp,
+      );
+    }
+    for (const item of loot) if (item) culling.object(item, 0.8, 1.3);
     darkness(
       player.f ? underground : scene,
       state,
@@ -4623,10 +4813,12 @@ function frame(now) {
       camera,
       dread.lit && mode !== "intro",
     );
+  }
   renderer.render(
     self().trip?.stairs ? stairs : self().f ? underground : scene,
     camera,
   );
+  culling.end();
   renderer.autoClear = false;
   drawHand();
   requestAnimationFrame(frame);

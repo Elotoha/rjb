@@ -1,3 +1,4 @@
+import { shadowSize } from "./quality.js";
 import * as T from "three";
 import { shaft } from "./atmosphere.js";
 import { centers, sizeOf, world } from "./sim.js";
@@ -454,10 +455,11 @@ export function haunt({
         );
       }
     },
-    frame(state, p, dt, t, resolution, mode, clearance) {
+    frame(state, p, dt, t, resolution, mode, clearance, quality) {
       const f = p.trip?.stairs ? -1 : p.f,
         sector = f > 0 ? f : 1,
         root = pick(f);
+      const refresh = root !== beam.parent || !beam.intensity;
       if (root !== beam.parent) root.add(beam, beam.target);
       camera.getWorldDirection(direction);
       beam.position.copy(camera.position);
@@ -466,8 +468,11 @@ export function haunt({
         this.lit && mode !== "intro"
           ? Math.min(p.tiny ? 7 : 29, 3.8 * clearance ** 1.58)
           : 0;
-      beam.shadow.needsUpdate =
-        !!beam.intensity && ++cycle % (resolution < 0.75 ? 5 : 2) === 1;
+      if (beam.intensity) {
+        shadowSize(beam, [256, 384, 512, 1024][quality]);
+        if (refresh || ++cycle % [5, 3, 2, 1][quality] === 0)
+          beam.shadow.needsUpdate = true;
+      }
       for (let i = 1; i <= 9; i++) levels[i].visible = i === sector;
       let power = [1, 0.72, 0.95, 0.49, 0.65, 0.56, 0.47, 0.09, 0.87, 0.29][
         sector

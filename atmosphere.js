@@ -1,3 +1,4 @@
+import { renderBudget, shadowSize } from "./quality.js";
 import * as T from "three";
 
 const V = T.Vector3;
@@ -33,16 +34,21 @@ export function surface() {
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.grain = { value: grain };
     shader.vertexShader =
-      "varying vec3 worldPos; varying vec3 faceAxis;\n" +
+      "attribute vec3 bakedLight; varying vec3 fixedLight; varying vec3 worldPos; varying vec3 faceAxis;\n" +
       shader.vertexShader.replace(
         "#include <begin_vertex>",
-        "#include <begin_vertex>\nworldPos=position;faceAxis=abs(normal);",
+        "#include <begin_vertex>\nworldPos=position;faceAxis=abs(normal);fixedLight=bakedLight;",
       );
     shader.fragmentShader =
-      "uniform sampler2D grain; varying vec3 worldPos; varying vec3 faceAxis;\n" +
-      shader.fragmentShader.replace(
-        "#include <color_fragment>",
-        `#include <color_fragment>
+      "uniform sampler2D grain; varying vec3 fixedLight; varying vec3 worldPos; varying vec3 faceAxis;\n" +
+      shader.fragmentShader
+        .replace(
+          "#include <lights_fragment_maps>",
+          "#include <lights_fragment_maps>\nirradiance += fixedLight;",
+        )
+        .replace(
+          "#include <color_fragment>",
+          `#include <color_fragment>
     vec2 p=faceAxis.y>.5?worldPos.xz:vec2(faceAxis.x>.5?worldPos.z:worldPos.x,worldPos.y);
     vec3 n=texture2D(grain,p*.52).rgb-.5;
     float m=texture2D(grain,p*.026).r-.5;
@@ -55,7 +61,7 @@ export function surface() {
     diffuseColor.rgb*=max(.15,1.+detail);
     if(faceAxis.y<.1)diffuseColor.rgb*=.5+.5*smoothstep(0.,.67,worldPos.y);
    `,
-      );
+        );
   };
   return mat;
 }
@@ -221,12 +227,15 @@ export function atmosphere(scene, renderer, moon, resize) {
   let head = 0,
     level = 0,
     quality = 2,
-    frames = 0,
-    total = 0,
+    lastScale = 1,
     counter = 0;
+  const budget = renderBudget();
   const flash = new T.PointLight(0xffa754, 0, 4.7);
   scene.add(flash);
   return {
+    get quality() {
+      return quality;
+    },
     configure(i, color) {
       level = i;
       sky.material.uniforms.horizon.value.setHex(color);
@@ -251,35 +260,30 @@ export function atmosphere(scene, renderer, moon, resize) {
       }
     },
     update(dt, t, elapsed, camera, playing, preset = -1, below = false) {
-      if (preset >= 0 && quality !== preset) {
-        quality = preset;
-        resize([0.62, 0.8, 1][quality]);
-      }
-
-      if (preset < 0 && playing && elapsed < 0.5) {
-        total += elapsed;
-        frames++;
-        if (total > 2.6) {
-          const fps = frames / total;
-          const next = T.MathUtils.clamp(
-            quality + (fps < 43 ? -1 : fps > 56 ? 1 : 0),
-            0,
-            2,
-          );
-          if (quality !== next) {
-            quality = next;
-            resize([0.67, 0.82, 1][quality]);
-          }
-          frames = total = 0;
-        }
-      }
+      budget.sample(preset, playing, elapsed);
+      quality = budget.level;
+      if (lastScale !== budget.scale) resize((lastScale = budget.scale));
       if (below) return 0;
-      if (++counter % [6, 3, 2][quality] === 0) moon.shadow.needsUpdate = true;
+      const extent = [12, 16, 20, 23][quality];
+      const shadow = moon.shadow;
+      shadowSize(moon, [512, 768, 1024, 1536][quality]);
+      if (shadow.camera.right !== extent) {
+        Object.assign(shadow.camera, {
+          left: -extent,
+          right: extent,
+          top: extent,
+          bottom: -extent,
+        });
+        shadow.camera.updateProjectionMatrix();
+        shadow.needsUpdate = true;
+      }
+      if (++counter % [6, 3, 2, 1][quality] === 0)
+        moon.shadow.needsUpdate = true;
       flash.intensity *= Math.exp(-dt * 33);
       sky.position.copy(camera.position);
       fog.material.uniforms.clock.value = t;
       fog.count = quality === 0 ? 6 : 12;
-      const count = [135, 260, 420][quality];
+      const count = [135, 260, 390, 420][quality];
       motes.geometry.setDrawRange(0, count);
       for (let i = 0; i < count; i++) {
         const [x, y, z] = spawn[i];
@@ -292,7 +296,7 @@ export function atmosphere(scene, renderer, moon, resize) {
       }
       dust.needsUpdate = true;
       if (splash.visible) {
-        const n = [80, 160, 260][quality];
+        const n = [80, 160, 235, 260][quality];
         splash.geometry.setDrawRange(0, n);
         for (let i = 0; i < n; i++) {
           const a = (t * 2.7 + i * 0.618) % 1;
@@ -311,7 +315,7 @@ export function atmosphere(scene, renderer, moon, resize) {
       }
       sparks.geometry.setDrawRange(0, alive);
       embers.needsUpdate = true;
-      return level === 0 ? [320, 540, 860][quality] : 0;
+      return level === 0 ? [320, 540, 810, 860][quality] : 0;
     },
   };
 }
