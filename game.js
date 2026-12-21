@@ -3022,6 +3022,9 @@ $("skin").onclick = () => {
   } catch {}
 };
 let pumpTime = -10;
+const impactLabels = { head: "TÊTE", helmet: "CASQUE", limb: "EXTRÉMITÉ" };
+let hitZone,
+  hitTime = 0;
 let hp, reload, kick, hurt, hit, eyeY;
 let state,
   myId = "local",
@@ -3427,7 +3430,7 @@ function load(n, remote) {
     join(state, myId, "Agent", "#7cd481");
   }
   build();
-  yaw = step = kick = hurt = hit = reload = 0;
+  yaw = step = kick = hurt = hit = hitTime = reload = 0;
   pitch = 0.035;
   eyeY = 1.62;
   hp = 5;
@@ -3713,14 +3716,18 @@ function effects() {
           if (!bite) sound.hit();
           damageLabel = bite
             ? "MORSURE • " + species[e.k].toUpperCase()
-            : "IMPACT";
+            : impactLabels[e.zone] || "IMPACT";
           damageTime = 1.05;
           hurt = 0.45;
           if (prefs.haptic) {
             if (window.VeilleFeedback) window.VeilleFeedback.impact();
             else navigator.vibrate?.(55);
           }
-        } else if (e.by === myId) hit = 0.18;
+        } else if (e.by === myId) {
+          hit = 0.18;
+          hitZone = e.zone;
+          hitTime = 0.48;
+        }
         break;
       case "miss":
         if (me) sound.miss();
@@ -4386,6 +4393,9 @@ function renderState(dt) {
       Math.round(Math.hypot(cache.x - p.x, cache.z - p.z)) +
       " m";
   if (damageTime > 0 && hp && !p.trip) $("notice").textContent = damageLabel;
+  if (hitTime > 0 && !$("notice").textContent && impactLabels[hitZone])
+    $("notice").textContent = impactLabels[hitZone];
+  hitTime -= dt;
   damageTime -= dt;
   $("zone").textContent =
     (p.f

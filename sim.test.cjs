@@ -430,7 +430,12 @@ for (const [f, z, a, pitch, blocked] of [
   Object.assign(b, { f, x: 0, z, shield: 0 });
   play(s, { fire: true, a, pitch });
   assert.equal(p.inventory[0].n, 7);
-  assert.equal(b.hp, blocked ? 5 : 3, JSON.stringify({ f, z, a, pitch }));
+  // Looking up the stairs aligns with the unprotected head.
+  assert.equal(
+    b.hp,
+    blocked ? 5 : f === 0 ? 0 : 3,
+    JSON.stringify({ f, z, a, pitch }),
+  );
   assert(s.events.some((e) => e.kind === "impact" && (blocked || e.f === f)));
 }
 {
@@ -446,7 +451,7 @@ for (const [f, z, a, pitch, blocked] of [
     trip: { stairs: true, progress: 0.7 },
     shield: 0,
   });
-  play(s, { fire: true, a: 0 });
+  play(s, { fire: true, a: 0, pitch: 0.15 });
   assert.equal(b.hp, 3);
   p.inventory = [{ k: 3, n: 3 }];
   p.cd = 0;
@@ -492,7 +497,7 @@ for (const [f, z, a, pitch, blocked] of [
   step(s, { a: { x: 1, z: 0 }, b: { x: 1, z: 0 } }, 0.04);
   assert(q.x > 0 && q.x < p.x * 0.25);
   step(s, { b: { fire: true, a: Math.PI } }, 0.04);
-  assert.equal(p.hp, 4.6);
+  assert.equal(p.hp, 4.8); // A miniature shooter hits the legs at 20% power.
   wait(s, 298);
   assert.equal(q.tiny, 2);
   assert.equal(s.events.filter((e) => e.kind === "restore").length, 1);
@@ -954,7 +959,7 @@ for (const [heading, range, success] of [
 {
   const { s, p, b } = patrol31();
   p.inventory = [{ k: 0, n: 10 }];
-  play(s, { a: -Math.PI / 2, fire: true });
+  play(s, { a: -Math.PI / 2, pitch: 0.07, fire: true });
   assert(b.hp === 1 && b.low && b.alert);
   p.x = -6; // running to the opposite side must not redirect the burst
   wait(s, 60);
@@ -1057,7 +1062,7 @@ for (let level = 0; level < 3; level++) {
   sim.exports.interact(s, p, key);
   assert.equal(ray(s, p, 0, -1, 2), 2);
   p.cd = 0;
-  play(s, { fire: true });
+  play(s, { fire: true, pitch: 0.18 });
   assert.equal(q.hp, 3);
   q.z = -46;
   sim.exports.interact(s, p, key);
@@ -1098,7 +1103,7 @@ for (let level = 0; level < 3; level++) {
   assert.equal(b.weapon.n, 31);
   p.inventory = [{ k: 2, n: 1 }];
   p.mags = [2];
-  play(s, { fire: true });
+  play(s, { fire: true, pitch: 0.12 });
   assert(p.reload > 2);
   assert(b.armor === 0 && b.hp === 5);
   wait(s, 54);
@@ -1215,3 +1220,105 @@ console.log("Veille 3.7 OK");
   assert(s.events.find((e) => e.kind === "clink").z < 1);
 }
 console.log("Veille 3.8 OK");
+
+// A single, alerted patrol, facing an exposed player at three metres.
+function duel41(difficulty, mode = "solo") {
+  const s = world(0, mode, difficulty);
+  const p = join(s, "a");
+  const b = s.bots.find((bot) => bot.type === "guard" && bot.weapon.k === 1);
+  s.bots = [b];
+  Object.assign(b, { x: 0, z: -17, a: Math.PI / 2, attention: { a: 1 } });
+  Object.assign(p, { x: 3, z: -17, shield: 0, armor: 0 });
+  return { s, p, b };
+}
+{
+  const random = Math.random;
+  try {
+    Math.random = () => 0.45;
+    for (const [level, hp] of [
+      [0, 5],
+      [1, 3],
+      [2, 0],
+    ]) {
+      const { s, p } = duel41(level);
+      wait(s, 22);
+      assert.equal(p.hp, hp);
+    }
+    Math.random = () => 0.8;
+    for (const mode of ["solo", "coop", "combat"]) {
+      const { s, p } = duel41(2, mode);
+      wait(s, 20);
+      assert.equal(p.hp, 1);
+      wait(s, 1);
+      assert.equal(p.hp, 0);
+    }
+    const { s, p, b } = duel41(2);
+    p.armor = 5;
+    wait(s, 21);
+    assert.equal(p.armor, 0);
+    assert.equal(p.hp, 5);
+    // Move behind the villa's solid north wall after five hits.
+    Object.assign(p, { x: 0, z: -10 });
+    const rounds = b.weapon.n;
+    wait(s, 15);
+    assert.equal(b.weapon.n, rounds);
+    assert.equal(p.hp, 5);
+    const far = duel41(2);
+    far.p.x = 8;
+    wait(far.s, 21);
+    assert.equal(far.p.hp, 5);
+    assert(far.b.weapon.n < 8 && far.b.weapon.n > rounds);
+  } finally {
+    Math.random = random;
+  }
+}
+console.log("Cadence, précision, armure et couvert OK");
+
+// Shot height at the target, accounting for distance and the shooter eye.
+function aim41(type, height, overrides = {}, gun = 1) {
+  const s = world(0, "coop"),
+    p = join(s, "a");
+  const t =
+    type === "player" ? join(s, "b") : s.bots.find((b) => b.type === type);
+  s.bots = t.inventory ? [] : [t];
+  Object.assign(p, { x: 0, z: -13, inventory: [{ k: gun, n: 5 }] });
+  Object.assign(t, {
+    x: 0,
+    z: -17,
+    f: 0,
+    a: Math.PI,
+    shield: 0,
+    armor: 0,
+    hp: 5,
+    resting: false,
+    chasing: true,
+    ...overrides,
+  });
+  play(s, {
+    fire: true,
+    held: gun === 6,
+    pitch: Math.atan((1.6 - height) / 4),
+  });
+  const hit = s.events.find((e) => e.kind === "hit" && e.id === t.id);
+  return [hit?.zone, t.hp];
+}
+for (const k of [0, 1, 2, 3, 6])
+  assert.deepEqual(aim41("player", 1.68, { armor: 5 }, k), ["head", 0]);
+assert.deepEqual(aim41("vip", 1.68), ["head", 0]);
+assert.deepEqual(aim41("player", 1.68, { low: true }), [undefined, 5]);
+assert.deepEqual(aim41("player", 1.12, { low: true }), ["head", 0]);
+assert.deepEqual(aim41("player", 0.33, { tiny: 6 }), ["head", 0]);
+assert.deepEqual(aim41("player", 1.19), ["body", 3]);
+assert.deepEqual(aim41("player", 0.45), ["limb", 4]);
+assert.deepEqual(aim41("guard", 1.66), ["helmet", 2]);
+assert.deepEqual(aim41("guard", 1.24, { low: true }), ["helmet", 2]);
+for (const [type, h] of [
+  [0, 1.49],
+  [1, 0.8],
+  [2, 2],
+  [3, 2.6],
+])
+  assert.deepEqual(aim41(type, h), ["head", 1]);
+assert.deepEqual(aim41(1, 1.6), [undefined, 5]);
+assert.deepEqual(aim41(3, 0.4), ["limb", 4]);
+console.log("Impacts localisés OK");

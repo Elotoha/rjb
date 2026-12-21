@@ -1331,7 +1331,48 @@ function use(s, p, key) {
   emit(s, "pickup", p, v.kind);
   s.items.splice(i, 1);
 }
-function damage(s, p, n, by, silent = false) {
+// Distances are in the target's local metres. Aiming assistance expands
+// the body, never the head. Heights follow the poses in game.js.
+function impactZone(b, height, lateral, dx, dz, slope) {
+  const scale = sizeOf(b);
+  let y = height / scale;
+  const x = lateral / scale;
+  if (typeof b.type !== "number") {
+    if (b.low) y = b.inventory ? y / 0.67 : y + 0.43;
+    if (y > 1.94 || (y > 1.56 && abs(x) > 0.21)) return null;
+    if (abs(x) <= 0.16 && y >= 1.51 && y <= 1.86)
+      return b.weapon ? "helmet" : "head";
+    if (y < 0.81 || (abs(x) > 0.25 && y < 1.54)) return "limb";
+    return "body";
+  }
+  if (b.type === 0) {
+    const center = b.resting ? 2.91 : b.chasing ? 1.49 : 1.91;
+    if (abs(y - center) > 0.42) return null;
+    if (abs(x) < 0.13 && abs(y - center) < 0.18) return "head";
+    return abs(x) > 0.15 ? "limb" : "body";
+  }
+  // The head projects forwards, especially on the hound and cobra.
+  const dog = b.type === 1,
+    wolf = b.type === 2;
+  const forward = dog ? 0.5 : wolf ? 0.32 : 0.48;
+  const offsetX = sin(b.a) * forward,
+    offsetZ = -cos(b.a) * forward;
+  const headX = x + offsetX * dz - offsetZ * dx;
+  const headY = y + slope * (offsetX * dx + offsetZ * dz);
+  const pose = wolf && b.resting ? 0.59 : b.type === 3 && b.f === 6 ? 0.57 : 1;
+  if (
+    abs(headX) <= (dog ? 0.23 : wolf ? 0.32 : 0.43) &&
+    abs(headY / pose - (dog ? 0.88 : wolf ? 1.98 : 2.5)) <=
+      (dog ? 0.22 : wolf ? 0.32 : 0.35)
+  )
+    return "head";
+  if (y / pose > (dog ? 1.17 : wolf ? 2.48 : 3.02)) return null;
+  if (dog) return y < 0.4 ? "limb" : "body";
+  if (wolf) return y / pose < 0.85 || abs(x) > 0.4 ? "limb" : "body";
+  return y / pose < 0.62 ? "limb" : "body";
+}
+
+function damage(s, p, n, by, silent = false, zone) {
   if (
     s.winner ||
     !p.hp ||
@@ -1339,8 +1380,15 @@ function damage(s, p, n, by, silent = false) {
     (p.shield > 0 && by !== p)
   )
     return;
-  n *= sizeOf(by);
-  if (p.armor > 0) {
+  const lethal = zone === "head" && typeof p.type !== "number";
+  if (lethal) n = p.hp;
+  else {
+    n *= sizeOf(by);
+    if (zone === "head") n *= 2;
+    if (zone === "helmet") n *= 1.5;
+    if (zone === "limb") n *= 0.5;
+  }
+  if (!lethal && p.armor > 0) {
     const blocked = min(n, p.armor);
     n -= blocked;
     p.armor = Math.round((p.armor - blocked) * 100) / 100;
@@ -1356,7 +1404,9 @@ function damage(s, p, n, by, silent = false) {
   }
   if (!silent) {
     emit(s, "hit", p, typeof by?.type === "number" ? by.type : -1);
-    s.events[s.events.length - 1].by = by?.id;
+    const event = s.events[s.events.length - 1];
+    event.by = by?.id;
+    if (zone) event.zone = zone;
     if (p.weapon && (!p.hp || s.t >= (p.painAt || 0))) {
       emit(s, "cry", p, p.hp ? 0 : 1);
       p.painAt = s.t + 1.25;
@@ -1527,6 +1577,7 @@ function shoot(s, p) {
   emit(s, "shot", { ...start, id: p.id }, k);
   const actors = [...s.bots, ...Object.values(s.players)];
   let target = null,
+    zone,
     impact;
   for (const seg of shotPath(s, start, eye, dx, dz, slope)) {
     const o = seg.origin;
@@ -1548,7 +1599,7 @@ function shoot(s, p) {
         h >
           (b.type === 3 && b.f === 6
             ? 1.88
-            : b.type === 3 || b.type === 0
+            : typeof b.type === "number"
               ? 3.36
               : b.weapon && b.low
                 ? 1.42
@@ -1561,11 +1612,14 @@ function shoot(s, p) {
         ray(s, o, x, z, 1, 0, false, { eye: seg.eye, slope: slope * t }) < 1
       )
         continue;
+      const region = impactZone(b, h, x * dz - z * dx, dx, dz, slope);
+      if (!region && k !== 4 && k !== 5) continue;
       if (k === 2) {
-        damage(s, b, seg.offset + t < 5 ? 5 : 2, p);
+        damage(s, b, seg.offset + t < 5 ? 5 : 2, p, false, region);
         continue;
       }
       d = t;
+      zone = region;
       target = b;
     }
     const at = max(0, d - 0.07);
@@ -1635,7 +1689,7 @@ function shoot(s, p) {
       : tinyDuration;
     target.squeak = 0;
     if (previous < transitionTime) emit(s, "shrink", target, target.type);
-  } else if (target) damage(s, target, guns[k][3], p);
+  } else if (target) damage(s, target, guns[k][3], p, false, zone);
   for (const b of s.bots) {
     const source =
       start.f === -1 ? { x: start.x, z: landingZ[b.f], f: b.f } : start;
@@ -1878,7 +1932,8 @@ function suppress(s, b, dt, players, opposition) {
       eye,
       slope,
     }),
-    victim;
+    victim,
+    zone;
   for (const p of players.concat(opposition || [])) {
     if (!p.hp || p.trip || p.f !== b.f) continue;
     const x = p.x - b.x,
@@ -1894,8 +1949,18 @@ function suppress(s, b, dt, players, opposition) {
       !unobstructed(s, b, p)
     )
       continue;
+    const region = impactZone(
+      p,
+      h - (p.y || 0),
+      x * dz - z * dx,
+      dx,
+      dz,
+      slope,
+    );
+    if (!region) continue;
     d = t;
     victim = p;
+    zone = region;
   }
   emit(s, "shot", b, w.k);
   emit(s, "impact", {
@@ -1904,7 +1969,7 @@ function suppress(s, b, dt, players, opposition) {
     z: b.z + dz * d,
     y: eye + slope * d,
   });
-  if (victim) damage(s, victim, 1, b);
+  if (victim) damage(s, victim, 1, b, false, zone);
   for (const other of s.bots)
     if (
       other !== b &&
@@ -1963,6 +2028,31 @@ function escape(s, b, dt, players) {
   move(s, b, x * dt * 3.48 * sizeOf(b), z * dt * 3.48 * sizeOf(b));
   return true;
 }
+// Patrols fire quickly up close, then take longer to line up distant shots.
+// Keep the original profile for towers, bunker veterans and easy mode.
+function attackProfile(b, difficulty, distance) {
+  if (!b.weapon) return { interval: b.type === 1 ? 1.75 : 1.25, accuracy: 1 };
+  if (b.weapon.k === 3) {
+    b.volley = ((b.volley || 0) + 1) % 5;
+    return {
+      interval: b.volley ? 0.14 : 0.88,
+      accuracy: max(0.19, 0.46 - distance * 0.021),
+    };
+  }
+  if (b.weapon.k === 2)
+    return { interval: 1.33, accuracy: max(0.18, 0.85 - distance * 0.062) };
+  if (b.type === "guard" && difficulty === 2) {
+    const beyond = max(0, distance - 4);
+    return {
+      interval: 0.2 + beyond * 0.052,
+      accuracy: max(0.28, 0.86 - beyond * 0.076),
+    };
+  }
+  if (b.type === "guard" && difficulty === 1)
+    return { interval: 0.72, accuracy: max(0.19, 0.56 - distance * 0.027) };
+  return { interval: 0.83, accuracy: max(0.17, 0.5 - distance * 0.027) };
+}
+
 function brain(s, b, dt, players, opposition) {
   if (!b.hp) return;
   if (b.trip) return transit(s, b, dt);
@@ -2037,20 +2127,11 @@ function brain(s, b, dt, players, opposition) {
         : monster
           ? dist(b, target) < 1.45
           : b.weapon?.n;
-    if (b.cd <= 0 && canStrike) {
+    if (b.cd <= 1e-8 && canStrike) {
       const k = b.weapon?.k;
-      if (k === 3) b.volley = ((b.volley || 0) + 1) % 5;
-      b.cd = monster
-        ? b.type === 1
-          ? 1.75
-          : 1.25
-        : k === 3
-          ? b.volley
-            ? 0.14
-            : 0.88
-          : k === 2
-            ? 1.33
-            : 0.83;
+      const distance = dist(b, target);
+      const { interval, accuracy } = attackProfile(b, s.difficulty, distance);
+      b.cd = interval;
       if (b.weapon) {
         b.weapon.n--;
         if (!b.weapon.n && b.clips) {
@@ -2076,19 +2157,14 @@ function brain(s, b, dt, players, opposition) {
       if (b.weapon && !target.inventory) {
         target.noise = { source: b.id, x: b.x, z: b.z, until: s.t + 3 };
       }
-      const distance = dist(b, target);
-      const chance =
-        k === 2
-          ? max(0.18, 0.85 - distance * 0.062)
-          : k === 3
-            ? max(0.19, 0.46 - distance * 0.021)
-            : max(0.17, 0.5 - distance * 0.027);
-      if (monster || Math.random() < chance)
+      if (monster || Math.random() < accuracy)
         damage(
           s,
           target,
           monster && b.type >= 2 ? 2 : k === 2 ? (distance < 4 ? 3 : 2) : 1,
           b,
+          false,
+          monster ? undefined : "body",
         );
       else if (target.inventory) emit(s, "miss", target);
     }
