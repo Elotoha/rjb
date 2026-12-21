@@ -1040,6 +1040,13 @@ console.log("Veille 3.3 OK");
       }
     }
   }
+  b.unlit = true;
+  fans.update(s, p, 3, parent, 1, true);
+  dots = 0;
+  fans.draw(canvas, 1);
+  assert(!parent.mesh.visible && dots === 1);
+  fans.update(s, p, 3.5, parent, 0, true);
+  assert(parent.mesh.visible);
   b.hp = 0;
   fans.update(s, p, 4, parent, 1, true);
   dots = 0;
@@ -1716,4 +1723,111 @@ for (const k of [1, 2]) {
 }
 console.log(
   "Protection, contournement, tirs croisés, relais, portes et cible au sol OK",
+);
+
+// A casing behind a shut door produces a search, not a free detection.
+function pair46() {
+  const { s, p, b } = patrol31();
+  Object.assign(p, { x: 7, z: -17 });
+  Object.assign(b, {
+    x: 0,
+    z: -0.6,
+    a: Math.PI,
+    song: { start: 0, cue: "hum0" },
+  });
+  const mate = { ...b, x: 3, z: -2, id: "cover", a: 0 };
+  s.bots.push(mate);
+  s.casings = [{ x: 0, z: 1.75, dx: 0, dz: 1, d: 0, f: 0, at: 0 }];
+  wait(s, 1);
+  return { s, p, b, mate };
+}
+{
+  const { s, p, b, mate } = pair46();
+  assert(!b.song && !mate.song);
+  assert(b.probe && mate.probe.post.door);
+  assert(!b.unlit && speech(s, "listen"));
+  const delay = b.probe.resume - b.probe.off;
+  assert(delay >= 2 && delay <= 4);
+  wait(s, 50);
+  assert(b.listening && b.unlit && b.z === -0.6);
+  assert(!s.doors[0] && speech(s, "answer"));
+  const copy = JSON.parse(JSON.stringify(s));
+  wait(copy, 48);
+  wait(s, 48);
+  assert.deepEqual(
+    copy.bots.map((g) => [g.x, g.z, g.unlit]),
+    s.bots.map((g) => [g.x, g.z, g.unlit]),
+  );
+  while (s.t < 7 && !s.events.some((e) => e.kind === "handle")) wait(s, 1);
+  assert(s.events.some((e) => e.kind === "handle") && !s.doors[0]);
+  wait(s, 12);
+  assert(!s.doors[0]);
+  wait(s, 10);
+  assert(s.doors[0] && !b.unlit);
+  wait(s, 220);
+  assert(!b.probe && mate.probe && mate.unlit);
+  assert(!b.aimingAt && !mate.aimingAt);
+  wait(s, 260);
+  assert(!mate.probe && !mate.unlit);
+}
+{
+  const { s, p, b, mate } = pair46();
+  mate.hp = 0;
+  wait(s, 50);
+  assert(!speech(s, "answer"));
+  Object.assign(p, { x: 0, z: -1.35, shield: 10 });
+  b.a = 0;
+  wait(s, 1);
+  assert(!b.unlit && !b.probe && b.aimingAt === p.id);
+}
+{
+  const { s, p, b } = pair46();
+  wait(s, 43);
+  Object.assign(p, { x: 0, z: 2 });
+  play(s, { a: Math.PI, fire: true });
+  assert(!b.probe && !b.unlit && !b.alert && b.noise.reason === "shot");
+  assert(!s.events.some((e) => e.kind === "shot" && e.id === b.id));
+}
+{
+  const { s, p, b } = patrol31();
+  Object.assign(b, { x: 0, z: -0.6, a: Math.PI });
+  const body = { id: "lost", x: 0, z: 1.75, hp: 0, type: "guard", f: 0 };
+  s.bots.push(body);
+  wait(s, 1);
+  assert(!s.incidents?.length);
+  s.doors[0] = 1;
+  wait(s, 8);
+  assert(s.incidents.length === 1);
+  const until = s.incidents[0].until;
+  const other = {
+    ...b,
+    id: "patrol",
+    x: 1,
+    z: -2,
+    plan: null,
+    noise: null,
+    attention: {},
+    speakAt: 0,
+    areaScan: 0,
+  };
+  s.bots = [other];
+  s.t = until - 80;
+  wait(s, 1);
+  assert(other.wary && other.checkSite && speech(s, "missing"));
+  s.t = until + 1;
+  wait(s, 1);
+  assert(!other.wary && !s.incidents.length);
+}
+{
+  const { s, p, b } = patrol31();
+  b.a = Math.PI / 2;
+  wait(s, 10);
+  assert(b.watch && !b.alert);
+  const last = { x: p.x, z: p.z };
+  Object.assign(p, { x: -5, z: -12 });
+  wait(s, 2);
+  assert(b.probe && b.probe.spot.x === last.x && b.probe.spot.z === last.z);
+}
+console.log(
+  "Écoute, dialogue, embuscade, poignée, interruption, sauvegarde et mémoire locale OK",
 );

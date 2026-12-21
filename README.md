@@ -2,7 +2,15 @@
 
 Jeu d’infiltration 3D jouable hors ligne en français pour Android 8 ou plus récent. Utiliser une version à jour d’Android System WebView avec WebGL accéléré.
 
-[Télécharger Veille 4.5 pour Android](https://github.com/Elotoha/rjb/raw/main/downloads/Veille-4.5.apk)
+[Télécharger Veille 4.6 pour Android](https://github.com/Elotoha/rjb/raw/main/downloads/Veille-4.6.apk)
+
+## Au moindre bruit en 4.6
+
+Un pas, une douille lancée, une lueur sur un mur ou une silhouette entrevue peuvent interrompre une ronde. Le garde oriente son faisceau, éteint sa lampe et écoute deux à quatre secondes. Un nouveau bruit peut écourter cette attente. Si vous avez quitté son champ de vision, il vérifie le dernier endroit où il vous a aperçu.
+
+Quand un collègue est disponible, les deux gardes peuvent échanger quelques mots à voix basse. L’un inspecte le lieu, l’autre se décale sur le côté ou surveille une porte dans le noir. Il peut rester là plusieurs secondes après le départ du premier. Écoutez le déclic de la lampe et le bruit de la poignée avant que la porte s’ouvre. Les cônes détaillés et la minicarte restent réglables séparément.
+
+Une patrouille qui découvre un corps signale le secteur. Pendant trois minutes, les gardes à moins de huit mètres au même étage cessent de chantonner, observent les alentours et repèrent plus vite un intrus visible. Aucun renfort ne se matérialise. Les sentinelles des tours et les gardes du corps conservent leurs missions.
 
 ## Protection rapprochée en 4.5
 
@@ -154,7 +162,7 @@ Sur les marches, vous pouvez tirer vers les deux paliers, changer d’arme et re
 
 ## Mises à jour
 
-Installer la version 4.5 manuellement depuis la version 1.2 ou antérieure pour activer la vérification. À chaque ouverture, Veille consulte le numéro publié sur GitHub. Si une version plus récente est détectée, **Mettre à jour** ouvre le téléchargement dans le navigateur. Ouvrir ensuite l’APK téléchargé et confirmer la mise à jour dans Android. **Plus tard** ferme le jeu et la demande revient au prochain lancement.
+Installer la version 4.6 manuellement depuis la version 1.2 ou antérieure pour activer la vérification. À chaque ouverture, Veille consulte le numéro publié sur GitHub. Si une version plus récente est détectée, **Mettre à jour** ouvre le téléchargement dans le navigateur. Ouvrir ensuite l’APK téléchargé et confirmer la mise à jour dans Android. **Plus tard** ferme le jeu et la demande revient au prochain lancement.
 
 Sans réseau, le jeu démarre après un délai maximal de 4,5 secondes si aucune mise à jour obligatoire n’a déjà été détectée. Une version requise connue reste obligatoire même hors ligne.
 
@@ -229,7 +237,7 @@ La Villa des Pins est sous la pluie, le Domaine du Lac est plus lumineux et la R
 
 Les deux MP3, les illustrations vectorielles et les banques de bruitages sont embarqués. Les crédits et les informations sur les voix de synthèse figurent dans [les crédits sonores](sound/CREDITS.txt).
 
-## Construire la version 4.5
+## Construire la version 4.6
 
 Installer Java 21, Node.js avec npm, zip, les outils Android Build Tools 35.0.0 et la plateforme Android 35. Placer le compilateur Eclipse ECJ 3.38.0 sous `$SDK/ecj.jar`. Exécuter depuis la racine du dépôt en adaptant les chemins.
 

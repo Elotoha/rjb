@@ -3777,6 +3777,10 @@ function effects() {
           damageTime = 1.6;
         }
         break;
+      case "switch":
+      case "handle":
+        sound.stealth(e);
+        break;
       case "hinge":
         sound.hinged(e);
         break;
@@ -3972,7 +3976,8 @@ function actors(dt) {
     if (poseNow)
       n.nextPose = seconds + [0, 1 / 30, 1 / 15, 1 / 10][tier] - 0.001;
 
-    if (torchArm) torchArm.torch.visible = !!b.hp && prefs.cones === 1;
+    if (torchArm)
+      torchArm.torch.visible = !!b.hp && prefs.cones === 1 && !b.unlit;
     if (!b.hp) {
       n.fall = Math.min(1, (n.fall || 0) + dt * 1.48);
       if (b.type === 3) {
@@ -4044,6 +4049,18 @@ function actors(dt) {
         else if (b.fleeing) n.body.rotation.x = 0.22;
       }
       if (!b.inventory && !n.vip) {
+        n.listen =
+          (n.listen || 0) +
+          (Number(!!b.listening) - (n.listen || 0)) * Math.min(1, dt * 9);
+        if (n.listen > 0.001) {
+          n.head.rotation.z = 0.19 * n.listen;
+          n.head.rotation.y += 0.21 * n.listen * sin(seconds * 2.7);
+          for (const { arm, elbow, s } of n.limbs)
+            if (s < 0) {
+              arm.rotation.x += (1.08 - arm.rotation.x) * n.listen;
+              elbow.rotation.x += (2.43 - elbow.rotation.x) * n.listen;
+            }
+        } else n.head.rotation.z = 0;
         n.duck =
           (n.duck || 0) +
           (Number(!!b.low) - (n.duck || 0)) * Math.min(1, dt * 11);

@@ -118,7 +118,7 @@ export function vision() {
           fan.outline.material.color.set(fan.color);
           fan.detailed.color.set(fan.color);
           fan.detailed.opacity = [0.145, 0.24, 0.31][tint];
-          mesh.visible = mode !== 2;
+          mesh.visible = mode !== 2 && !(mode === 1 && b.unlit);
           mesh.material = mode === 1 ? torch : fan.detailed;
           fan.outline.visible = mode === 0;
           const angle = sightAngle(b),

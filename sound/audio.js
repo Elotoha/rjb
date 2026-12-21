@@ -345,7 +345,7 @@ function speak(e) {
     return;
   const info = locate(e);
   const remote = e.link && info.distance > 9;
-  if (info.distance > (remote ? 23 : 12)) return;
+  if (info.distance > (remote ? 23 : e.soft ? 8 : 12)) return;
   // Stable timbre per guard. Only operational exchanges go over the radio.
   let hash = 0;
   for (const char of e.id) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
@@ -373,6 +373,7 @@ function speak(e) {
   volume.gain.value = remote
     ? (0.55 * (24 - info.distance)) / 15
     : (1.04 * (info.wall ? 0.46 : 1)) / (1 + 0.085 * info.distance);
+  if (e.soft) volume.gain.value *= 0.82 * Math.min(1, (8 - info.distance) / 2);
   pan.pan.value = info.pan * (remote ? 0.24 : 1);
   src
     .connect(high)
@@ -820,6 +821,12 @@ export const sound = {
   },
   help(p) {
     play("newhelp35", 1.14, p, 0.88 + Math.random() * 0.065, 0, "voice");
+  },
+  stealth(e) {
+    if (e.kind === "handle") {
+      play("click2", 0.33, e, 0.7);
+      play("click0", 0.22, e, 0.56, 0.14);
+    } else play("click1", 0.18, e, 1.28);
   },
   hinged(p) {
     play("hinge", 0.4, p, 1.17);

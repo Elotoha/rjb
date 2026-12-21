@@ -1,3 +1,4 @@
+import { createVigilance } from "./vigilance.js";
 import { createProtection, shields, proneHit } from "./protection.js";
 import dialogue from "./sound/dialogue.json";
 import {
@@ -193,6 +194,15 @@ export const walls = [
   rooms,
 ];
 const { sin, cos, hypot, abs, min, max, atan2, PI } = Math;
+const vigilance = createVigilance({
+  turn,
+  ray,
+  move,
+  coverDoor,
+  swing,
+  say,
+  emit,
+});
 const protection = createProtection({
   ray,
   turn,
@@ -1360,6 +1370,7 @@ function landCasings(s) {
 function say(s, b, topic) {
   if (!b.hp || !b.weapon || b.trip || !topic) return;
   const urgent = [
+    "answer",
     "down",
     "flank",
     "escort",
@@ -1390,6 +1401,8 @@ function say(s, b, topic) {
   emit(s, "speech", b);
   const event = s.events[s.events.length - 1];
   event.line = b.lastLine;
+  if (["listen", "answer", "again", "alone", "missing"].includes(topic))
+    event.soft = true;
   event.link = [
     "flank",
     "reroute",
@@ -1523,6 +1536,8 @@ function guardPlan(s, b, dt) {
 function reportBodies(s) {
   if (s.nextScan > s.t) return;
   s.nextScan = s.t + 0.25;
+  if (s.incidents?.length)
+    s.incidents = s.incidents.filter((a) => a.until > s.t);
   const guards = s.bots.filter((b) => b.hp && b.weapon && !b.trip);
   for (const body of s.bots) {
     if (
@@ -1544,6 +1559,7 @@ function reportBodies(s) {
     );
     if (!witness) continue;
     body.reported = true;
+    vigilance.remember(s, body);
     if (body.escort) {
       for (const g of guards)
         if (g.escort === body.escort && dist(g, witness) < 13 && !g.duty)
@@ -2205,7 +2221,7 @@ function detour(s, b, x, z) {
 export const sightAngle = (b) =>
   b.type === "tower" ? 0.48 : b.alert ? 0.95 : 0.63;
 export const sightRange = (b, p) =>
-  (b.type === "tower" ? 12 : 10) *
+  (b.type === "tower" ? 12 : b.unlit && !p.lamp ? 6.5 : 10) *
   (p.low && !p.lamp ? 0.72 : 1) *
   (sizeOf(p) < 0.5 ? 0.6 : 1);
 function investigate(s, b, id, point, reason) {
@@ -2214,12 +2230,14 @@ function investigate(s, b, id, point, reason) {
   const n = b.noise;
   if (n?.until > s.t && n.reason === "shot" && reason !== "shot") return;
   if (n?.reason === reason && n.until > s.t && n.source === id) {
+    n.when = s.t;
     n.x = point.x;
     n.z = point.z;
     n.until = s.t + 3;
     return;
   }
   b.noise = {
+    when: s.t,
     source: id,
     x: point.x,
     z: point.z,
@@ -2286,6 +2304,7 @@ function observe(s, b, players, dt) {
         (p.low ? 0.46 : p.running ? 1.75 : 1) *
         (p.lamp ? 1.38 : 1) *
         (litStreet(s.level, p) ? 1.35 : 1) *
+        (b.wary ? 1.18 : 1) *
         (1.55 - d * 0.08) *
         [0.73, 1, 1.22][s.difficulty];
       amount = min(1, amount + dt * rate);
@@ -2326,8 +2345,22 @@ function observe(s, b, players, dt) {
   if (found && b.aimingAt !== found.id && !(found.spottedUntil > s.t))
     found.detections = (found.detections || 0) + 1;
   if (found) found.spottedUntil = s.t + 4;
+  // Once line of sight breaks, search the last observed spot.
+  if (b.type !== "tower" && !b.escort) {
+    if (focus && !found)
+      b.glimpse = { x: focus.p.x, z: focus.p.z, id: focus.p.id, at: s.t };
+    else if (b.glimpse) {
+      const last = b.glimpse;
+      if (!found && s.t - last.at < 0.5 && !(b.noise?.until > s.t))
+        investigate(s, b, last.id, last, "glimpse");
+      delete b.glimpse;
+    }
+  }
   b.watch = focus?.p.id;
-  b.cue = b.noise?.until > s.t ? b.noise.reason : undefined;
+  b.cue =
+    b.noise?.until > s.t && b.noise.reason !== "glimpse"
+      ? b.noise.reason
+      : undefined;
   return found;
 }
 // A burst follows the last impact direction, never a hidden moving player.
@@ -2680,10 +2713,20 @@ function brain(s, b, dt, players, opposition, leader) {
   if (!b.hp) return;
   if (b.trip) return transit(s, b, dt);
   if (b.protection) return;
-  if (!b.duty && fearResponse(s, b, opposition, dt)) return;
+  if (!b.duty && fearResponse(s, b, opposition, dt)) {
+    vigilance.cancel(b);
+    return;
+  }
+  if (b.weapon) vigilance.area(s, b);
   if (
     !b.f &&
     !b.duty &&
+    !b.probe &&
+    !(
+      b.noise?.until > s.t &&
+      ["lure", "light", "step"].includes(b.noise.reason) &&
+      !b.escort
+    ) &&
     (b.weapon || b.fleeing) &&
     !(b.plan?.door && b.plan.until > s.t)
   ) {
@@ -2703,6 +2746,7 @@ function brain(s, b, dt, players, opposition, leader) {
     tower = b.type === "tower";
   b.cd -= dt;
   if (b.panic) {
+    vigilance.cancel(b);
     if (s.t < b.panic.until)
       return suppress(s, b, dt, players, opposition, leader);
     delete b.panic;
@@ -2741,6 +2785,7 @@ function brain(s, b, dt, players, opposition, leader) {
   }
   if (b.weapon) {
     if (seen) {
+      vigilance.cancel(b);
       delete b.plan;
       b.quietUntil = s.t + 20;
       if (b.escort && target.inventory)
@@ -2779,6 +2824,9 @@ function brain(s, b, dt, players, opposition, leader) {
       }[b.cue];
       if (
         topic &&
+        (b.type === "tower" ||
+          b.escort ||
+          !["lure", "light", "step"].includes(b.cue)) &&
         (b.cue !== "shot" || b.noise.source in s.players) &&
         (b.cue !== "bark" ||
           s.bots.some((d) => d.id === b.noise.source && d.handler === b.id))
@@ -2863,6 +2911,7 @@ function brain(s, b, dt, players, opposition, leader) {
   }
   b.alert = !!seen;
   if (b.duty && protection.guard(s, b, leader, dt, target)) return;
+  if (b.weapon && !seen && vigilance.react(s, b, dt)) return;
   if (b.weapon && !seen && guardPlan(s, b, dt)) return;
   if (
     monster &&
@@ -3105,6 +3154,8 @@ function patrolTunes(s, players) {
     !b.cue &&
     !b.plan &&
     !b.duty &&
+    !b.probe &&
+    !b.wary &&
     !b.fear &&
     !(b.quietUntil > s.t) &&
     !(b.noise?.until > s.t) &&
@@ -3381,6 +3432,7 @@ export function step(s, inputs, dt) {
       );
     const full =
       hot.get(zone) ||
+      b.probe ||
       (b.duty && leaders.get(b.escort)?.protection?.phase !== "hold") ||
       b.trip ||
       b.tiny ||

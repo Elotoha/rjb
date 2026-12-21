@@ -1,4 +1,28 @@
 {
+  "listen": [
+    "Chut... T'as entendu ?",
+    "Bouge pas. Écoute.",
+    "Attends... Là."
+  ],
+  "answer": [
+    "Oui... Je reste ici.",
+    "Passe devant. Je te couvre.",
+    "Je surveille tes arrières."
+  ],
+  "alone": [
+    "Y a quelqu'un ?",
+    "C'était là...",
+    "Je rêve ou quoi ?"
+  ],
+  "missing": [
+    "C'est ici qu'on l'a retrouvé.",
+    "Il était de garde ici...",
+    "Ça me plaît pas, cet endroit."
+  ],
+  "again": [
+    "Encore... Tu l'entends ?",
+    "C'est pas normal, ça."
+  ],
   "down": [
     "À terre, monsieur !",
     "Couchez-vous ! Vite !",
