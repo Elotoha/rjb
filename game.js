@@ -1116,19 +1116,22 @@ function stick(id, control) {
       "translate(" + control.x * r + "px," + control.y * r + "px)";
   }
   el.onpointerdown = (e) => {
-    if (pointer !== null) return;
+    if (pointer !== null && el.hasPointerCapture(pointer)) return;
+    if (!window.playing || !bag.hidden) return;
+    el.setPointerCapture(e.pointerId);
     pointer = e.pointerId;
     downAt = e.timeStamp;
     control.run = downAt - tapAt < 330;
     tapAt = -1000;
     moved = false;
     origin = { x: e.clientX, y: e.clientY };
-    el.setPointerCapture(pointer);
+
     drag(e);
   };
   el.onpointerup = (e) => {
     if (pointer === e.pointerId && !moved && e.timeStamp - downAt < 230)
       tapAt = e.timeStamp;
+    if (pointer === e.pointerId) el.reset();
   };
   el.onpointermove = drag;
   el.reset = () => {
@@ -1137,7 +1140,7 @@ function stick(id, control) {
     control.x = control.y = 0;
     knob.style.transform = "";
   };
-  el.onlostpointercapture = (e) => {
+  el.onpointercancel = el.onlostpointercapture = (e) => {
     if (pointer === e.pointerId) el.reset();
   };
 }
@@ -1148,7 +1151,12 @@ let finger,
   damageTime = 0;
 $("hud").onpointerdown = (e) => {
   if (e.clientX < innerWidth * 0.5 || e.target.closest("button")) return;
-  if (finger || !window.playing) return;
+  if (
+    !window.playing ||
+    !bag.hidden ||
+    (finger && pad.hasPointerCapture(finger.pointerId))
+  )
+    return;
   pad.setPointerCapture(e.pointerId);
   finger = e;
   pad.classList.add("active");
@@ -1180,9 +1188,12 @@ pad.reset = () => {
   finger = null;
   pad.classList.remove("active");
 };
-pad.onlostpointercapture = (e) => {
-  if (finger?.pointerId === e.pointerId) pad.reset();
-};
+pad.onpointerup =
+  pad.onpointercancel =
+  pad.onlostpointercapture =
+    (e) => {
+      if (finger?.pointerId === e.pointerId) pad.reset();
+    };
 const firing = new Set(),
   fireButtons = [$("fire"), $("fireLeft")];
 for (const button of fireButtons) {
@@ -1206,8 +1217,11 @@ function releaseTriggers() {
   for (const button of fireButtons) button.classList.remove("pressed");
 }
 window.addEventListener("blur", () => {
+  $("move").reset();
+  pad.reset();
   releaseTriggers();
-  keys.KeyE = 0;
+  for (const k in keys) keys[k] = 0;
+  trigger = false;
 });
 function crouch(value) {
   if (window.playing && low !== value) sound.stance();
@@ -3107,7 +3121,7 @@ let state,
   key = "",
   lastSend = 0;
 let figures = new Map(),
-  loot = [],
+  loot = new Map(),
   decals = [],
   explosions = [],
   weapon = 1;
@@ -3488,14 +3502,14 @@ function load(n, remote) {
     fx.life = 0;
     fx.root.removeFromParent();
   }
-  for (const item of loot) if (item) retireItem(item);
+  for (const item of loot.values()) retireItem(item);
   for (const e of explosions) e.light.removeFromParent();
   for (const n of figures.values()) retire(n);
   figures.clear();
   nearby.clear();
   previousFloor = fade = progress = 0;
   previousStairs = false;
-  loot = [];
+  loot.clear();
   for (const mesh of decals) {
     mesh.removeFromParent();
     mesh.dispose();
@@ -3712,7 +3726,9 @@ function traceBeam(e, me) {
   fx.root.children[1].material.color.setHex(color);
 }
 function effects() {
-  for (const e of state.events) {
+  const events = state.events;
+  state.events = [];
+  for (const e of events) {
     const me = e.id === myId;
     if (e.kind === "impact" || e.kind === "boom") {
       if (!socket) marks.push(e);
@@ -3832,7 +3848,6 @@ function effects() {
         sound.horror(e.kind, e);
     }
   }
-  state.events = [];
 }
 function retire(n) {
   n.rig.dispose();
@@ -4127,18 +4142,21 @@ function retireItem(item) {
   item.removeFromParent();
 }
 function drawItems() {
-  for (const obj of loot) if (obj) obj.visible = false;
-  state.items.forEach((v, i) => {
+  // A pickup splices the shared array. Keep other meshes attached to
+  // their item IDs, even when dozens of weapons lie in the same room.
+  for (const obj of loot.values()) obj.visible = false;
+  state.items.forEach((v) => {
     if (
       (v.f !== self().f && !(self().trip?.stairs && v.f <= 1)) ||
       Math.hypot(v.x - pos.x, v.z - pos.z) > 20
     )
       return;
     const k = v.gun?.k ?? v.kind;
-    let obj = loot[i];
+    let obj = loot.get(v.uid);
     if (!obj || obj.key !== k) {
       if (obj) retireItem(obj);
-      obj = loot[i] = group(deck(v.f));
+      obj = group(deck(v.f));
+      loot.set(v.uid, obj);
       obj.key = k;
       if (k === "armor" || k === "pack") {
         part(
@@ -4278,6 +4296,11 @@ function drawItems() {
       obj.position.y = 0.08 + 0.07 * Math.sin(seconds * 2.7);
     }
   });
+  for (const [id, obj] of loot) {
+    if (obj.visible) continue;
+    retireItem(obj);
+    loot.delete(id);
+  }
 }
 function renderState(dt) {
   const p = self(),
@@ -4948,6 +4971,8 @@ panel("intro");
 let previous = performance.now(),
   carry = 0;
 function frame(now) {
+  // A transient audio or rendering exception must not stop all future input.
+  requestAnimationFrame(frame);
   // Keep the cadence on 90/120 Hz displays without penalising skipped
   // refreshes or trying to catch up after the app was in the background.
   const interval = document.hidden
@@ -4957,7 +4982,6 @@ function frame(now) {
       : 1000 / (prefs.eco ? 30 : 60);
   const spent = now - previous;
   if (spent > 0 && spent + carry < interval - 0.6) {
-    requestAnimationFrame(frame);
     return;
   }
   carry =
@@ -5079,7 +5103,7 @@ function frame(now) {
         n.lamp,
       );
     }
-    for (const item of loot) if (item) culling.object(item, 0.8, 1.3);
+    for (const item of loot.values()) culling.object(item, 0.8, 1.3);
     darkness(
       player.f ? underground : scene,
       state,
@@ -5088,13 +5112,15 @@ function frame(now) {
       dread.lit && mode !== "intro",
     );
   }
-  renderer.render(
-    self().trip?.stairs ? stairs : self().f ? underground : scene,
-    camera,
-  );
-  culling.end();
+  try {
+    renderer.render(
+      self().trip?.stairs ? stairs : self().f ? underground : scene,
+      camera,
+    );
+  } finally {
+    culling.end();
+  }
   renderer.autoClear = false;
   drawHand();
-  requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
