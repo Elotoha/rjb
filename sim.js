@@ -1,3 +1,4 @@
+import dialogue from "./sound/dialogue.json";
 import {
   towers,
   towerZ,
@@ -1339,6 +1340,153 @@ function landCasings(s) {
 }
 // Discovery is persistent. Only a witness with a clear view can start a
 // local radio call. Nobody learns the attacker's ID or current position.
+// Speech is emitted by the simulation. Clients hear the same words, from
+// the actor who actually witnessed the event, subject to local acoustics.
+function say(s, b, topic) {
+  if (!b.hp || !b.weapon || b.trip || !topic) return;
+  const urgent = ["hit", "fear", "body", "vip", "split"].includes(topic);
+  if (!urgent && b.speakAt > s.t) return;
+  const recent = (s.calls ??= []);
+  if (
+    recent.some((c) => dist(c, b) < 16 && s.t - c.time < (urgent ? 1.2 : 2.55))
+  )
+    return;
+  const count = dialogue[topic].length;
+  let take = Math.floor(Math.random() * count);
+  if (b.lastLine === topic + take) take = (take + 1) % count;
+  b.lastLine = topic + take;
+  b.speakAt = s.t + 5.2;
+  b.quietUntil = s.t + 17;
+  delete b.song;
+  recent.push({ time: s.t, x: b.x, z: b.z, f: b.f });
+  emit(s, "speech", b);
+  const event = s.events[s.events.length - 1];
+  event.line = b.lastLine;
+  event.link = [
+    "split",
+    "door",
+    "search",
+    "body",
+    "vip",
+    "contact",
+    "lost",
+    "shot",
+    "dog",
+  ].includes(topic);
+}
+
+// Pick a spot beside a jamb, on the guard's side. Never cross a closed
+// door to reach it, or use the hidden player's location to choose a door.
+function coverDoor(s, g, body) {
+  if (g.f) return;
+  const doors = hamlets[s.level].leaves
+    .filter((d) => dist(d, body) < 8 && dist(d, g) < 10)
+    .sort((a, b) => dist(a, g) - dist(b, g));
+  for (const d of doors) {
+    const side = ((d.vertical ? g.x - d.x : g.z - d.z) >= 0 ? 1 : -1) * 0.86;
+    for (const sign of [-1, 1]) {
+      const flank = sign * (d.width / 2 + 0.38);
+      const x = d.x + (d.vertical ? side : flank),
+        z = d.z + (d.vertical ? flank : side);
+      if (ray(s, g, x - g.x, z - g.z, 1, 0.33) >= 1)
+        return { x, z, faceX: d.x, faceZ: d.z, door: true };
+    }
+  }
+}
+
+function sweepSpot(s, g, point, offset) {
+  // Probe short sectors from the evidence. Keep searchers off the same tile.
+  let best = 0,
+    goal;
+  for (let i = 0; i < 8; i++) {
+    const a = offset + (i * PI) / 4,
+      dx = sin(a),
+      dz = -cos(a);
+    const reach = ray(s, point, dx, dz, 4.6, 0.34) - 0.18;
+    const score = reach * (1 - 0.07 * i);
+    if (reach > 1 && score > best) {
+      best = score;
+      goal = {
+        x: point.x + dx * reach,
+        z: point.z + dz * reach,
+        faceX: point.x + dx * (reach + 1),
+        faceZ: point.z + dz * (reach + 1),
+      };
+    }
+  }
+  return goal || { x: point.x, z: point.z, faceX: g.x, faceZ: g.z };
+}
+function organize(s, guards, witness, body) {
+  const nearby = guards
+    .filter(
+      (g) =>
+        g !== witness &&
+        !g.alert &&
+        !g.watch &&
+        !g.panic &&
+        !g.fear &&
+        dist(g, witness) < 13 &&
+        !(g.plan?.until > s.t),
+    )
+    .sort((a, b) => dist(a, body) - dist(b, body));
+  const team = nearby.filter((g) => g.type !== "tower").slice(0, 2);
+  say(s, witness, body.type === "vip" ? "vip" : team.length ? "split" : "body");
+  const point = { x: body.x, z: body.z, f: body.f };
+  let cover;
+  for (const g of [witness, ...nearby]) {
+    investigate(s, g, "body", point, "body");
+    delete g.song;
+    g.quietUntil = s.t + 28;
+    if (g.type === "tower" || g.noise?.reason !== "body") continue;
+    const i = team.indexOf(g);
+    if (g !== witness && i < 0) continue;
+    const goal = i >= 0 && !cover ? coverDoor(s, g, body) : null;
+    if (goal) cover = true;
+    const offset =
+      atan2(body.x - witness.x, witness.z - body.z) + (i + 1) * 2.1;
+    g.plan = {
+      ...(goal || sweepSpot(s, g, point, offset)),
+      until: s.t + (goal ? 18 : 13),
+      begin: s.t + (i < 0 ? 2.3 : 1.05),
+      reply: i === 0 ? s.t + 3 : null,
+    };
+  }
+}
+function guardPlan(s, b, dt) {
+  const plan = b.plan;
+  if (!plan) return false;
+  if (
+    s.t >= plan.until ||
+    b.alert ||
+    b.watch ||
+    b.panic ||
+    b.fear ||
+    (b.noise?.until > s.t && !["body", "sweep"].includes(b.noise.reason))
+  ) {
+    delete b.plan;
+    if (b.noise?.reason === "sweep") b.noise = null;
+    return false;
+  }
+  if (s.t < plan.begin) return false;
+  if (plan.reply && s.t >= plan.reply) {
+    say(s, b, plan.door ? "door" : "search");
+    plan.reply = null;
+  }
+  if (hypot(plan.x - b.x, plan.z - b.z) < 0.32) {
+    b.noise = null;
+    const a =
+      atan2(plan.faceX - b.x, b.z - plan.faceZ) +
+      (plan.door ? 0.13 : 1.45) * sin(s.t * 1.35);
+    turn(b, b.x + sin(a), b.z - cos(a), dt);
+    return true;
+  }
+  if (b.noise?.reason !== "sweep") {
+    b.via = null;
+    b.noise = { reason: "sweep", x: plan.x, z: plan.z, until: plan.until };
+  }
+  return false;
+}
+
 function reportBodies(s) {
   if (s.nextScan > s.t) return;
   s.nextScan = s.t + 0.25;
@@ -1355,6 +1503,8 @@ function reportBodies(s) {
       (g) =>
         !g.alert &&
         !g.watch &&
+        !g.fear &&
+        !g.panic &&
         dist(g, body) < 8 &&
         cos(atan2(body.x - g.x, g.z - body.z) - g.a) > cos(sightAngle(g)) &&
         unobstructed(s, g, point),
@@ -1362,11 +1512,7 @@ function reportBodies(s) {
     if (!witness) continue;
     body.reported = true;
     emit(s, "report", witness);
-    for (const g of guards) {
-      if (g.alert || g.watch || dist(g, witness) > 13) continue;
-      investigate(s, g, "body", point, "body");
-      delete g.song;
-    }
+    organize(s, guards, witness, body);
   }
 }
 function use(s, p, key) {
@@ -1584,6 +1730,7 @@ function damage(s, p, n, by, silent = false, zone) {
   }
   p.hp = max(0, Math.round((p.hp - n) * 100) / 100);
   if (p.hp && p.weapon && by.inventory) {
+    if (!p.fear) say(s, p, "hit");
     p.panic = { x: by.x, z: by.z, until: s.t + 3, left: 3 };
     p.low = true;
     p.alert = true;
@@ -1611,6 +1758,15 @@ function damage(s, p, n, by, silent = false, zone) {
     p.trip = null;
   }
   if (!silent) emit(s, "fall", p);
+  if (p.inventory) delete p.track;
+  if (p.weapon || p.type === "vip") {
+    for (const g of s.bots)
+      if (g.weapon && dist(g, p) < 14) {
+        // No free detection on a silent kill. Suppress idle tunes only.
+        delete g.song;
+        g.quietUntil = s.t + 25;
+      }
+  }
   if (p.weapon) {
     const drop = (item, dx, dz) => {
       const clear = ray(s, p, dx, dz, 1, 0.12) >= 1;
@@ -2256,10 +2412,202 @@ function attackProfile(b, difficulty, distance) {
   return { interval: 0.83, accuracy: max(0.17, 0.5 - distance * 0.027) };
 }
 
+// Short, timestamped ground tracks. A dog can only acquire a trail after
+// sensing that player. It advances point by point, never through a wall.
+function leaveTrack(s, p) {
+  if (!p.hp || p.trip) {
+    delete p.track;
+    return;
+  }
+  if (p.f) {
+    delete p.track;
+    return;
+  }
+  const track = (p.track ??= []);
+  while (track.length && s.t - track[0].t > 7) track.shift();
+  const last = track[track.length - 1];
+  if (!last || dist(p, last) > 0.55)
+    track.push({ x: p.x, z: p.z, f: p.f, t: s.t });
+}
+function followTrack(s, b) {
+  if (!b.scent) return;
+  const p = s.players[b.scent.id];
+  if (!p?.hp || p.trip || p.f !== b.f || b.scent.until <= s.t) {
+    delete b.scent;
+    if (b.noise?.reason === "scent") b.noise = null;
+    return;
+  }
+  for (const point of p.track || []) {
+    if (point.t < b.scent.t) continue;
+    const d = dist(point, b);
+    if (d < 0.48) {
+      b.scent.t = point.t + 0.0001;
+      continue;
+    }
+    if (d > 5 || ray(s, b, point.x - b.x, point.z - b.z, 1, 0.28) < 1) break;
+    b.noise = {
+      source: p.id,
+      x: point.x,
+      z: point.z,
+      reason: "scent",
+      until: s.t + 0.55,
+    };
+    return;
+  }
+}
+
+// Score several unobstructed escape directions instead of running straight
+// backwards into the nearest wall.
+function retreat(s, b, danger, hide) {
+  const away = atan2(b.x - danger.x, danger.z - b.z);
+  let best = -Infinity,
+    goal;
+  for (let i = 0; i < 16; i++) {
+    const a = away + (i * PI) / 8,
+      dx = sin(a),
+      dz = -cos(a);
+    const reach = ray(s, b, dx, dz, 6, radius(b) + 0.03) - 0.18;
+    if (reach < 0.7) continue;
+    const x = b.x + dx * reach,
+      z = b.z + dz * reach;
+    const behind = hide && ray(s, danger, x - danger.x, z - danger.z, 1) < 1;
+    const score =
+      hypot(x - danger.x, z - danger.z) + reach * 0.3 + (behind ? 9 : 0);
+    if (score > best) {
+      best = score;
+      goal = { x, z };
+    }
+  }
+  return goal;
+}
+function fearResponse(s, b, opposition, dt) {
+  if (!b.f || !b.weapon) return false;
+  if (!b.fear && !(b.braveUntil > s.t)) {
+    const snake = opposition?.find(
+      (o) =>
+        o.hp &&
+        o.type === 3 &&
+        !o.trip &&
+        !o.tiny &&
+        dist(b, o) < 7 &&
+        (dist(b, o) < 1.9 || cos(atan2(o.x - b.x, b.z - o.z) - b.a) > 0.6) &&
+        ray(s, b, o.x - b.x, o.z - b.z, 1) >= 1,
+    );
+    if (
+      !snake ||
+      s.bots.some(
+        (g) =>
+          g !== b &&
+          g.hp &&
+          g.weapon &&
+          !g.trip &&
+          dist(g, b) < 8 &&
+          ray(s, b, g.x - b.x, g.z - b.z, 1) >= 1,
+      )
+    )
+      return false;
+    delete b.plan;
+    b.fleeing = true;
+    b.fear = { x: snake.x, z: snake.z, f: b.f, until: s.t + 3.4 };
+    b.braveUntil = s.t + 17;
+    b.noise = b.via = b.panic = null;
+    b.aimingAt = b.watch = b.cue = undefined;
+    b.attention = {};
+    b.low = b.alert = false;
+    say(s, b, "fear");
+  }
+  const fear = b.fear;
+  if (!fear) return false;
+  if (s.t >= fear.until) {
+    b.fleeing = false;
+    delete b.fear;
+    return false;
+  }
+  if (
+    !fear.goal ||
+    hypot(b.x - fear.goal.x, b.z - fear.goal.z) < 0.4 ||
+    fear.choose < s.t
+  ) {
+    fear.goal = retreat(s, b, fear, false);
+    fear.choose = s.t + 0.85;
+  }
+  if (fear.goal) {
+    const dx = fear.goal.x - b.x,
+      dz = fear.goal.z - b.z;
+    turn(b, fear.goal.x, fear.goal.z, dt * 2);
+    const scale = min(1, (dt * 3.9 * sizeOf(b)) / max(0.01, hypot(dx, dz)));
+    move(s, b, dx * scale, dz * scale);
+  }
+  return true;
+}
+
+// A predator losing sight of a player can break contact, wait in cover
+// and later revisit the last sighting. It never follows a player across floors.
+function stalk(s, b, seen) {
+  if (b.type !== 2 && b.type !== 3) return false;
+  if (seen) {
+    delete b.lair;
+    return false;
+  }
+  if (!b.lair && b.alert && !(b.stalkAt > s.t)) {
+    const p = s.players[b.aimingAt];
+    if (p?.hp && p.f === b.f && !p.trip && b.noise && !b.noise.reason) {
+      const site = { x: b.noise.x, z: b.noise.z, f: b.f };
+      const cover = retreat(s, b, site, true);
+      if (cover) {
+        b.lair = {
+          ...cover,
+          site,
+          id: p.id,
+          until: s.t + 75 + Math.random() * 45,
+          reachBy: s.t + 5,
+        };
+        b.stalkAt = s.t + 175;
+        b.via = b.noise = b.roam = null;
+      }
+    }
+  }
+  const lair = b.lair;
+  if (!lair) return false;
+  const p = s.players[lair.id];
+  if (!p?.hp || p.f !== b.f || (b.noise && b.noise.reason !== "hide")) {
+    delete b.lair;
+    if (b.noise?.reason === "hide") b.noise = null;
+    return false;
+  }
+  if (s.t >= lair.until) {
+    delete b.lair;
+    b.noise = { ...lair.site, source: p.id, until: s.t + 10, reason: "return" };
+    b.via = null;
+    emit(s, "roar", b, b.type);
+    return false;
+  }
+  if (s.t < lair.reachBy && hypot(b.x - lair.x, b.z - lair.z) > 0.3) {
+    b.noise = {
+      x: lair.x,
+      z: lair.z,
+      source: p.id,
+      until: lair.reachBy,
+      reason: "hide",
+    };
+    return false;
+  }
+  b.noise = null;
+  b.chasing = false;
+  b.resting = true;
+  b.a = atan2(lair.site.x - b.x, b.z - lair.site.z) + 0.23 * sin(s.t * 0.7);
+  return true;
+}
+
 function brain(s, b, dt, players, opposition, leader) {
   if (!b.hp) return;
   if (b.trip) return transit(s, b, dt);
-  if (!b.f && (b.weapon || b.fleeing)) {
+  if (fearResponse(s, b, opposition, dt)) return;
+  if (
+    !b.f &&
+    (b.weapon || b.fleeing) &&
+    !(b.plan?.door && b.plan.until > s.t)
+  ) {
     hamlets[s.level].leaves.forEach((d, i) => {
       if (s.doors[i] || dist(d, b) > 1.24) return;
       const dx = d.x - b.x,
@@ -2304,7 +2652,48 @@ function brain(s, b, dt, players, opposition, leader) {
     )
     .sort((a, c) => dist(a, b) - dist(c, b))[0];
   const seen = target && b.type !== "vip";
+  const previousTarget = b.aimingAt;
+  const waiting = monster && stalk(s, b, seen);
   b.aimingAt = seen ? target.id : undefined;
+  if (waiting) {
+    b.alert = false;
+    return;
+  }
+  if (b.weapon) {
+    if (seen) {
+      delete b.plan;
+      b.quietUntil = s.t + 20;
+      if (!b.alert)
+        say(
+          s,
+          b,
+          target.inventory
+            ? Math.random() < 0.5
+              ? "contact"
+              : "attack"
+            : "monster",
+        );
+    } else if (previousTarget && s.players[previousTarget]?.hp && !b.watch) {
+      say(s, b, "lost");
+    } else if (!b.watch && b.cue && b.noise?.spoken !== true) {
+      b.noise.spoken = true;
+      const topic = {
+        shot: "shot",
+        step: "noise",
+        lure: "noise",
+        light: "light",
+        bark: "dog",
+      }[b.cue];
+      if (
+        topic &&
+        (b.cue !== "shot" || b.noise.source in s.players) &&
+        (b.cue !== "bark" ||
+          s.bots.some((d) => d.id === b.noise.source && d.handler === b.id))
+      ) {
+        say(s, b, topic);
+      }
+    }
+  }
   if (seen) {
     if (b.type === 1) {
       if (b.warnedId !== target.id || s.t > b.lastSeen + 3) {
@@ -2315,12 +2704,16 @@ function brain(s, b, dt, players, opposition, leader) {
         emit(s, "warning", b, 1);
       }
       b.lastSeen = s.t;
-      if (target.inventory) bark(s, b);
+      if (target.inventory) {
+        if (b.handler)
+          b.scent = { id: target.id, t: s.t - 0.45, until: s.t + 7 };
+        bark(s, b);
+      }
       if (!target.inventory && s.t >= b.nextBark) {
         emit(s, "charge", b, 1);
         b.nextBark = s.t + 2.6;
       }
-    } else if (!b.alert) emit(s, monster ? "charge" : "alert", b, b.type);
+    } else if (monster && !b.alert) emit(s, "charge", b, b.type);
 
     b.noise = { source: target.id, x: target.x, z: target.z, until: s.t + 3 };
     if (b.weapon && !b.weapon.n && b.clips && b.cd <= 0) {
@@ -2376,7 +2769,13 @@ function brain(s, b, dt, players, opposition, leader) {
     }
   }
   b.alert = !!seen;
-  if (monster && !seen && s.t > (b.cry ?? (s.bots.indexOf(b) % 7) * 1.6 + 1)) {
+  if (b.weapon && !seen && guardPlan(s, b, dt)) return;
+  if (
+    monster &&
+    !seen &&
+    !b.lair &&
+    s.t > (b.cry ?? (s.bots.indexOf(b) % 7) * 1.6 + 1)
+  ) {
     b.cry = s.t + 8 + (s.bots.indexOf(b) % 4) * 2;
     emit(s, "roar", b, b.type);
   }
@@ -2426,8 +2825,11 @@ function brain(s, b, dt, players, opposition, leader) {
     );
     if (heard) {
       b.noise = { source: heard.id, x: heard.x, z: heard.z, until: s.t + 2 };
-      if (b.handler) bark(s, b);
-    }
+      if (b.handler) {
+        b.scent = { id: heard.id, t: s.t - 0.45, until: s.t + 7 };
+        bark(s, b);
+      }
+    } else if (b.handler) followTrack(s, b);
   }
   if (
     monster &&
@@ -2604,6 +3006,9 @@ function patrolTunes(s, players) {
     !b.tiny &&
     !b.alert &&
     !b.cue &&
+    !b.plan &&
+    !b.fear &&
+    !(b.quietUntil > s.t) &&
     !(b.noise?.until > s.t) &&
     !Object.keys(b.attention || {}).length &&
     !guards.some((g) => g !== b && dist(g, b) < (g.alert ? 12 : 6));
@@ -2838,6 +3243,8 @@ export function step(s, inputs, dt) {
       );
       if (killer) damage(s, b, 100, killer);
     }
+  if (s.calls?.length) s.calls = s.calls.filter((c) => s.t - c.time < 2.6);
+  for (const p of players) leaveTrack(s, p);
   landCasings(s);
   reportBodies(s);
   for (const p of players) p.lightSpot = lightSpot(s, p);
@@ -2878,6 +3285,8 @@ export function step(s, inputs, dt) {
       b.trip ||
       b.tiny ||
       b.panic ||
+      b.fear ||
+      b.plan ||
       b.alert ||
       b.noise?.until > s.t;
     if (!full && s.t < (b.nextThink ?? (index % 10) * 0.04)) continue;

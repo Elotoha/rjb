@@ -2,7 +2,17 @@
 
 Jeu d’infiltration 3D jouable hors ligne en français pour Android 8 ou plus récent. Utiliser une version à jour d’Android System WebView avec WebGL accéléré.
 
-[Télécharger Veille 4.3 pour Android](https://github.com/Elotoha/rjb/raw/main/downloads/Veille-4.3.apk)
+[Télécharger Veille 4.4 pour Android](https://github.com/Elotoha/rjb/raw/main/downloads/Veille-4.4.apk)
+
+## Patrouilles et traques en 4.4
+
+Un garde qui découvre un corps peut appeler deux collègues. L’un inspecte le secteur pendant qu’un autre cherche à couvrir une entrée depuis le côté du chambranle. Si une porte est fermée, il peut attendre que vous l’ouvriez. Une nouvelle menace peut interrompre cette recherche. Les gardes ne reçoivent pas les coordonnées du joueur.
+
+Les répliques françaises dépendent de ce que chaque garde voit ou entend. Les ordres et les comptes rendus portent jusqu’à 23 m au même étage, avec un filtre radio au-delà de 9 m. Les cris et les réactions personnelles restent audibles à proximité. Un garde éliminé cesse de parler. La découverte d’un corps interrompt les airs de patrouille et ne déclenche plus de message rassurant. Le volume se règle dans **Son → Voix**.
+
+- Les chiens de patrouille suivent les traces récentes pendant sept secondes au maximum après le dernier contact. Une porte fermée interrompt la piste. Courir peut à nouveau attirer leur attention.
+- Après avoir perdu le contact visuel, un loup-garou ou un serpent peut se mettre à couvert et revenir 75 à 120 secondes plus tard au dernier emplacement connu. Il se déplace dans le décor et peut réagir à un nouveau bruit.
+- Un garde isolé qui voit un serpent de taille normale de près peut prendre la fuite, même en plein combat. Un camarade visible à moins de huit mètres l’aide à tenir sa position.
 
 ## Fragments et radar à main en 4.2
 
@@ -61,7 +71,7 @@ Le niveau de détail des personnages varie avec leur distance. Un mur ou une por
 
 Visez une zone dégagée puis touchez **LEURRE** (V au clavier). Une douille rebondit jusqu’à neuf mètres devant vous. Visez le sol pour la lancer plus près. Elle ne coûte aucune munition et se recharge en douze secondes. Les gardes disponibles à dix mètres du bruit peuvent enquêter. Une paroi réduit cette portée à 3,5 mètres. Les sentinelles des tours restent à leur poste.
 
-Une patrouille qui aperçoit un garde ou une cible à terre le signale une seule fois aux gardes du même étage à treize mètres ou moins. Ils examinent le lieu de la découverte. Le témoin doit avoir une vue dégagée à moins de huit mètres. Un signal radio accompagne la découverte.
+Une patrouille qui aperçoit un garde ou une cible à terre le signale une seule fois aux gardes du même étage à treize mètres ou moins. Le témoin doit avoir une vue dégagée à moins de huit mètres.
 
 Un arc près du viseur indique la direction du regard le plus menaçant. Les battements du cœur accélèrent avec le soupçon. En solo et en coopération, le bilan indique vos repérages et éliminations au couteau ainsi que le nombre de corps signalés pour le groupe.
 
@@ -134,7 +144,7 @@ Sur les marches, vous pouvez tirer vers les deux paliers, changer d’arme et re
 
 ## Mises à jour
 
-Installer la version 4.3 manuellement depuis la version 1.2 ou antérieure pour activer la vérification. À chaque ouverture, Veille consulte le numéro publié sur GitHub. Si une version plus récente est détectée, **Mettre à jour** ouvre le téléchargement dans le navigateur. Ouvrir ensuite l’APK téléchargé et confirmer la mise à jour dans Android. **Plus tard** ferme le jeu et la demande revient au prochain lancement.
+Installer la version 4.4 manuellement depuis la version 1.2 ou antérieure pour activer la vérification. À chaque ouverture, Veille consulte le numéro publié sur GitHub. Si une version plus récente est détectée, **Mettre à jour** ouvre le téléchargement dans le navigateur. Ouvrir ensuite l’APK téléchargé et confirmer la mise à jour dans Android. **Plus tard** ferme le jeu et la demande revient au prochain lancement.
 
 Sans réseau, le jeu démarre après un délai maximal de 4,5 secondes si aucune mise à jour obligatoire n’a déjà été détectée. Une version requise connue reste obligatoire même hors ligne.
 
@@ -209,7 +219,7 @@ La Villa des Pins est sous la pluie, le Domaine du Lac est plus lumineux et la R
 
 Les deux MP3, les illustrations vectorielles et les banques de bruitages sont embarqués. Les crédits et les informations sur les voix de synthèse figurent dans [les crédits sonores](sound/CREDITS.txt).
 
-## Construire la version 4.3
+## Construire la version 4.4
 
 Installer Java 21, Node.js avec npm, zip, les outils Android Build Tools 35.0.0 et la plateforme Android 35. Placer le compilateur Eclipse ECJ 3.38.0 sous `$SDK/ecj.jar`. Exécuter depuis la racine du dépôt en adaptant les chemins.
 

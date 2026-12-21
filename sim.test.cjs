@@ -586,7 +586,8 @@ for (const type of ["guard", 0, 1, 2, 3]) {
   Object.assign(p, { x: 6, z: -90, f: 5 });
   const g = s.bots.find((b) => b.f === 5 && b.type === "elite");
   const snake = s.bots.find((b) => b.f === 5 && b.type === 3);
-  Object.assign(g, { x: 0, z: -95, a: 0 });
+  // A veteran who has already recovered stands their ground.
+  Object.assign(g, { x: 0, z: -95, a: 0, braveUntil: 17 });
   Object.assign(snake, { x: 0, z: -96, a: Math.PI });
   s.bots = [g, snake];
   wait(s, 1);
@@ -1466,3 +1467,121 @@ for (const level of [0, 1, 2]) {
   assert.equal(relative(origin, origin, 0).vertical, 0);
 }
 console.log("Escortes, aboiements, fragments et radar OK");
+// A witness coordinates the search. The partner watches a doorway, then
+// returns to patrol. A second team does not learn where the player is.
+{
+  const { s, p, b } = patrol31();
+  Object.assign(p, { x: 7, z: -17 });
+  Object.assign(b, { x: 0, z: -0.6, a: Math.PI });
+  const body = { id: "casualty", x: 0, z: 1.75, hp: 0, type: "guard", f: 0 };
+  const mate = { ...b, x: 3, z: -2, id: "mate", a: 0 };
+  s.bots.push(mate, body);
+  s.doors[0] = 1;
+  wait(s, 1);
+  assert(mate.plan.door && !b.plan.door);
+  wait(s, 105);
+  const lines = s.events.filter((e) => e.kind === "speech");
+  assert.equal(lines.length, 2);
+  assert(lines[0].line.startsWith("split") && lines[0].id === b.id);
+  assert(lines[1].line.startsWith("door") && lines[1].id === mate.id);
+  assert(b.z > 2 && mate.z < 1);
+  const x = mate.x,
+    z = mate.z;
+  s.doors[0] = 0;
+  wait(s, 100);
+  assert.equal(mate.x, x);
+  assert.equal(mate.z, z);
+  assert(!s.doors[0] && !mate.song);
+  wait(s, 260);
+  assert(!mate.plan);
+}
+{
+  const { s, p, b } = patrol31();
+  Object.assign(p, { x: 7, z: -17 });
+  Object.assign(b, { x: 0, z: -0.6, a: Math.PI });
+  const mate = { ...b, x: 3, z: -2, id: "mate", a: 0 };
+  s.bots.push(mate, { id: "body", x: 0, z: 1.75, hp: 0, type: "vip", f: 0 });
+  s.doors[0] = 1;
+  wait(s, 1);
+  mate.hp = 0;
+  wait(s, 120);
+  const lines = s.events.filter((e) => e.kind === "speech");
+  assert(lines[0].line.startsWith("vip"));
+  assert(!lines.some((e) => e.id === mate.id));
+}
+// Only a visible, full-sized serpent can rout an isolated guard.
+for (const situation of ["alone", "pair", "wall", "tiny"]) {
+  const s = world(0, "solo"),
+    p = join(s, "a"),
+    g = s.bots.find((b) => b.f === 5 && b.type === "elite"),
+    snake = s.bots.find((b) => b.f === 5 && b.type === 3);
+  s.bots = [g, snake];
+  Object.assign(p, { x: 6, z: -90, f: 5 });
+  const x = situation === "wall" ? 0 : 1.65;
+  Object.assign(g, { x, z: -96, a: Math.PI, alert: true, aimingAt: "a" });
+  Object.assign(snake, { x, z: -93.7, a: 0 });
+  if (situation === "tiny") snake.tiny = 8;
+  if (situation === "pair") s.bots.push({ ...g, x: 0.55, id: "ally" });
+  wait(s, 3);
+  assert.equal(!!g.fear, situation === "alone");
+  if (g.fear) {
+    assert(!g.aimingAt && !g.alert && g.fleeing);
+    assert(Math.hypot(g.x - x, g.z + 96) > 0.3);
+    assert(!s.events.some((e) => e.kind === "shot" && e.id === g.id));
+    assert(
+      s.events.some((e) => e.kind === "speech" && e.line.startsWith("fear")),
+    );
+  }
+}
+// After losing sight, a predator waits under cover then checks the old
+// sighting, not the current coordinates of the player.
+{
+  const s = world(0, "solo"),
+    p = join(s, "a"),
+    b = s.bots.find((b) => b.type === 2);
+  s.bots = [b];
+  Object.assign(b, { x: 0, z: -10, f: 1, a: Math.PI });
+  Object.assign(p, { x: 0, z: -9, f: 1 });
+  wait(s, 1);
+  p.x = 6;
+  p.z = -16;
+  wait(s, 156);
+  assert(b.lair && b.resting);
+  assert(b.lair.until > 75 && b.lair.until < 121);
+  s.t = b.lair.until;
+  wait(s, 1);
+  assert.equal(b.noise.reason, "return");
+  assert.equal(b.noise.x, 0);
+  assert.equal(b.noise.z, -9);
+}
+// A dog follows a short track without having a direct view of the player.
+{
+  const s = world(0, "solo"),
+    p = join(s, "a"),
+    dog = s.bots.find((b) => b.handler);
+  s.bots = [dog];
+  Object.assign(dog, { x: 0, z: 2.4, a: 0 });
+  Object.assign(p, { x: 0, z: 1.75 });
+  wait(s, 1);
+  assert(dog.scent);
+  Object.assign(p, { x: 0, z: 1.3 });
+  wait(s, 1);
+  p.z = -0.4;
+  wait(s, 3);
+  assert(!dog.alert);
+  assert(dog.noise.z > 1 && dog.noise.reason === "scent");
+  wait(s, 180);
+  assert(!dog.scent);
+  assert(dog.z > 1 && !s.doors[0]);
+}
+{
+  const cues = require("./sound/squad.json"),
+    lines = require("./sound/dialogue.json");
+  for (const [key, options] of Object.entries(lines)) {
+    for (const [i, line] of options.entries()) {
+      assert(!/calme|rien à signaler/i.test(line));
+      for (const v of ["tom", "siwis"]) assert(cues[v + key + i][1] > 0.2);
+    }
+  }
+}
+console.log("Recherches, dialogues, panique, traque et embuscades OK");

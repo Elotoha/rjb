@@ -1,3 +1,6 @@
+import squadBytes from "./squad.ogg";
+import lines from "./squad.json";
+let squad, speaker;
 import abbeyBytes from "./abbey.ogg";
 import abbeyCues from "./abbey.json";
 let abbey;
@@ -92,7 +95,6 @@ let below = 0;
 let indoors = false,
   nextThunder = 0,
   nextCall = 0,
-  nextCheck = 0,
   nextPulse = 0,
   duckUntil = 0,
   danger = false;
@@ -205,6 +207,10 @@ function unlock() {
     feedback.gain.value = 0.29;
     echo.connect(delay).connect(wall).connect(buses.fx);
     wall.connect(feedback).connect(delay);
+    ctx
+      .decodeAudioData(squadBytes.buffer.slice(0))
+      .then((b) => (squad = b))
+      .catch(() => ($("soundError").hidden = false));
     ctx
       .decodeAudioData(abbeyBytes.buffer.slice(0))
       .then((b) => (abbey = b))
@@ -320,11 +326,69 @@ function play(
   src.start(ctx.currentTime + wait, start, duration);
   return { src, gain, pan };
 }
-function radio(i, p) {
-  if (!bank || !levels.voice || ctx.currentTime < nextCall) return;
-  nextCall = ctx.currentTime + 3.1;
-  duckUntil = ctx.currentTime + 1.65;
-  play("radio" + i, 0.78, p, 0.94 + Math.random() * 0.09, 0.11, "voice");
+function stopSpeech() {
+  if (!speaker) return;
+  speaker.volume.gain.setTargetAtTime(0, ctx.currentTime, 0.009);
+  speaker.src.stop(ctx.currentTime + 0.045);
+  speaker = null;
+  nextCall = duckUntil = 0;
+  fadeMusic();
+}
+function speak(e) {
+  if (
+    !squad ||
+    !playing ||
+    hidden ||
+    !levels.voice ||
+    ctx.currentTime < nextCall
+  )
+    return;
+  const info = locate(e);
+  const remote = e.link && info.distance > 9;
+  if (info.distance > (remote ? 23 : 12)) return;
+  // Stable timbre per guard. Only operational exchanges go over the radio.
+  let hash = 0;
+  for (const char of e.id) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+  const voice = hash % 3 === 0 ? "siwis" : "tom";
+  const cue = lines[voice + e.line];
+  if (!cue) return;
+  const [offset, length] = cue;
+  const src = ctx.createBufferSource(),
+    volume = ctx.createGain(),
+    pan = ctx.createStereoPanner();
+  const low = ctx.createBiquadFilter(),
+    high = ctx.createBiquadFilter();
+  src.buffer = squad;
+  src.playbackRate.value = (0.93 + (hash % 9) * 0.014) * pitchFactor(e);
+  high.type = "highpass";
+  high.frequency.value = remote ? 420 : 110;
+  low.type = "lowpass";
+  low.frequency.value = remote
+    ? 2450
+    : info.wall
+      ? 1050
+      : info.behind
+        ? 4750
+        : 9200;
+  volume.gain.value = remote
+    ? (0.55 * (24 - info.distance)) / 15
+    : (1.04 * (info.wall ? 0.46 : 1)) / (1 + 0.085 * info.distance);
+  pan.pan.value = info.pan * (remote ? 0.24 : 1);
+  src
+    .connect(high)
+    .connect(low)
+    .connect(volume)
+    .connect(pan)
+    .connect(buses.voice);
+  if (remote) play("radioDead", 0.17, null, 1.34, 0, "voice", pan.pan.value);
+  const when = ctx.currentTime + (remote ? 0.09 : info.distance / 335);
+  src.start(when, offset, length);
+  speaker = { id: e.id, src, volume };
+  src.onended = () => {
+    if (speaker?.src === src) speaker = null;
+  };
+  duckUntil = when + length / src.playbackRate.value;
+  nextCall = duckUntil + 0.2;
   fadeMusic();
 }
 let lastFoot = 0;
@@ -401,6 +465,11 @@ function breath() {
 export const sound = {
   tension(p, bots, dt) {
     if (!bank || !playing || hidden) return;
+    if (
+      speaker &&
+      !bots.some((b) => b.id === speaker.id && b.hp && b.f === p.f && !b.trip)
+    )
+      stopSpeech();
     const now = ctx.currentTime;
     mini = sizeOf(p);
     const singer = bots
@@ -452,7 +521,6 @@ export const sound = {
           0.42 + Math.random() * 0.95,
           "weather",
         );
-        if (h.k === 2) play("radio6", 0.39, origin, 0.79, 1.07, "voice");
       }
       lastHouse = h ? h.k : -1;
     }
@@ -611,13 +679,16 @@ export const sound = {
     angle = 0;
     indoors = danger = false;
     nextPulse = nextCall = duckUntil = 0;
-    nextCheck = (ctx?.currentTime || 0) + 6;
+    stopSpeech();
     nextThunder = (ctx?.currentTime || 0) + 3;
     freshMission = true;
   },
   state(state) {
     playing = state === "play";
-    if (!playing) stopTune();
+    if (!playing) {
+      stopTune();
+      stopSpeech();
+    }
     if (!playing && scoreLayer) ramp(scoreLayer, 0, 0.03);
     if (playing) {
       if (!ctx || ctx.state !== "running") unlock();
@@ -644,20 +715,13 @@ export const sound = {
       step(listener, low);
     }
   },
-  update(hp, seen, guards, suspicion = 0) {
+  update(hp, seen, suspicion = 0) {
     if (!bank) return;
     const now = ctx.currentTime;
     if (seen !== danger || (duckUntil && now >= duckUntil)) {
       if (now >= duckUntil) duckUntil = 0;
       danger = seen;
       fadeMusic();
-    }
-    if (now > nextCheck) {
-      nextCheck = now + 15 + Math.random() * 12;
-      const g = guards.find(
-        (g) => !g.down && !g.tower && g.root.position.distanceTo(listener) < 10,
-      );
-      if (!seen && g) radio(6 + Math.floor(Math.random() * 2), g.root.position);
     }
     if (now > nextThunder && mission.id !== 1) {
       nextThunder = now + 19 + Math.random() * 18;
@@ -694,9 +758,6 @@ export const sound = {
         [0.225, 0.4, 1.28],
       ])
         play(pick("brass"), gain, e, pitch, delay);
-    } else {
-      play("radioDead", 0.44, e, 1.19, 0, "voice");
-      radio(6, e);
     }
   },
   presence(b) {
@@ -713,12 +774,7 @@ export const sound = {
   actorStep(npc) {
     step(npc.root.position, false, npc);
   },
-  alert(npc, lost = false) {
-    radio(
-      lost ? 4 + Math.floor(Math.random() * 2) : Math.floor(Math.random() * 4),
-      npc.root.position,
-    );
-  },
+  speech: speak,
   pickup(kind) {
     play(pick("cloth"), 0.26, null, 1.15);
     play(
@@ -1053,7 +1109,7 @@ for (const name of Object.keys(levels)) {
     if (buses[name]) ramp(buses[name], levels[name] / 100, 0.03);
   };
   input.onchange = () => {
-    if (name === "voice") play("radio6", 0.55, null, 1, 0, "voice");
+    if (name === "voice") play("radioDead", 0.55, null, 1, 0, "voice");
     if (name === "fx") play("stone0", 0.42);
     if (name === "weather") play("thunder", 0.18, null, 1, 0, "weather");
   };

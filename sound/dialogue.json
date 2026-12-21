@@ -1,0 +1,70 @@
+{
+  "body": [
+    "Un homme à terre !",
+    "Il bouge plus...",
+    "Merde ! Un corps !"
+  ],
+  "vip": [
+    "La cible est morte !",
+    "On a perdu le patron !"
+  ],
+  "split": [
+    "Un mort ! Fouillez le secteur !",
+    "Un homme à terre ! Dispersez-vous !"
+  ],
+  "door": [
+    "Je couvre la porte.",
+    "Je garde l'entrée."
+  ],
+  "search": [
+    "Je vais voir plus loin.",
+    "Je fouille le coin."
+  ],
+  "lost": [
+    "Où il est passé ?",
+    "Je l'ai perdu !",
+    "Il était là..."
+  ],
+  "noise": [
+    "T'as entendu ça ?",
+    "C'était quoi, ça ?",
+    "Qui va là ?"
+  ],
+  "light": [
+    "Cette lumière...",
+    "Qui a allumé ça ?"
+  ],
+  "dog": [
+    "Il a flairé quelque chose.",
+    "Le chien a trouvé une piste !"
+  ],
+  "attack": [
+    "Je te tiens !",
+    "Tu vas pas t'en sortir !",
+    "Montre-toi !",
+    "Crève !"
+  ],
+  "hit": [
+    "Je suis touché !",
+    "Putain ! Ça tire !"
+  ],
+  "fear": [
+    "Non ! Non ! Lâche-moi !",
+    "Il est énorme !",
+    "Oh merde ! Un serpent !"
+  ],
+  "monster": [
+    "C'est quoi ce truc ?",
+    "Bordel ! Une bête !",
+    "Recule !"
+  ],
+  "shot": [
+    "Des coups de feu !",
+    "Ça tire, là-bas !"
+  ],
+  "contact": [
+    "Contact !",
+    "Il est là !",
+    "À couvert !"
+  ]
+}

@@ -3747,7 +3747,6 @@ function effects() {
     switch (e.kind) {
       case "toss":
       case "clink":
-      case "report":
         if (Math.hypot(e.x - self().x, e.z - self().z) < 18)
           sound.distraction(e);
         break;
@@ -3803,8 +3802,10 @@ function effects() {
         if (me) sound.death();
         sound.fall(e);
         break;
-      case "alert":
-        sound.alert({ root: { position: e } });
+      case "report":
+        break;
+      case "speech":
+        if (state.bots.some((b) => b.id === e.id && b.hp)) sound.speech(e);
         break;
       case "hit":
         if (me) {
@@ -4015,7 +4016,7 @@ function actors(dt) {
         sound.horror("claw", b);
       }
     } else {
-      n.aim = b.alert || b.loadout >= 2 ? 1 : 0;
+      n.aim = !b.fleeing && (b.alert || b.loadout >= 2) ? 1 : 0;
       walk(n, Math.hypot(dx, dz) * blend, dt, poseNow);
       if (!poseNow) continue;
 
@@ -4026,7 +4027,7 @@ function actors(dt) {
           (Number(!!b.low) - (n.duck || 0)) * Math.min(1, dt * 11);
         if (torchArm?.torch.visible) aimLamp(torchArm, b, p, scale, n.duck);
         n.body.position.y -= 0.43 * n.duck;
-        n.body.rotation.x = 0.14 * n.duck;
+        n.body.rotation.x = b.fleeing ? 0.24 : 0.14 * n.duck;
         for (const { leg, shin } of n.limbs) {
           leg.rotation.x += 1.02 * n.duck;
           shin.rotation.x -= 1.95 * n.duck;
@@ -4348,17 +4349,7 @@ function renderState(dt) {
   );
   const watches = state.bots.filter((b) => b.hp && b.f === p.f && b.attention);
   const alert = Math.max(0, ...watches.map((b) => b.attention[myId] || 0));
-  sound.update(
-    p.hp,
-    seen,
-    p.f
-      ? []
-      : state.bots
-          .filter((b) => b.hp && b.type === "guard")
-          .map((b) => figures.get(b.id))
-          .filter(Boolean),
-    alert,
-  );
+  sound.update(p.hp, seen, alert);
   // Indicate only the strongest active gaze, never its distance or position.
   const bearing = $("bearing").style;
   const observer =
@@ -4387,6 +4378,8 @@ function renderState(dt) {
         ? {
             lure: "LEURRE ENTENDU",
             body: "CORPS DÉCOUVERT",
+            sweep: "FOUILLE",
+            bark: "ABOIEMENTS",
             help: "APPEL AU SECOURS",
             shot: "TIR ENTENDU",
             light: "LUEUR",
