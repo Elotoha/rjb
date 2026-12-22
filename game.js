@@ -1,3 +1,4 @@
+import { fixtures } from "./fixtures.js";
 import { bakeLights } from "./lighting.js";
 import { instanceStatic } from "./instances.js";
 import { visibility, collectCells, wall as screenWall } from "./visibility.js";
@@ -678,7 +679,7 @@ function walk(npc, dist, dt, poseNow) {
     (1 - Math.exp(-dt * 13));
   if (poseNow) npc.pose(npc.phase, npc.speed, npc.aim);
 }
-let stage, mission, index, obstacles;
+let stage, mission, index, obstacles, fittings;
 function build() {
   if (stage) {
     stage.traverse((o) => {
@@ -705,6 +706,7 @@ function build() {
     scene.remove(stage);
   }
   stage = group(scene);
+  fittings = fixtures(stage);
   culling.surface.length = 0;
   scene.background = new T.Color(mission.color);
   weather.configure(index, mission.color);
@@ -818,8 +820,8 @@ function build() {
         box(x, 0.039, z - 3 + j * 0.5, 6, 0.004, 0.018, 0x352c27);
       box(x, 0.05, z, 3.9, 0.015, 3.2, index === 1 ? 0x384a51 : 0x663739);
       box(x, 0.061, z, 3.58, 0.01, 2.92, 0x473b35);
-      box(x, 3.17, z, 0.92, 0.1, 0.92, 0xf5c181);
-      glow(stage, x, 3.07, z, 3, 2, 0xffca82, 0.62);
+      fittings.place("pendant", x, z);
+      glow(stage, x, 2.52, z, 2.6, 1.6, 0xffca82, 0.36);
       glow(stage, x, 0.08, z, 6, 6, 0xffb76b, 0.35, true);
       // Mobilier placé à l’écart des circulations.
       const u = x + (z === -8 ? -1.98 : 1.98),
@@ -841,9 +843,9 @@ function build() {
       } else {
         box(u, 0.42, v, 1.46, 0.75, 1.3, 0x533c2a);
         box(u, 0.86, v, 1.54, 0.13, 1.38, 0x92745c);
-        box(u, 1.16, v, 0.08, 0.54, 0.08, 0x252326);
-        box(u, 1.48, v, 0.5, 0.4, 0.5, 0xf5c183);
-        glow(stage, u, 1.48, v + 0.27, 2, 2, 0xffb66a, 0.7);
+        fittings.place("table", u, v);
+        glow(stage, u, 1.35, v, 1.45, 1.35, 0xffb66a, 0.38);
+        glow(stage, u, 0.936, v, 1.45, 1.27, 0xffb363, 0.53, true);
       }
       if (z === -8) {
         box(x, 1.7, -10.81, 2.2, 1.48, 0.08, 0x30271c);
@@ -870,8 +872,9 @@ function build() {
   for (let x = upperX - upperW / 2 + 2; x < upperX + upperW / 2 - 1; x += 4)
     windowAt(x, 4.95, 0.07, x < upperX + 1);
   box(entry, 2.89, 1.7, 3.45, 0.14, 1.55, 0x192129);
-  lamp(entry, 2.68, 1.48, 0.68, 0.15, 0xffdc98);
-  glow(stage, entry, 2.63, 1.57, 3, 2, 0xffba70, 0.92);
+  fittings.place("porch", entry, 1.68);
+  for (const sign of [-1, 1]) fittings.place("wall", entry + sign * 2.08, 1.42);
+  glow(stage, entry, 2.51, 1.68, 2.4, 1.7, 0xffba70, 0.55);
   for (let i = 0; i < 12; i++)
     box(entry, 0.012, 1.7 + i * 1.14, 2.36, 0.025, 1.09, 0x606465);
   for (const s of [-1, 1]) {
@@ -909,9 +912,8 @@ function build() {
     instanceStatic(stage, trees);
     for (const z of [2.4, 7.5, 12.5]) {
       const x = entry + s * 1.42;
-      box(x, 0.31, z, 0.14, 0.62, 0.14, 0x202626);
-      lamp(x, 0.65, z, 0.16, 0.17, 0xffda9b);
-      glow(stage, x, 0.65, z + 0.07, 1.2, 1.2, 0xffba71, 0.75);
+      fittings.place("path", x, z);
+      glow(stage, x, 0.62, z, 1.1, 1.1, 0xffba71, 0.51);
       glow(stage, x, 0.04, z, 2.9, 3.2, 0xffb770, 0.38, true);
     }
   }
@@ -982,13 +984,6 @@ function build() {
         box(x + s * 2.83, 2.96, z, 0.06, 0.05, 5.86, gold);
         box(x, 0.071, z + s * 1.35, 3.52, 0.005, 0.028, gold);
       }
-      box(x, 2.97, z, 0.04, 0.48, 0.04, gold);
-      box(x, 2.74, z, 1.46, 0.05, 0.06, gold);
-      for (let i = -2; i <= 2; i++) {
-        const y = 2.59 + 0.04 * Math.abs(i);
-        box(x + i * 0.33, y, z, 0.12, 0.22, 0.12, 0xffdfa8);
-        lamp(x + i * 0.33, y, z + 0.064, 0.11, 0.21, 0xffe6bc);
-      }
     }
   for (const s of [-1, 1]) {
     const x = entry + s * 1.48;
@@ -998,6 +993,7 @@ function build() {
   }
   garden(stage, mission);
   updateStreet = streets({
+    fittings,
     index,
     stage,
     plaza,
@@ -5200,6 +5196,8 @@ function frame(now) {
     prefs.eco ? 0 : prefs.graphics,
     !!self().f,
   );
+  if (!self().f || self().trip?.stairs)
+    fittings.update(camera.position, weather.quality);
   drops.setDrawRange(0, building(index, self()) ? 0 : rainCount * 2);
   rainMesh.frustumCulled = false;
 

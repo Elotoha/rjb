@@ -9,6 +9,7 @@ const bundle = buildSync({
  export * from "./detail.js";
  export {panel, near} from "./models.js";
  export * from "./quality.js";
+ export * from "./fixtures.js";
  export * from "./lighting.js";
  export * from "./instances.js";
  export {centers} from "./sim.js";
@@ -213,3 +214,45 @@ batches[1].getMatrixAt(0, transform);
 assert.equal(transform.elements[12], 4);
 assert(Math.abs(transform.elements[0]) < 1e-6);
 console.log("Visibilité, portes, LoD, profils, ombres et éclairage OK");
+
+// A floor switch or a change of preset must never leave two lamps superimposed.
+{
+  const stage = new T.Group();
+  const kit = rendering.exports.fixtures(stage);
+  for (const kind of ["street", "table", "porch", "wall", "path", "pendant"]) {
+    kit.place(kind, 0, 0);
+    const variants = stage.children.at(-1).children;
+    const counts = variants.map(({ geometry: g }) => {
+      for (const attr of Object.values(g.attributes))
+        assert(attr.array.every(Number.isFinite));
+      assert(g.attributes.emission.array.some((v) => v === 1));
+      assert(g.index.array.every((i) => i < g.attributes.position.count));
+      return g.index.count / 3;
+    });
+    assert(counts[0] < counts[1] && counts[1] < counts[2]);
+    console.log(kind, counts);
+  }
+  kit.place("street", 0, 0, Math.PI);
+  assert.equal(
+    stage.children[0].children[1].geometry,
+    stage.children.at(-1).children[1].geometry,
+  );
+  for (const [quality, z, tier] of [
+    [3, 1, 2],
+    [2, 1, 1],
+    [1, 1, 0],
+    [0, 1, 0],
+    [3, 80, 0],
+    [3, 11, 2],
+    [3, 13, 2],
+    [3, 14, 1],
+    [3, 12.9, 1],
+    [2, 21, 0],
+  ]) {
+    kit.update({ x: 0, z }, quality);
+    for (const group of stage.children)
+      assert.equal(group.children.filter((m) => m.visible).length, 1);
+    assert(stage.children[0].children[tier].visible);
+  }
+  console.log("Luminaires, géométries partagées et transitions LoD OK");
+}

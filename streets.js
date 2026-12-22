@@ -1,11 +1,12 @@
 import { streetLightMap } from "./lighting.js";
-import { instanceDoors, instanceStatic } from "./instances.js";
+import { instanceDoors } from "./instances.js";
 import { wall } from "./visibility.js";
 import * as T from "three";
 import { hamlets } from "./village.js";
 import { shaft } from "./atmosphere.js";
 
 export function streets({
+  fittings,
   index,
   plaza,
   screens,
@@ -583,18 +584,14 @@ export function streets({
     for (const s of [-1, 1])
       box(x + s * w * 0.41, 1.04, z, 0.13, 2.1, d + 0.08, wood);
   }
-  const bulbs = [];
   for (const [x, z] of town.lanterns) {
     const sign = Math.sign(x);
-    box(x, 2.25, z, 0.22, 4.5, 0.22, slate);
-    box(x + sign * 0.44, 3.54, z, 1.13, 0.12, 0.18, slate);
-    box(x + sign * 0.9, 3.34, z, 0.57, 0.31, 0.57, slate);
-    bulbs.push(glass(x + sign * 0.9, 3.1, z, 0.35, 0.3, 0.35, 0xffcd86));
-    glow(stage, x + sign * 0.9, 3.01, z, 2.4, 2.4, 0xffae56, 0.76);
-    glow(stage, x, 0.05, z, 6, 6, 0xffac5b, 0.31, true);
+    fittings.place("street", x, z, sign < 0 ? Math.PI : 0);
+    glow(stage, x + sign * 0.9, 3.04, z, 2, 2, 0xffae56, 0.51);
+    glow(stage, x + sign * 0.9, 0.05, z, 6, 6, 0xffac5b, 0.31, true);
     shaft(stage, 0xffac5b)(
       new T.Vector3(x + sign * 0.9, 3, z),
-      new T.Vector3(x, 0.04, z),
+      new T.Vector3(x + sign * 0.9, 0.04, z),
       2.65,
       0.19,
     );
@@ -613,13 +610,14 @@ export function streets({
 
     placard(stage, side * 14, 2, -33.5, "ANNEXE  ↑", "#9effdc");
   }
-  instanceStatic(stage, bulbs);
   const pool = [0, 1].map(() => {
     const l = new T.PointLight(0xffaf65, 0, 7);
     stage.add(l);
     return l;
   });
-  const lights = town.lanterns.concat(town.houses.map((h) => [h.x, h.z]));
+  const lights = town.lanterns
+    .map(([x, z]) => [x + Math.sign(x) * 0.9, z])
+    .concat(town.houses.map((h) => [h.x, h.z]));
   let flicker = 0;
   let last = 0;
   function update(p, time, opened = []) {
