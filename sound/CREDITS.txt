@@ -87,3 +87,7 @@ conversion Vorbis à 22 050 Hz pour Veille. Les modèles ne sont pas embarqués.
   https://www.gnu.org/licenses/agpl-3.0.html
 Source des modèles et fiches descriptives
 https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models
+
+Veille 4.7 — tube.ogg et detonation.ogg
+Créations synthétiques originales pour Veille (impulsions, résonances,
+souffle filtré, échos et débris). Mono, 32 kHz, Vorbis.

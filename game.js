@@ -2718,6 +2718,100 @@ function makeScanner(parent) {
       0x080c10,
     );
 }
+const flying = new Map();
+function redShell(parent) {
+  const unit = group(parent);
+  part(unit, 0, 0, 0, 0.108, 0.13, 0.108, 0xe01d1c, tube);
+  part(unit, 0, 0.062, 0, 0.108, 0.101, 0.108, 0xff3227, dome);
+  for (const y of [-0.066, -0.047, 0.042])
+    part(unit, 0, y, 0, 0.114, 0.013, 0.114, y < 0 ? 0x35252a : 0xffbc53, tube);
+  part(unit, 0, 0.11, 0, 0.042, 0.013, 0.042, 0x353639, tube);
+  part(unit, 0, 0, 0.055, 0.046, 0.041, 0.004, 0xffdb94);
+  return unit;
+}
+function drawFlight(dt) {
+  const shells = state.shells || [];
+  for (const [id, n] of flying)
+    if (!shells.some((g) => g.uid === id)) {
+      retireItem(n);
+      flying.delete(id);
+    }
+  for (const g of shells) {
+    let n = flying.get(g.uid);
+    const parent = deck(g.f);
+    if (!n) {
+      n = group(parent);
+      flying.set(g.uid, n);
+      n.unit = redShell(n);
+      glow(n, 0, 0, 0, 0.53, 0.53, 0xff180a, 0.95);
+      for (let i = 1; i <= 5; i++)
+        glow(
+          n,
+          -g.dx * i * 0.115,
+          0,
+          -g.dz * i * 0.115,
+          0.15,
+          0.15,
+          0xff6d3d,
+          0.65 - i * 0.1,
+        );
+      n.position.set(g.x, g.y, g.z);
+    }
+    if (n.parent !== parent) {
+      parent.add(n);
+      n.position.set(g.x, g.y, g.z);
+    }
+    n.visible = g.f === self().f || !!self().trip?.stairs;
+    n.position.lerp(new V(g.x, g.y, g.z), socket ? Math.min(1, dt * 22) : 1);
+    n.unit.rotation.set(g.age * 12, g.age * 4, g.age * 8);
+    n.unit.scale.setScalar(1.45 + Math.min(1, g.age));
+    for (let i = 1; i <= 5; i++)
+      n.children[i + 1].position.y = (-g.vy * i * 0.115) / g.speed;
+  }
+}
+function blast(e) {
+  const root = group(deck(e.f), e.x, e.y, e.z);
+  const light = glow(root, 0, 0, 0, 5, 5, 0xffe6a3, 2);
+  const clouds = [];
+  for (let i = 0; i < 14; i++) {
+    const a = i * 2.4,
+      r = 0.6 + Math.random() * 1.1;
+    const puff = glow(root, 0, 0, 0, 1, 1, 0xff8a1b, 1);
+    puff.velocity = new V(cos(a) * r, 0.4 + Math.random() * 2, sin(a) * r);
+    puff.delay = i * 0.009;
+    clouds.push(puff);
+  }
+  weather.flash(new V(e.x, e.y + 0.25, e.z), 24);
+  explosions.push({ root, light, clouds, age: 0, f: e.f });
+}
+function fadeBlast(e, dt) {
+  const t = (e.age += dt);
+  e.root.visible = e.f === self().f || !!self().trip?.stairs;
+  e.light.material.opacity = Math.max(0, 2.4 - t * 7);
+  for (const puff of e.clouds) {
+    const u = t - puff.delay;
+    puff.visible = u > 0;
+    if (!puff.visible) continue;
+    const travel = 1 - Math.exp(-4 * u);
+    puff.position.copy(puff.velocity).multiplyScalar(travel * 0.77);
+    puff.position.y += u * 0.64;
+    puff.scale.setScalar(0.28 + travel * 2.65);
+    const m = puff.material;
+    m.color.setRGB(1, 0.72, 0.24);
+    m.color.g *= Math.exp(-u * 5);
+    m.color.b *= Math.exp(-u * 8);
+    m.opacity = Math.max(0, 1.35 - u * 2.9);
+    if (u > 0.39) {
+      m.blending = T.NormalBlending;
+      m.color.setHex(0x302d2d);
+      m.opacity = Math.max(0, Math.min(0.37, (u - 0.39) * 2, (1.5 - u) * 0.48));
+    }
+  }
+  if (t < 1.65) return true;
+  retireItem(e.root);
+  return false;
+}
+
 function dress() {
   hand.traverse((child) => {
     if (child.material?.isMeshBasicMaterial) child.material.dispose();
@@ -2808,7 +2902,11 @@ function dress() {
   };
   gloves(part, hand, sleeve, glove);
   const support = weapon >= 2;
-  if (weapon === scanner) makeScanner(hand);
+  if (weapon === 9) {
+    const g = redShell(hand);
+    g.position.set(0, 0.062, -0.026);
+    g.scale.setScalar(1.23);
+  } else if (weapon === scanner) makeScanner(hand);
   else if (weapon === knife) {
     const blade = group(hand, 0, 0.033, 0);
     makeKnife(blade);
@@ -3106,7 +3204,9 @@ function dress() {
     hand,
     0,
     0.045,
-    -[0.52, 0.265, 0.89, 0.89, 0.81, 0.74, 0.87, 0, 0][weapon < 0 ? 1 : weapon],
+    -[0.52, 0.265, 0.89, 0.89, 0.81, 0.74, 0.87, 0, 0, 0][
+      weapon < 0 ? 1 : weapon
+    ],
     0.46,
     0.39,
     0xffba57,
@@ -3207,7 +3307,11 @@ function drawBag() {
     ]);
   }
   for (const k of p.mags)
-    held.push(["ammo" + k, k >= 5 ? "Batterie" : "Chargeur", magLabel(k)]);
+    held.push([
+      "ammo" + k,
+      k === 4 ? "Grenades rouges" : k >= 5 ? "Batterie" : "Chargeur",
+      k === 4 ? "Par 3 · Main ou lance-grenades" : magLabel(k),
+    ]);
   for (let j = 0; j < p.kits; j++) held.push(["kit", "Soin", "Utiliser"]);
   if (p.armor) held.push(["vest", "Armure", "Protection · " + p.armor + "/5"]);
   for (const v of state.items)
@@ -3217,7 +3321,12 @@ function drawBag() {
         v.gun
           ? guns[v.gun.k][0]
           : {
-              ammo: v.caliber >= 5 ? "Batterie" : "Chargeur",
+              ammo:
+                v.caliber === 4
+                  ? "Grenades rouges"
+                  : v.caliber >= 5
+                    ? "Batterie"
+                    : "Chargeur",
               med: "Soin",
               pack: "Sac perdu",
               card: "Carte magnétique",
@@ -3420,9 +3529,11 @@ bag.onpointerup = (e) => {
         ? "PRENDRE"
         : d.action === "kit"
           ? "SE SOIGNER"
-          : d.action.startsWith("gun") && d.action !== "gun0"
-            ? "ÉQUIPER"
-            : "";
+          : d.action === "ammo4"
+            ? "EN MAIN"
+            : d.action.startsWith("gun") && d.action !== "gun0"
+              ? "ÉQUIPER"
+              : "";
     $("inspect").hidden = !label || !!(self().tiny && d.from === "ground");
     $("inspect").textContent = label;
     $("inspect").onclick = () =>
@@ -3431,7 +3542,9 @@ bag.onpointerup = (e) => {
           ? d.action
           : d.action === "kit"
             ? "heal"
-            : "equip" + d.action.slice(3),
+            : d.action === "ammo4"
+              ? "hand"
+              : "equip" + d.action.slice(3),
       );
   } else if (to && to !== d.from) {
     bagAction(d.action);
@@ -3516,7 +3629,9 @@ function load(n, remote) {
     fx.root.removeFromParent();
   }
   for (const item of loot.values()) retireItem(item);
-  for (const e of explosions) e.light.removeFromParent();
+  for (const n of flying.values()) retireItem(n);
+  flying.clear();
+  for (const e of explosions) retireItem(e.root);
   for (const n of figures.values()) retire(n);
   figures.clear();
   nearby.clear();
@@ -3798,6 +3913,10 @@ function effects() {
       case "pickup":
         if (me) sound.pickup(e.kind === "equip" ? "gun" : e.k);
         break;
+      case "throw":
+        if (me) kick = 0.16;
+        sound.throwGrenade(e);
+        break;
       case "stab":
         if (me) kick = 0.16;
         break;
@@ -3853,8 +3972,7 @@ function effects() {
         if (e.kind === "boom") {
           sound.horror("boom", e);
           dread.burst(e);
-          const light = glow(deck(e.f), e.x, e.y, e.z, 4, 4, 0xff8822, 1.8);
-          explosions.push({ light, life: 0.54 });
+          blast(e);
           for (let i = 0; i < 5; i++) weather.burst(p);
         } else {
           sound.impact(p);
@@ -4240,6 +4358,13 @@ function drawItems() {
         part(obj, 0, 0.56, 0, 0.54, 0.35, 0.04, 0xa4ebff);
         part(obj, 0, 0.63, 0, 0.54, 0.061, 0.05, 0x202530);
         glow(obj, 0, 0.56, 0, 1.1, 1.1, 0x36efff, 0.8);
+      } else if (k === 9 || (k === "ammo" && v.caliber === 4)) {
+        for (let i = 0; i < (v.gun?.n ?? 3); i++) {
+          const g = redShell(obj);
+          g.position.set((i - 1) * 0.19, 0.15, 0);
+          g.scale.setScalar(1.6);
+        }
+        glow(obj, 0, 0.21, 0, 0.83, 0.62, 0xff311d, 0.54);
       } else if (k === "ammo") crate(obj);
       else if (k === scanner) {
         const unit = group(obj, 0, 0.02, 0);
@@ -4466,10 +4591,10 @@ function renderState(dt) {
       (p.tiny <= 2.1 && lowSpace(p) ? "CONDUIT" : Math.ceil(p.tiny) + " s");
   $("fill").style.width = hp * 20 + "%";
   const fraction = w ? Math.min(1, w.n / guns[k][1]) : 0;
-  $("ammo").hidden = !w || k >= knife;
+  $("ammo").hidden = !w || k === knife || k === scanner;
   for (const button of fireButtons) button.disabled = k === scanner;
   for (const button of fireButtons)
-    button.ariaLabel = k === knife ? "Frapper" : "Tirer";
+    button.ariaLabel = k === knife ? "Frapper" : k === 9 ? "Lancer" : "Tirer";
   if (w) {
     $("ammo").style.setProperty(
       "--ink",
@@ -4539,7 +4664,7 @@ function renderState(dt) {
           : {
               pack: "Récupérer le sac",
               armor: "Armure",
-              ammo: "Chargeur",
+              ammo: k === 4 ? "Grenades rouges" : "Chargeur",
               med: "Soins",
               card: "Carte magnétique",
               fragment: "Fragment de clé",
@@ -4623,12 +4748,8 @@ function renderState(dt) {
   actors(dt);
   drawItems();
   movers.forEach((door, i) => (door.position.y = state.lifted[i] * 3.42));
-  for (const e of explosions) {
-    e.life -= dt;
-    e.light.material.opacity = Math.max(0, e.life * 3);
-    if (e.life <= 0) e.light.removeFromParent();
-  }
-  explosions = explosions.filter((e) => e.life > 0);
+  drawFlight(dt);
+  explosions = explosions.filter((e) => fadeBlast(e, dt));
   if (p.f && expanded) {
     expanded = false;
     $("map").classList.remove("wide");
@@ -4775,7 +4896,7 @@ function drawHand() {
   eye.updateProjectionMatrix();
   const draw = Math.max(0, 1 - (seconds - drawAt) * 4.6);
   const k =
-      (kick / 0.16) * [0.55, 0.8, 1.3, 0.52, 1.16, 0.41, 0.09, 1, 0][weapon],
+      (kick / 0.16) * [0.55, 0.8, 1.3, 0.52, 1.16, 0.41, 0.09, 1, 0, 1][weapon],
     duration = weapon === 2 ? 2.08 : 1.35,
     q = sin((pi * reload) / duration);
   actionPart.position.z =
@@ -4808,7 +4929,7 @@ function drawHand() {
     weapon >= 2 ? 0.185 : 0.27,
     0.63 * q + draw * 0.31,
   );
-  if (weapon === knife) {
+  if (weapon === knife || weapon === 9) {
     const thrust = sin(pi * k);
     hand.position.x -= 0.128 * thrust;
     hand.position.z -= 0.19 * thrust;

@@ -1,3 +1,6 @@
+import tubeBytes from "./tube.ogg";
+import blastBytes from "./detonation.ogg";
+const ordnance = {};
 import squadBytes from "./squad.ogg";
 import lines from "./squad.json";
 let squad, speaker;
@@ -197,6 +200,14 @@ function unlock() {
       bus.gain.value = levels[name] / 100;
       bus.connect(master);
     }
+    for (const [name, bytes] of [
+      ["tube", tubeBytes],
+      ["detonation", blastBytes],
+    ])
+      ctx
+        .decodeAudioData(bytes.buffer.slice(0))
+        .then((buffer) => (ordnance[name] = buffer))
+        .catch(() => ($("soundError").hidden = false));
     // Réflexions courtes de la pièce, avec une atténuation des aigus.
     echo = ctx.createGain();
     const delay = ctx.createDelay(0.3),
@@ -287,24 +298,27 @@ function play(
     effect = combatCues[name];
   if (effect && !combat) return;
   if (animal && !wildlife) return;
-  const [start, duration] =
-    extra || patrol || streetCue || newCue || effect || animal || cues[name];
+  const [start, duration] = ordnance[name]
+    ? [0, ordnance[name].duration]
+    : extra || patrol || streetCue || newCue || effect || animal || cues[name];
   const src = ctx.createBufferSource(),
     gain = ctx.createGain(),
     pan = ctx.createStereoPanner();
-  src.buffer = extra
-    ? abbey
-    : patrol
-      ? patrolBank
-      : streetCue
-        ? townBank
-        : newCue
-          ? library
-          : effect
-            ? combat
-            : animal
-              ? wildlife
-              : bank;
+  src.buffer =
+    ordnance[name] ??
+    (extra
+      ? abbey
+      : patrol
+        ? patrolBank
+        : streetCue
+          ? townBank
+          : newCue
+            ? library
+            : effect
+              ? combat
+              : animal
+                ? wildlife
+                : bank);
   src.playbackRate.value = rate * pitchFactor(p);
   let node = src;
   if (p) {
@@ -832,7 +846,15 @@ export const sound = {
     play("hinge", 0.4, p, 1.17);
     play("knock", 0.25, p, 0.88, 0.29);
   },
+  throwGrenade(e) {
+    play("cloth2", 0.66, e, 1.14);
+    play("click0", 0.27, e, 1.29);
+  },
   weapon(k, p) {
+    if (k === 4 && ordnance.tube) {
+      play("tube", 1.24, p, 0.99);
+      return;
+    }
     if (abbey && k >= 1 && k <= 3) {
       play(
         ["", "newpistol", "newshotgun", "newmg"][k],
@@ -951,6 +973,10 @@ export const sound = {
     if (kind === "boom") {
       if (listener && Math.hypot(listener.x - p.x, listener.z - p.z) < 8)
         tone(4300, 3650, 2.4, 0.044);
+      if (ordnance.detonation) {
+        play("detonation", 1.55, p, 0.98);
+        return;
+      }
       play("thunder", 1.3, p, 1.76);
       play("shot3", 1.2, p, 0.48);
       return;

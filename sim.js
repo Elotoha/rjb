@@ -9,7 +9,7 @@ import {
   towerHit,
   beneathTower,
 } from "./towers.js";
-import { hamlets, litStreet } from "./village.js";
+import { hamlets, building, litStreet } from "./village.js";
 import layouts from "./layout.json";
 export const knife = 7,
   scanner = 8;
@@ -18,11 +18,12 @@ export const guns = [
   ["Pistolet", 8, 1, 2, 0.26],
   ["Pompe", 5, 0.78, 2, 0.78],
   ["Mitrailleuse", 36, 0.73, 1, 0.47],
-  ["Grenade", 3, 0.67, 5, 1.1],
+  ["Lance-grenades", 3, 0.67, 5, 1.1],
   ["Shrinker", 6, 0.94, 0, 0.52],
   ["Arc plasma", 50, 0.75, 3, 0.1],
   ["Couteau", 1, 1, 0, 0.54],
   ["Radar", 1, 1, 0, 0],
+  ["Grenade", 3, 0.98, 0, 0.92],
 ];
 export const transitionTime = 2,
   tinyDuration = 12 + 2 * transitionTime;
@@ -361,7 +362,7 @@ function move(s, p, x, z) {
 export const atAnnex = (p) =>
   p.hp && !p.f && p.z < -30.4 && p.z > -40 && abs(p.x) < 7;
 const gun = (k) => ({ k, n: guns[k][1] });
-export const masses = [1.15, 0.9, 3.3, 10.5, 5.1, 1.8, 5.4, 0.36, 0.55],
+export const masses = [1.15, 0.9, 3.3, 10.5, 5.1, 1.8, 5.4, 0.36, 0.55, 1.05],
   magMass = [0.21, 0.21, 0.4, 1.35, 1.05, 0.35, 0.85];
 export const capacity = 12,
   maxKg = 18;
@@ -377,7 +378,14 @@ const caliberOf = (k) => (k === 0 ? 1 : k);
 const magazineIndex = (p, k) =>
   p.mags.findIndex((m) => caliberOf(m) === caliberOf(k));
 export const reserve = (p, k) =>
-  p.mags.filter((m) => caliberOf(m) === caliberOf(k)).length * guns[k][1];
+  p.mags.filter((m) => caliberOf(m) === caliberOf(k === 9 ? 4 : k)).length *
+    guns[k][1] +
+  (k === 4 || k === 9
+    ? p.inventory.reduce(
+        (sum, w) => sum + (w.k === 9 && w !== p.inventory[0] ? w.n : 0),
+        0,
+      )
+    : 0);
 function fits(p, weight, extra = 1) {
   if (slots(p) + extra > capacity || kg(p) + weight > maxKg) {
     p.limit = slots(p) + extra > capacity ? "Sac plein" : "Trop lourd";
@@ -1579,6 +1587,13 @@ function use(s, p, key) {
     return;
   }
   const inv = p.inventory;
+  if (key === "hand") {
+    const i = p.mags.indexOf(4);
+    if (i < 0) return;
+    p.mags.splice(i, 1);
+    inv.unshift(gun(9));
+    return emit(s, "equip", p, 9);
+  }
   if (key === "lure") return toss(s, p);
   if (key === "reduce" && inv[0]?.k === 5 && inv[0].n && !p.tiny && p.cd <= 0) {
     inv[0].n--;
@@ -1878,13 +1893,21 @@ function location(b) {
   const z = -7.68 * b.trip.progress;
   return { x: b.x, z, y: z * 0.5, f: -1 };
 }
-function shotPath(s, start, eye, dx, dz, slope) {
+function shellCeiling(s, p) {
+  if (p.f) return 3.46;
+  const house = building(s.level, p);
+  if (house) return house.k === 6 ? 8 : house.k < 6 ? 3.19 : 3.46;
+  if (abs(p.x) < 9.43 && abs(p.z + 5) < 6.475) return 3.22;
+  if (abs(p.x) < 7.5 && abs(p.z + 35) < 5) return 3.46;
+  return Infinity;
+}
+function shotPath(s, start, eye, dx, dz, slope, limit = 22, shell = false) {
   const segments = [];
   let origin = start,
     offset = 0;
   for (let i = 0; i < 2; i++) {
     const stair = origin.f === -1;
-    let d = 22 - offset;
+    let d = limit - offset;
     if (stair) {
       const h = eye - origin.z * 0.5,
         rise = slope - dz * 0.5;
@@ -1893,7 +1916,8 @@ function shotPath(s, start, eye, dx, dz, slope) {
     } else {
       d = ray(s, origin, dx, dz, d, 0, false, { eye, slope });
       if (slope < 0) d = min(d, -eye / slope);
-      if (slope > 0 && origin.f) d = min(d, (3.46 - eye) / slope);
+      if (slope > 0 && (shell || origin.f))
+        d = min(d, ((shell ? shellCeiling(s, origin) : 3.46) - eye) / slope);
     }
     const segment = { origin, eye, offset, d: max(0, d) };
     segments.push(segment);
@@ -1961,6 +1985,126 @@ export function knifeTarget(s, p, angle = p.a) {
   }
   return closest;
 }
+// Sweep each short arc against the same walls, doors and stair transitions
+// as bullets. Only the simulation creates an impact, including in network play.
+function launch(s, p, start, eye, pitch, hand) {
+  const angle = max(-1.35, min(1.38, (hand ? 0.56 : 0.45) - pitch));
+  const speed = hand ? 8.25 : 18.5;
+  (s.shells ??= []).push({
+    uid: ++s.seq,
+    owner: p.id,
+    x: start.x,
+    z: start.z,
+    f: start.f,
+    y: eye - 0.2 * sizeOf(p),
+    dx: sin(p.a),
+    dz: -cos(p.a),
+    speed: speed * cos(angle),
+    vy: speed * sin(angle),
+    age: 0,
+  });
+  emit(s, hand ? "throw" : "shot", { ...start, id: p.id }, 4);
+  if (!hand) reportShot(s, p, start, 4);
+}
+function advanceShell(s, g, dt, actors) {
+  const travel = g.speed * dt,
+    slope = (g.vy - 4.905 * dt) / g.speed;
+  g.age += dt;
+  g.vy -= 9.81 * dt;
+  const path = shotPath(s, g, g.y, g.dx, g.dz, slope, travel, true);
+  for (const seg of path) {
+    const o = seg.origin;
+    let d = seg.d,
+      hit = false;
+    for (const b of actors) {
+      if (!b.hp || b.id === g.owner || (b.trip && !b.trip.stairs)) continue;
+      const q = location(b);
+      if (q.f !== o.f) continue;
+      const x = q.x - o.x,
+        z = q.z - o.z;
+      const t = max(0, min(d, x * g.dx + z * g.dz));
+      if (hypot(x - t * g.dx, z - t * g.dz) > 0.38 * sizeOf(b) + 0.065)
+        continue;
+      const h = seg.eye + slope * t - (q.y || 0);
+      if (
+        h < 0 ||
+        h >
+          (b.duck > 0.65
+            ? 0.5
+            : b.type === 3
+              ? 3.2
+              : b.type === 0
+                ? 3.4
+                : b.type === 1
+                  ? 0.96
+                  : b.low
+                    ? 1.32
+                    : 1.9) *
+            sizeOf(b)
+      )
+        continue;
+      if (
+        b.type === 0 &&
+        Math.abs(h / sizeOf(b) - (b.resting ? 2.91 : b.chasing ? 1.49 : 1.91)) >
+          0.5
+      )
+        continue;
+      d = t;
+      hit = true;
+    }
+    const end =
+      hit || (seg === path[path.length - 1] && d + 1e-6 < travel - seg.offset);
+    const t = end ? max(0, d - 0.045) : d;
+    g.x = o.x + g.dx * t;
+    g.z = o.z + g.dz * t;
+    g.f = o.f;
+    g.y = seg.eye + slope * t;
+    if (end) return true;
+  }
+  return g.age > 5;
+}
+function updateShells(s, players, dt) {
+  if (!s.shells?.length) return;
+  const actors = s.bots.concat(players);
+  s.shells = s.shells.filter((g) => {
+    for (let left = dt; left > 1e-8; left -= 0.02) {
+      if (!advanceShell(s, g, min(0.02, left), actors)) continue;
+      const owner = s.players[g.owner] || { id: g.owner };
+      emit(s, "boom", g, 4);
+      for (const b of actors) {
+        const q = location(b);
+        const d = hypot(
+          blastDistance(s, g, q),
+          g.f === q.f ? max(0, g.y - (q.y || 0) - 1.5 * sizeOf(b)) : 0,
+        );
+        if (d < 4) damage(s, b, d < 2.65 ? 10 : 3, owner);
+      }
+      for (const obj of s.props) {
+        if (
+          obj.f !== g.f ||
+          obj.broken ||
+          ["duct", "vault"].includes(obj.kind) ||
+          abs(obj.x - g.x) > (obj.w * sizeOf(obj)) / 2 + 0.12 ||
+          abs(obj.z - g.z) > (obj.d * sizeOf(obj)) / 2 + 0.12 ||
+          g.y > obj.h * sizeOf(obj) + 0.12
+        )
+          continue;
+        obj.broken = true;
+        emit(s, "break", obj, obj.kind);
+        if (obj.kind === "drum") {
+          emit(s, "boom", obj);
+          for (const b of actors)
+            if (blastDistance(s, obj, location(b)) < 3.6)
+              damage(s, b, 9, owner);
+        }
+      }
+      reportShot(s, owner, g, 4);
+      return false;
+    }
+    return true;
+  });
+}
+
 function shoot(s, p) {
   const w = p.inventory[0],
     k = w.k,
@@ -1981,6 +2125,18 @@ function shoot(s, p) {
     return;
   }
   w.n--;
+  if (k === 4 || k === 9) {
+    launch(s, p, start, eye, pitch, k === 9);
+    if (k === 9 && !w.n) {
+      p.inventory.shift();
+      if (p.mags.includes(4)) use(s, p, "hand");
+      else {
+        const i = p.inventory.findIndex((v) => v.k === 9);
+        if (i > 0) p.inventory.unshift(p.inventory.splice(i, 1)[0]);
+      }
+    }
+    return;
+  }
   emit(s, "shot", { ...start, id: p.id }, k);
   const actors = [...s.bots, ...Object.values(s.players)];
   let target = null,
@@ -2118,13 +2274,8 @@ function shoot(s, p) {
       break;
     }
   }
-  if (k < 5) emit(s, k === 4 ? "boom" : "impact", impact);
-  if (k === 4) {
-    for (const b of actors) {
-      const d = blastDistance(s, impact, location(b));
-      if (d < 4) damage(s, b, d < 2.65 ? 10 : 3, p);
-    }
-  } else if (target && k === 5) {
+  if (k < 5) emit(s, "impact", impact);
+  if (target && k === 5) {
     // A repeat hit extends the hold or reverses growth without a sudden jump.
     const previous = target.tiny || 0;
     target.tiny = previous
@@ -2133,6 +2284,10 @@ function shoot(s, p) {
     target.squeak = 0;
     if (previous < transitionTime) emit(s, "shrink", target, target.type);
   } else if (target) damage(s, target, guns[k][3], p, false, zone);
+  reportShot(s, p, start, k);
+  if (!w.n && magazineIndex(p, w.k) >= 0) p.reload = w.k === 2 ? 2.08 : 1.35;
+}
+function reportShot(s, p, start, k) {
   for (const b of s.bots) {
     const source =
       start.f === -1 ? { x: start.x, z: landingZ[b.f], f: b.f } : start;
@@ -2146,7 +2301,6 @@ function shoot(s, p) {
     } else if (distance < (k === 0 ? 2 : 11))
       b.noise = { source: p.id, x: source.x, z: source.z, until: s.t + 3 };
   }
-  if (!w.n && magazineIndex(p, w.k) >= 0) p.reload = w.k === 2 ? 2.08 : 1.35;
 }
 function audibleRange(s, guard, source, k) {
   const range = k === 0 ? 2 : k === 4 ? 22 : 17;
@@ -3112,7 +3266,7 @@ function fireWeapon(s, p, input, dt) {
     input.fire = false;
     return;
   }
-  if (!w.n && magazineIndex(p, w.k) >= 0 && !p.reload)
+  if (!w.n && reserve(p, w.k) > 0 && !p.reload)
     p.reload = w.k === 2 ? 2.08 : 1.35;
   if (p.reload > 0) {
     p.reload = max(0, p.reload - dt);
@@ -3121,6 +3275,9 @@ function fireWeapon(s, p, input, dt) {
       if (index >= 0) {
         p.mags.splice(index, 1);
         w.n = guns[w.k][1];
+      } else if (w.k === 4) {
+        const i = p.inventory.findIndex((v) => v.k === 9);
+        if (i >= 0) w.n = p.inventory.splice(i, 1)[0].n;
       }
     }
   }
@@ -3361,6 +3518,7 @@ export function step(s, inputs, dt) {
     }
     fireWeapon(s, p, input, dt);
   }
+  updateShells(s, players, dt);
   for (const p of players) {
     if (!p.hp || sizeOf(p) > 0.201 || (p.trip && !p.trip.stairs)) continue;
     for (const other of players) {

@@ -72,6 +72,7 @@ for (let i = 0; i < 3; i++) {
   assert.equal(p.inventory[0].k, 4);
   p.z = 14;
   play(s, { fire: true, a: Math.PI });
+  wait(s, 6);
   assert.equal(p.hp, 0);
   wait(s, 65);
   assert.equal(p.hp, 5);
@@ -462,6 +463,7 @@ for (const [f, z, a, pitch, blocked] of [
   assert.equal(p.mags.length, 0);
   p.inventory = [{ k: 4, n: 1 }];
   play(s, { fire: true, a: Math.PI / 2 });
+  wait(s, 10);
   assert.equal(p.hp, 0);
   wait(s, 65);
   assert(p.hp === 5 && !p.trip);
@@ -1831,3 +1833,59 @@ function pair46() {
 console.log(
   "Écoute, dialogue, embuscade, poignée, interruption, sauvegarde et mémoire locale OK",
 );
+// The same red rounds can be thrown, dropped, picked up and reloaded.
+for (const k of [4, 9]) {
+  const s = world(0, "solo"),
+    p = join(s, "a");
+  s.bots = [];
+  Object.assign(p, { x: 35, z: 9, inventory: [{ k: 4, n: 3 }], mags: [4] });
+  if (k === 9) play(s, { key: "hand" });
+  play(s, { fire: true });
+  assert.equal(p.inventory[0].n, 2);
+  assert.equal(s.shells.length, 1);
+  assert(!s.events.some((e) => e.kind === "boom"));
+  wait(s, 6);
+  const saved = JSON.parse(JSON.stringify(s));
+  assert(s.shells[0].y > 2);
+  wait(saved, 50);
+  wait(s, 50);
+  assert.equal(s.shells.length, 0);
+  const impacts = s.events.filter((e) => e.kind === "boom");
+  assert.equal(impacts.length, 1);
+  assert(Math.abs(9 - impacts[0].z - (k === 4 ? 30 : 8)) < 0.25);
+  assert.deepEqual(saved.events.find((e) => e.kind === "boom").z, impacts[0].z);
+  if (k === 9) {
+    play(s, { key: "drop" });
+    const item = s.items.find((v) => v.gun?.k === 9);
+    assert.equal(item.gun.n, 2);
+    play(s, { key: "take" + item.uid });
+    play(s, { key: "swap" });
+    p.inventory[0].n = 0;
+    wait(s, 40);
+    assert.deepEqual(p.inventory, [{ k: 4, n: 2 }]);
+  }
+}
+{
+  const s = world(0, "coop"),
+    p = join(s, "a"),
+    q = join(s, "b");
+  s.bots = [];
+  Object.assign(p, { x: 0, z: 2, inventory: [{ k: 4, n: 1 }] });
+  Object.assign(q, { x: 0, z: 0, shield: 0 });
+  play(s, { fire: true });
+  wait(s, 5);
+  assert.equal(p.hp, 0);
+  assert.equal(q.hp, 5);
+  assert(s.events.find((e) => e.kind === "boom").z > 1);
+}
+{
+  const s = world(0, "solo"),
+    p = join(s, "a");
+  s.bots = [];
+  Object.assign(p, { x: 0, z: -2, inventory: [{ k: 4, n: 1 }] });
+  play(s, { fire: true, pitch: -0.72 });
+  wait(s, 12);
+  const e = s.events.find((e) => e.kind === "boom");
+  assert(e.y > 3 && e.y < 3.23);
+}
+console.log("Grenades, vol, reprise, portée, plafond, porte et munitions OK");

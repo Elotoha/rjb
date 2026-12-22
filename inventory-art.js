@@ -89,6 +89,18 @@ for (const [color, n] of [
   );
 }
 function magazine(k) {
+  if (k === 4)
+    return repeat(3, (i) => {
+      const x = 40 + i * 29;
+      return (
+        box(x, 17, 24, 44, "#bc201e", 9) +
+        box(x + 3, 18, 8, 36, "#fc5443", 4) +
+        box(x + 6, 10, 12, 8, dark) +
+        box(x, 29, 24, 5, brass) +
+        box(x - 1, 52, 26, 10, dark) +
+        box(x, 57, 24, 3, steel)
+      );
+    });
   if (k === 0) k = 1;
   if (k >= 5)
     return (
@@ -193,7 +205,13 @@ export function artwork(kind, k) {
   const key = kind + String(k);
   if (!cache.has(key)) {
     const body =
-      kind === "gun" ? guns[k] : kind === "ammo" ? magazine(k) : shapes[kind];
+      kind === "gun" && k === 9
+        ? magazine(4)
+        : kind === "gun"
+          ? guns[k]
+          : kind === "ammo"
+            ? magazine(k)
+            : shapes[kind];
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 74"><defs>
  <linearGradient id="steel" x2="0" y2="1"><stop stop-color="#f0fafc"/><stop offset=".2" stop-color="#9eb1bf"/><stop offset=".64" stop-color="#54677b"/><stop offset="1" stop-color="#273746"/></linearGradient>
  <linearGradient id="gold"><stop stop-color="#936039"/><stop offset=".55" stop-color="#ffe2a1"/><stop offset="1" stop-color="#bc7338"/></linearGradient>
