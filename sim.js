@@ -1378,6 +1378,12 @@ function landCasings(s) {
 function say(s, b, topic) {
   if (!b.hp || !b.weapon || b.trip || !topic) return;
   const urgent = [
+    "blast",
+    "north",
+    "south",
+    "east",
+    "west",
+    "copy",
     "answer",
     "down",
     "flank",
@@ -1412,6 +1418,11 @@ function say(s, b, topic) {
   if (["listen", "answer", "again", "alone", "missing"].includes(topic))
     event.soft = true;
   event.link = [
+    "north",
+    "south",
+    "east",
+    "west",
+    "copy",
     "flank",
     "reroute",
     "replace",
@@ -1776,7 +1787,7 @@ function impactZone(b, height, lateral, dx, dz, slope) {
   return y / pose < 0.62 ? "limb" : "body";
 }
 
-function damage(s, p, n, by, silent = false, zone) {
+function damage(s, p, n, by, silent = false, zone, blast = false) {
   if (
     s.winner ||
     !p.hp ||
@@ -1798,7 +1809,7 @@ function damage(s, p, n, by, silent = false, zone) {
     p.armor = Math.round((p.armor - blocked) * 100) / 100;
   }
   p.hp = max(0, Math.round((p.hp - n) * 100) / 100);
-  if (p.hp && p.weapon && by.inventory) {
+  if (!blast && p.hp && p.weapon && by.inventory) {
     if (!p.fear && !p.escort) say(s, p, "hit");
     p.panic = { x: by.x, z: by.z, until: s.t + (p.escort ? 0.45 : 3), left: 3 };
     p.low = true;
@@ -1988,7 +1999,7 @@ export function knifeTarget(s, p, angle = p.a) {
 // Sweep each short arc against the same walls, doors and stair transitions
 // as bullets. Only the simulation creates an impact, including in network play.
 function launch(s, p, start, eye, pitch, hand) {
-  const angle = max(-1.35, min(1.38, (hand ? 0.56 : 0.45) - pitch));
+  const angle = max(-1.35, min(1.38, -pitch));
   const speed = hand ? 8.25 : 18.5;
   (s.shells ??= []).push({
     uid: ++s.seq,
@@ -1996,7 +2007,7 @@ function launch(s, p, start, eye, pitch, hand) {
     x: start.x,
     z: start.z,
     f: start.f,
-    y: eye - 0.2 * sizeOf(p),
+    y: eye + (p.low ? -0.03 : 0.02) * sizeOf(p),
     dx: sin(p.a),
     dz: -cos(p.a),
     speed: speed * cos(angle),
@@ -2063,6 +2074,180 @@ function advanceShell(s, g, dt, actors) {
   }
   return g.age > 5;
 }
+// Pick a reachable post behind solid scenery. If none is reachable, put
+// distance between the sentry and the blast and crouch in the open.
+function blastCover(s, b, point, taken) {
+  const start = dist(b, point);
+  const shielded = (q) => ray(s, q, point.x - q.x, point.z - q.z, 1) < 1;
+  if (b.type === "tower" || shielded(b)) return { x: b.x, z: b.z, f: b.f };
+  let best = -Infinity,
+    post;
+  const away = atan2(b.x - point.x, point.z - b.z);
+  for (let i = 0; i < 16; i++) {
+    const a = away + (i * PI) / 8,
+      x = sin(a),
+      z = -cos(a);
+    const length = ray(s, b, x, z, 5.5, 0.34) - 0.08;
+    for (const r of [1.5, 3, length]) {
+      if (r > length || r < 0.4) continue;
+      const q = { x: b.x + x * r, z: b.z + z * r, f: b.f },
+        d = dist(q, point);
+      if (d < min(4, start) || d < start - 1.6) continue;
+      const score =
+        (shielded(q) ? 20 : 0) +
+        min(3, d - start) -
+        0.32 * r -
+        (taken.some((t) => dist(t, q) < 1.1) ? 6 : 0);
+      if (score > best) {
+        best = score;
+        post = q;
+      }
+    }
+  }
+  return post || { x: b.x, z: b.z, f: b.f };
+}
+function alarmBlast(s, impact) {
+  const taken = [];
+  let caller,
+    nearest = Infinity;
+  for (const b of s.bots) {
+    if (!b.hp || !b.weapon || b.trip) continue;
+    const point =
+      impact.f === -1
+        ? { x: impact.x, z: landingZ[b.f], f: b.f }
+        : { x: impact.x, z: impact.z, f: impact.f };
+    const distance =
+      impact.f === -1 ? blastDistance(s, impact, b) : dist(b, point);
+    if (distance > 46) continue;
+    const clear = unobstructed(s, b, point);
+    const flash =
+      clear &&
+      impact.f !== -1 &&
+      cos(atan2(point.x - b.x, b.z - point.z) - b.a) > 0.28;
+    if (!flash && distance > (clear ? 34 : 18)) continue;
+    vigilance.cancel(b);
+    delete b.song;
+    delete b.plan;
+    delete b.via;
+    b.quietUntil = s.t + 60;
+    b.wait = 0;
+    // An escort evacuates its principal using the impact as evidence.
+    if (b.escort) b.contact = { ...point, id: "explosion", at: s.t };
+    if (b.escort && s.bots.some((v) => v.id === b.escort && v.hp)) continue;
+    const post = blastCover(s, b, point, taken);
+    taken.push(post);
+    b.blastPlan = {
+      point,
+      post,
+      at: s.t,
+      until: s.t + 60,
+      scan: 6 + (taken.length % 4),
+      side: taken.length % 2 ? 1 : -1,
+    };
+    if (distance < nearest) {
+      nearest = distance;
+      caller = b;
+    }
+  }
+  if (caller) {
+    caller.blastPlan.call = true;
+    caller.blastPlan.transmit = true;
+  }
+}
+function relayBlast(s, b, plan) {
+  const { point } = plan,
+    dx = point.x - b.x,
+    dz = point.z - b.z;
+  const heading =
+    abs(dx) > abs(dz) ? (dx > 0 ? "east" : "west") : dz > 0 ? "south" : "north";
+  if (!say(s, b, heading)) return;
+  delete plan.transmit;
+  let receiver;
+  for (const other of s.bots) {
+    if (
+      other === b ||
+      !other.hp ||
+      !other.weapon ||
+      other.trip ||
+      dist(other, b) > 52
+    )
+      continue;
+    if (other.blastPlan?.at > plan.at) continue;
+    if (other.blastPlan?.at !== plan.at) {
+      if (other.escort && s.bots.some((v) => v.id === other.escort && v.hp)) {
+        other.contact = { ...point, id: "explosion", at: s.t };
+        continue;
+      }
+      vigilance.cancel(other);
+      delete other.song;
+      delete other.plan;
+      delete other.via;
+      other.quietUntil = s.t + 60;
+      // Remote guards cover their own sector facing the transmitted bearing.
+      other.blastPlan = {
+        point,
+        post: { x: other.x, z: other.z, f: other.f },
+        at: s.t,
+        until: s.t + 60,
+        scan: 8,
+        side: -1,
+      };
+    }
+    if (!receiver || dist(b, other) > dist(b, receiver)) receiver = other;
+  }
+  if (receiver) receiver.blastPlan.ack = s.t + 3;
+}
+function respondBlast(s, b, dt, target) {
+  const plan = b.blastPlan;
+  const { point, post } = plan,
+    age = s.t - plan.at;
+  const watch = b.watch && s.players[b.watch];
+  const clue = b.noise?.until > s.t && b.noise.when > plan.at ? b.noise : null;
+  const focus = target || watch || clue || point;
+  if (target || watch || clue) {
+    plan.until = s.t + 60;
+    b.quietUntil = plan.until;
+  }
+  if (plan.call && age > 1.3 && age < 3 && say(s, b, "blast")) delete plan.call;
+  if (plan.transmit && age >= 4 && age < 9) relayBlast(s, b, plan);
+  if (plan.ack && s.t >= plan.ack && s.t < plan.ack + 3 && say(s, b, "copy"))
+    delete plan.ack;
+  if (age >= plan.scan && !plan.checked) {
+    plan.checked = true;
+    // Inspect only the visible side of the obstacle, without opening doors.
+    const a = atan2(point.x - b.x, b.z - point.z) + plan.side * 0.38;
+    const x = sin(a),
+      z = -cos(a);
+    const reach = max(
+      0,
+      ray(s, b, x, z, min(6, dist(b, point) * 0.65), 0.34) - 0.1,
+    );
+    plan.check = { x: b.x + x * reach, z: b.z + z * reach, f: b.f };
+    if (plan.side === 1 && !target && b.type !== "tower") say(s, b, "secure");
+  }
+  const searching =
+    plan.checked && plan.side === 1 && age < 19 && !target && !watch;
+  const goal = searching ? plan.check : post;
+  const d = dist(b, goal),
+    tower = b.type === "tower";
+  b.low = !tower && d < 0.32;
+  if (!tower && d > 0.2) {
+    const x = (goal.x - b.x) / d,
+      z = (goal.z - b.z) / d;
+    const length = min(d, dt * (searching ? 1.32 : 4.6) * sizeOf(b));
+    if (ray(s, b, x, z, length, 0.31) >= length)
+      move(s, b, x * length, z * length);
+    else {
+      goal.x = b.x;
+      goal.z = b.z;
+    }
+  }
+  const pan =
+    focus === point ? sin(age * 1.65) * (plan.checked ? 1.22 : 0.42) : 0;
+  const a = atan2(focus.x - b.x, b.z - focus.z) + pan;
+  turn(b, b.x + sin(a), b.z - cos(a), dt * 1.65);
+}
+
 function updateShells(s, players, dt) {
   if (!s.shells?.length) return;
   const actors = s.bots.concat(players);
@@ -2077,7 +2262,8 @@ function updateShells(s, players, dt) {
           blastDistance(s, g, q),
           g.f === q.f ? max(0, g.y - (q.y || 0) - 1.5 * sizeOf(b)) : 0,
         );
-        if (d < 4) damage(s, b, d < 2.65 ? 10 : 3, owner);
+        if (d < 4)
+          damage(s, b, d < 2.65 ? 10 : 3, owner, false, undefined, true);
       }
       for (const obj of s.props) {
         if (
@@ -2095,10 +2281,13 @@ function updateShells(s, players, dt) {
           emit(s, "boom", obj);
           for (const b of actors)
             if (blastDistance(s, obj, location(b)) < 3.6)
-              damage(s, b, 9, owner);
+              damage(s, b, 9, owner, false, undefined, true);
         }
       }
-      reportShot(s, owner, g, 4);
+      alarmBlast(s, g);
+      for (const b of s.bots)
+        if (b.hp && typeof b.type === "number" && dist(g, b) < 16)
+          b.noise = { source: owner.id, x: g.x, z: g.z, until: s.t + 3 };
       return false;
     }
     return true;
@@ -2268,7 +2457,9 @@ function shoot(s, p) {
         if (obj.kind === "drum") {
           emit(s, "boom", obj);
           for (const b of actors)
-            if (blastDistance(s, obj, location(b)) < 3.6) damage(s, b, 9, p);
+            if (blastDistance(s, obj, location(b)) < 3.6)
+              damage(s, b, 9, p, false, undefined, true);
+          alarmBlast(s, obj);
         }
       }
       break;
@@ -2458,7 +2649,7 @@ function observe(s, b, players, dt) {
         (p.low ? 0.46 : p.running ? 1.75 : 1) *
         (p.lamp ? 1.38 : 1) *
         (litStreet(s.level, p) ? 1.35 : 1) *
-        (b.wary ? 1.18 : 1) *
+        (b.blastPlan ? 1.4 : b.wary ? 1.18 : 1) *
         (1.55 - d * 0.08) *
         [0.73, 1, 1.22][s.difficulty];
       amount = min(1, amount + dt * rate);
@@ -2867,15 +3058,20 @@ function brain(s, b, dt, players, opposition, leader) {
   if (!b.hp) return;
   if (b.trip) return transit(s, b, dt);
   if (b.protection) return;
+  if (b.blastPlan && s.t >= b.blastPlan.until) {
+    delete b.blastPlan;
+    if (!b.panic) b.low = false;
+  }
   if (!b.duty && fearResponse(s, b, opposition, dt)) {
     vigilance.cancel(b);
     return;
   }
-  if (b.weapon) vigilance.area(s, b);
+  if (b.weapon && !b.blastPlan) vigilance.area(s, b);
   if (
     !b.f &&
     !b.duty &&
     !b.probe &&
+    !b.blastPlan &&
     !(
       b.noise?.until > s.t &&
       ["lure", "light", "step"].includes(b.noise.reason) &&
@@ -3064,7 +3260,9 @@ function brain(s, b, dt, players, opposition, leader) {
     }
   }
   b.alert = !!seen;
+  if (b.blastPlan && !seen) b.cue = "blast";
   if (b.duty && protection.guard(s, b, leader, dt, target)) return;
+  if (b.blastPlan) return respondBlast(s, b, dt, target);
   if (b.weapon && !seen && vigilance.react(s, b, dt)) return;
   if (b.weapon && !seen && guardPlan(s, b, dt)) return;
   if (
@@ -3312,6 +3510,7 @@ function patrolTunes(s, players) {
     !b.plan &&
     !b.duty &&
     !b.probe &&
+    !b.blastPlan &&
     !b.wary &&
     !b.fear &&
     !(b.quietUntil > s.t) &&
@@ -3591,6 +3790,7 @@ export function step(s, inputs, dt) {
     const full =
       hot.get(zone) ||
       b.probe ||
+      (b.blastPlan && s.t - b.blastPlan.at < 2) ||
       (b.duty && leaders.get(b.escort)?.protection?.phase !== "hold") ||
       b.trip ||
       b.tiny ||

@@ -124,5 +124,30 @@
     "Contact !",
     "Il est là !",
     "À couvert !"
+  ],
+  "blast": [
+    "Explosion ! À couvert !",
+    "À terre !",
+    "Baissez-vous !"
+  ],
+  "secure": [
+    "Surveillez les accès !",
+    "Ouvrez l’œil !"
+  ],
+  "north": [
+    "Explosion au nord de ma position !"
+  ],
+  "south": [
+    "Explosion au sud de ma position !"
+  ],
+  "east": [
+    "Explosion à l’est de ma position !"
+  ],
+  "west": [
+    "Explosion à l’ouest de ma position !"
+  ],
+  "copy": [
+    "Reçu. On couvre le secteur.",
+    "Bien reçu. On ouvre l’œil."
   ]
 }

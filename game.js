@@ -4157,7 +4157,8 @@ function actors(dt) {
         sound.horror("claw", b);
       }
     } else {
-      n.aim = !b.fleeing && (b.alert || b.loadout >= 2) ? 1 : 0;
+      n.aim =
+        !b.fleeing && (b.alert || b.cue === "blast" || b.loadout >= 2) ? 1 : 0;
       walk(n, Math.hypot(dx, dz) * blend, dt, poseNow);
       if (!poseNow) continue;
 
@@ -4545,6 +4546,7 @@ function renderState(dt) {
             sweep: "FOUILLE",
             bark: "ABOIEMENTS",
             help: "APPEL AU SECOURS",
+            blast: "EN ALERTE",
             shot: "TIR ENTENDU",
             light: "LUEUR",
             step: "BRUIT",

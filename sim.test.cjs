@@ -1754,8 +1754,10 @@ function pair46() {
   assert(b.listening && b.unlit && b.z === -0.6);
   assert(!s.doors[0] && speech(s, "answer"));
   const copy = JSON.parse(JSON.stringify(s));
-  wait(copy, 48);
-  wait(s, 48);
+  // Stop before the randomized listening delay can expire.
+  const ticks = Math.floor((b.probe.resume - s.t) / 0.04) - 1;
+  wait(copy, ticks);
+  wait(s, ticks);
   assert.deepEqual(
     copy.bots.map((g) => [g.x, g.z, g.unlit]),
     s.bots.map((g) => [g.x, g.z, g.unlit]),
@@ -1840,7 +1842,7 @@ for (const k of [4, 9]) {
   s.bots = [];
   Object.assign(p, { x: 35, z: 9, inventory: [{ k: 4, n: 3 }], mags: [4] });
   if (k === 9) play(s, { key: "hand" });
-  play(s, { fire: true });
+  play(s, { fire: true, pitch: k === 4 ? -0.44 : -0.52 });
   assert.equal(p.inventory[0].n, 2);
   assert.equal(s.shells.length, 1);
   assert(!s.events.some((e) => e.kind === "boom"));
@@ -1889,3 +1891,81 @@ for (const k of [4, 9]) {
   assert(e.y > 3 && e.y < 3.23);
 }
 console.log("Grenades, vol, reprise, portée, plafond, porte et munitions OK");
+// Shots start on the camera axis. The first physics tick already includes gravity.
+for (const k of [4, 9])
+  for (const pitch of [0, 0.28, -0.28]) {
+    const s = world(0, "solo"),
+      p = join(s, "a");
+    s.bots = [];
+    Object.assign(p, { x: 35, z: 9, inventory: [{ k, n: 3 }] });
+    play(s, { a: 0.16, fire: true, pitch });
+    const g = s.shells[0];
+    assert(Math.abs(Math.atan2(g.vy + 9.81 * g.age, g.speed) + pitch) < 1e-6);
+    assert(Math.abs(Math.atan2(g.dx, -g.dz) - 0.16) < 1e-6);
+    if (!pitch) {
+      wait(s, 18);
+      const e = s.events.find((e) => e.kind === "boom");
+      assert(Math.abs(9 - e.z - (k === 4 ? 10.4 : 4.65)) < 0.2);
+    }
+  }
+function blast48(s, x, z) {
+  s.shells = [
+    {
+      x,
+      z,
+      y: 0.01,
+      f: 0,
+      dx: 0,
+      dz: -1,
+      speed: 1,
+      vy: -2,
+      age: 1,
+      owner: "a",
+    },
+  ];
+  wait(s, 1);
+}
+{
+  const { s, p, b } = patrol31();
+  Object.assign(p, { x: 0, z: 13 });
+  Object.assign(b, { x: 34.1, z: -3, a: 0, song: { start: 0, cue: "hum0" } });
+  const far = { ...b, x: 35, z: -33, id: "far", a: Math.PI };
+  const back = { ...far, id: "back", a: 0 };
+  const below = { ...b, id: "below", f: 1 };
+  s.bots.push(far, back, below);
+  blast48(s, 35, 8);
+  assert(b.blastPlan && !b.song && !b.aimingAt);
+  assert(far.blastPlan && !back.blastPlan && !below.blastPlan);
+  wait(s, 47);
+  assert(b.low && b.cue === "blast" && gap(b, b.blastPlan.post) < 0.3);
+  assert(ray(s, b, 35 - b.x, 8 - b.z, 1) < 1, "wall between blast and sentry");
+  assert(speech(s, "blast") && !s.events.some((e) => e.kind === "shot"));
+  wait(s, 215);
+  assert(b.blastPlan.checked && !b.aimingAt);
+  assert(back.blastPlan && !below.blastPlan && !back.aimingAt);
+  assert(speech(s, "south") && speech(s, "copy"));
+  assert.equal(back.blastPlan.point.x, 35);
+  wait(s, 510);
+  assert(b.blastPlan);
+  wait(s, 760);
+  assert(!b.blastPlan && !b.low);
+}
+{
+  const { s, p, b } = patrol31();
+  Object.assign(p, { x: 0, z: 4 });
+  Object.assign(b, { x: 0, z: -0.6, a: Math.PI });
+  blast48(s, 0, 2);
+  wait(s, 55);
+  assert(b.blastPlan && b.low && !b.aimingAt && !s.doors[0]);
+  assert(!s.events.some((e) => e.kind === "shot"));
+}
+{
+  const { s, p, b } = patrol31();
+  Object.assign(p, { x: 0, z: 12 });
+  Object.assign(b, { x: 35, z: 5, a: 0, hp: 6, armor: 0 });
+  blast48(s, 35, 8);
+  assert.equal(b.hp, 3);
+  assert(!b.panic && !b.aimingAt && b.blastPlan);
+  assert.equal(b.blastPlan.point.x, 35);
+}
+console.log("Visée, gravité, flash, son étouffé, abri et fin d'alerte OK");

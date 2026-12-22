@@ -3,7 +3,7 @@ export default {
   fetch(req, env) {
     const u = new URL(req.url);
     if (u.pathname === "/")
-      return Response.json({ game: "Veille", version: 4.7 });
+      return Response.json({ game: "Veille", version: 4.8 });
     if (
       req.headers.get("Upgrade")?.toLowerCase() !== "websocket" ||
       !/^\/room\/[a-z0-9_-]{1,32}$/.test(u.pathname)
@@ -174,6 +174,7 @@ export class Room {
 const hidden = new Set([
   "activeFloors",
   "probe",
+  "blastPlan",
   "checkSite",
   "restUntil",
   "areaScan",
