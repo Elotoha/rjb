@@ -426,6 +426,7 @@ export function world(level, mode, difficulty = 1) {
     open: gates.map(() => 0),
     winner: "",
     seq: 0,
+    cases: true,
   };
   for (const [f, z] of centers.entries())
     if (f) {
@@ -841,6 +842,40 @@ export function addKnives(s) {
     [0, 0, -34],
   ])
     s.items.push({ uid: ++s.seq, f, x, z, kind: "gun", gun: gun(knife) });
+}
+// Match the old four drop offsets and sequential IDs, never unrelated nearby gear.
+export function restoreCases(s) {
+  if (s.cases) return;
+  s.cases = true;
+  const layout = [
+    ["gun", 0.54, 0],
+    ["armor", -0.54, 0],
+    ["ammo", 0, -0.55],
+    ["ammo", 0, 0.55],
+  ];
+  for (const b of s.bots) {
+    if (b.hp || b.clips !== 0) continue;
+    const groups = new Map();
+    for (const v of s.items) {
+      if (v.caseId != null || v.f !== b.f) continue;
+      const i = layout.findIndex(
+        ([kind, x, z]) => kind === v.kind && v.x === b.x + x && v.z === b.z + z,
+      );
+      if (i < 0) continue;
+      const id = v.uid - i;
+      if (!groups.has(id)) groups.set(id, []);
+      groups.get(id).push(v);
+    }
+    for (const group of groups.values()) {
+      if (group.length < 2) continue;
+      for (const v of group)
+        Object.assign(v, {
+          caseId: group[0].uid,
+          x: group[0].x,
+          z: group[0].z,
+        });
+    }
+  }
 }
 function expandVillage(s) {
   if (s.doors) return;
@@ -1848,20 +1883,14 @@ function damage(s, p, n, by, silent = false, zone, blast = false) {
       }
   }
   if (p.weapon) {
-    const drop = (item, dx, dz) => {
-      const clear = ray(s, p, dx, dz, 1, 0.12) >= 1;
-      s.items.push({
-        uid: ++s.seq,
-        f: p.f,
-        x: p.x + (clear ? dx : 0),
-        z: p.z + (clear ? dz : 0),
-        ...item,
-      });
-    };
-    drop({ kind: "gun", gun: p.weapon }, 0.54, 0);
-    drop({ kind: "armor", points: p.type === "elite" ? 3 : 2 }, -0.54, 0);
+    // Stable container, independent pickup IDs even when two players loot together.
+    const dx = [0.54, -0.54].find((x) => ray(s, p, x, 0, 1, 0.34) >= 1) ?? 0;
+    const site = { caseId: s.seq + 1, f: p.f, x: p.x + dx, z: p.z };
+    const drop = (item) => s.items.push({ ...site, uid: ++s.seq, ...item });
+    drop({ kind: "gun", gun: p.weapon });
+    drop({ kind: "armor", points: p.type === "elite" ? 3 : 2 });
     for (let i = 0; i < p.clips; i++)
-      drop({ kind: "ammo", caliber: p.weapon.k }, 0, i ? 0.55 : -0.55);
+      drop({ kind: "ammo", caliber: p.weapon.k });
     delete p.weapon;
     p.clips = 0;
   }

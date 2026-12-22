@@ -195,7 +195,16 @@ for (const level of [0, 1, 2]) {
       ["gun", "armor", "ammo", "ammo"],
     );
     Object.assign(p, { x: target.x, z: target.z });
-    for (const item of loot) sim.exports.interact(s, p, "take" + item.uid);
+    const caseId = loot[0].caseId;
+    assert(Number.isInteger(caseId));
+    assert.equal(new Set(loot.map((v) => v.uid)).size, 4);
+    for (const [i, item] of loot.entries()) {
+      assert(
+        item.caseId === caseId && item.x === loot[0].x && item.z === loot[0].z,
+      );
+      sim.exports.interact(s, p, "take" + item.uid);
+      assert.equal(s.items.filter((v) => v.caseId === caseId).length, 3 - i);
+    }
     assert.equal(p.armor, 2);
     assert.equal(p.inventory.length, 2);
     assert.equal(p.mags.length, 5);
@@ -1969,3 +1978,39 @@ function blast48(s, x, z) {
   assert.equal(b.blastPlan.point.x, 35);
 }
 console.log("Visée, gravité, flash, son étouffé, abri et fin d'alerte OK");
+
+{
+  const s = world(0, "coop");
+  const a = join(s, "a"),
+    b = join(s, "b");
+  const old = { hp: 0, clips: 0, x: 35, z: 5, f: 0 };
+  s.bots = [old];
+  delete s.cases;
+  const items = [
+    { kind: "gun", gun: { k: 1, n: 5 }, x: 35.54 },
+    { kind: "armor", points: 2, x: 34.46 },
+    { kind: "ammo", caliber: 1, z: 4.45 },
+    { kind: "ammo", caliber: 1, z: 5.55 },
+    { kind: "med", x: 35.1 },
+  ];
+  s.items = items.map((v) => ({ x: 35, z: 5, f: 0, uid: ++s.seq, ...v }));
+  sim.exports.restoreCases(s);
+  const caseId = s.items[0].caseId;
+  assert(caseId && s.items.slice(0, 4).every((v) => v.caseId === caseId));
+  assert(!s.items[4].caseId);
+  for (const p of [a, b]) Object.assign(p, { x: 35, z: 6, f: 0 });
+  const take = "take" + s.items[0].uid;
+  sim.exports.interact(s, a, take);
+  sim.exports.interact(s, b, take);
+  assert.equal(a.inventory.length, 2);
+  assert.equal(b.inventory.length, 1);
+  const resumed = JSON.parse(JSON.stringify(s));
+  sim.exports.interact(
+    resumed,
+    resumed.players.b,
+    "take" + resumed.items[0].uid,
+  );
+  assert.equal(resumed.players.b.armor, 2);
+  assert.equal(resumed.items.filter((v) => v.caseId === caseId).length, 2);
+  console.log("Caisses, sauvegarde et partage du butin OK");
+}

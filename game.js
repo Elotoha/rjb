@@ -25,6 +25,7 @@ import {
   sectors,
   addVillage,
   addKnives,
+  restoreCases,
   knife,
   scanner,
   knifeTarget,
@@ -3243,7 +3244,9 @@ const deck = (f) => (f === -1 ? stairs : f ? underground : stage);
 const command = (id) => {
   if (!window.playing) return;
   if (id === "use") {
-    key = $("use").dataset.action || "";
+    const action = $("use").dataset.action || "";
+    if (action.startsWith("case")) return openBag(Number(action.slice(4)));
+    key = action;
   } else key = id;
 };
 $("use").onpointerdown = (e) => {
@@ -3260,6 +3263,8 @@ function act() {
   if (window.playing && bag.hidden) trigger = true;
 }
 const bag = $("inventory");
+const caseOf = (v) => v.caseId ?? (v.kind === "armor" ? v.uid : null);
+let selectedCase = null;
 let dragItem = null,
   bagSignature = "",
   pageGround = 0;
@@ -3272,6 +3277,7 @@ function cancelDrag() {
 function closeBag() {
   cancelDrag();
   bag.hidden = true;
+  selectedCase = null;
 }
 function bagAction(action) {
   if (lockedTransfer(self(), action)) return;
@@ -3315,7 +3321,10 @@ function drawBag() {
   for (let j = 0; j < p.kits; j++) held.push(["kit", "Soin", "Utiliser"]);
   if (p.armor) held.push(["vest", "Armure", "Protection · " + p.armor + "/5"]);
   for (const v of state.items)
-    if (inReach(state, p, v)) {
+    if (
+      (selectedCase === null || caseOf(v) === selectedCase) &&
+      inReach(state, p, v)
+    ) {
       ground.push([
         "take" + v.uid,
         v.gun
@@ -3349,6 +3358,9 @@ function drawBag() {
                   : "Ramasser",
       ]);
     }
+  if (selectedCase !== null && !ground.length) return closeBag();
+  $("groundName").textContent =
+    selectedCase === null ? "AU SOL · 1,5 M" : "CAISSE · " + ground.length;
   const pages = Math.max(1, Math.ceil(ground.length / 12));
   pageGround = Math.min(pageGround, pages - 1);
   const sig = JSON.stringify([
@@ -3463,7 +3475,8 @@ function drawBag() {
       el.append(document.createElement("i"));
   }
 }
-$("bag").onclick = () => {
+$("bag").onclick = () => openBag();
+function openBag(id = null) {
   if (!window.playing || self().trip || !self().hp) return;
   $("move").reset();
   pad.reset();
@@ -3471,11 +3484,12 @@ $("bag").onclick = () => {
   releaseTriggers();
   key = "";
   for (const k in keys) keys[k] = 0;
+  selectedCase = id;
   bag.hidden = false;
   pageGround = 0;
   bagSignature = "";
   drawBag();
-};
+}
 $("closeBag").onclick = closeBag;
 $("pageGround").onclick = () => {
   pageGround += 1;
@@ -3547,6 +3561,7 @@ bag.onpointerup = (e) => {
               : "equip" + d.action.slice(3),
       );
   } else if (to && to !== d.from) {
+    if (to === "ground") selectedCase = null;
     bagAction(d.action);
   } else if (to === "held" && d.action.startsWith("gun"))
     bagAction("equip" + d.action.slice(3));
@@ -3593,6 +3608,7 @@ function resume() {
     const data = JSON.parse(localStorage.veille3);
     if (!data.state.players.local || data.state.mode !== "solo") throw Error();
     myId = "local";
+    restoreCases(data.state);
     addKnives(data.state);
     addVillage(data.state);
     load(data.state.level, data.state);
@@ -4224,10 +4240,12 @@ const fieldCase = new T.MeshLambertMaterial({
     for (let i = 0; i < 18; i++) c.fillRect(82 + i * 5, 174, 1 + (i % 3), 17);
   }),
 });
-function crate(obj) {
+const tacticalCase = fieldCase.clone();
+tacticalCase.color.setHex(0x87a9b5);
+function crate(obj, tactical = false) {
   const chassis = part(obj, 0, 0.185, 0, 0.69, 0.34, 0.43, 0);
-  chassis.material = fieldCase;
-  part(obj, 0, 0.372, 0, 0.72, 0.066, 0.46, 0x535e39);
+  chassis.material = tactical ? tacticalCase : fieldCase;
+  part(obj, 0, 0.372, 0, 0.72, 0.066, 0.46, tactical ? 0x344644 : 0x535e39);
   const hardware = group(obj);
   for (const sign of [-1, 1]) {
     part(hardware, sign * 0.204, 0.21, 0, 0.052, 0.424, 0.47, 0x242920);
@@ -4267,6 +4285,14 @@ function crate(obj) {
     part(hardware, sign * 0.08, 0.435, 0, 0.024, 0.059, 0.03, 0x383c34);
   }
   part(hardware, 0, 0.47, 0, 0.184, 0.023, 0.032, 0x1b201f);
+  if (tactical) {
+    for (const side of [-1, 1]) {
+      part(hardware, 0, 0.32, side * 0.235, 0.18, 0.041, 0.016, 0x93d8c0);
+      part(hardware, side * 0.33, 0.415, 0, 0.05, 0.024, 0.33, 0x1e2826);
+    }
+    for (let i = -1; i <= 1; i++)
+      part(hardware, i * 0.052, 0.413, 0.124, 0.03, 0.016, 0.072, 0xa9d8c1);
+  }
   batchRigid(hardware);
 }
 const tip = new T.CylinderGeometry(0, 0.5, 1, 4).rotateY(Math.PI / 4);
@@ -4310,37 +4336,23 @@ function drawItems() {
       Math.hypot(v.x - pos.x, v.z - pos.z) > 20
     )
       return;
-    const k = v.gun?.k ?? v.kind;
-    let obj = loot.get(v.uid);
+    const id = v.caseId ?? v.uid;
+    let obj = loot.get(id);
+    // The first remaining item draws the entire case, even after its gun is taken.
+    if (obj?.visible) return;
+    const k =
+      v.caseId != null || v.kind === "armor" ? "case" : (v.gun?.k ?? v.kind);
     if (!obj || obj.key !== k) {
       if (obj) retireItem(obj);
       obj = group(deck(v.f));
-      loot.set(v.uid, obj);
+      loot.set(id, obj);
       obj.key = k;
-      if (k === "armor" || k === "pack") {
-        part(
-          obj,
-          0,
-          0.4,
-          0,
-          0.66,
-          0.68,
-          0.39,
-          k === "armor" ? 0x277ac0 : 0xb97826,
-          padded,
-        );
+      if (k === "case") crate(obj, true);
+      else if (k === "pack") {
+        part(obj, 0, 0.4, 0, 0.66, 0.68, 0.39, 0xb97826, padded);
         for (const y of [0.23, 0.4, 0.57])
           part(obj, 0, y, 0, 0.69, 0.07, 0.45, 0x243241);
-        glow(
-          obj,
-          0,
-          0.42,
-          0,
-          1.3,
-          1.3,
-          k === "armor" ? 0x229aff : 0xff9d20,
-          0.72,
-        );
+        glow(obj, 0, 0.42, 0, 1.3, 1.3, 0xff9d20, 0.72);
       } else if (k === "generator") {
         part(obj, 0, 0.49, 0, 1.04, 0.98, 0.69, 0xb78827);
         for (let j = 0; j < 6; j++)
@@ -4437,7 +4449,7 @@ function drawItems() {
         for (const w of [0.09, 0.33])
           part(obj, 0, 0.24, 0, w, 0.42 - w, 0.46, 0xffffff);
       }
-      if (k !== "ammo") batchRigid(obj);
+      if (k !== "ammo" && k !== "case") batchRigid(obj);
       glow(
         obj,
         0,
@@ -4445,12 +4457,14 @@ function drawItems() {
         0,
         1.55,
         1.55,
-        k === "med"
-          ? 0xff5348
-          : k === "ammo" || k === "fragment"
-            ? 0xffbd51
-            : 0x6abaff,
-        0.9,
+        k === "case"
+          ? 0x76ceb3
+          : k === "med"
+            ? 0xff5348
+            : k === "ammo" || k === "fragment"
+              ? 0xffbd51
+              : 0x6abaff,
+        k === "case" ? 0.38 : 0.9,
         true,
       );
     }
@@ -4640,6 +4654,8 @@ function renderState(dt) {
     const button = $("use");
     const lift = c.startsWith("lift");
     const door = c.startsWith("door");
+    const container = c.startsWith("item") ? caseOf(item) : null;
+    if (container !== null) button.dataset.action = "case" + container;
     const icon = !door && !lift && item.kind !== "generator";
     button.classList.toggle("pickup", icon);
     if (!icon) {
@@ -4658,20 +4674,23 @@ function renderState(dt) {
       } else button.textContent = "Démarrer le groupe";
     } else {
       const k = item.gun?.k ?? item.caliber,
-        key = item.kind + "-" + k;
+        key = container !== null ? "case" : item.kind + "-" + k;
       if (button.dataset.icon !== key) {
         const img = new Image();
-        img.alt = item.gun
-          ? guns[k][0]
-          : {
-              pack: "Récupérer le sac",
-              armor: "Armure",
-              ammo: k === 4 ? "Grenades rouges" : "Chargeur",
-              med: "Soins",
-              card: "Carte magnétique",
-              fragment: "Fragment de clé",
-            }[item.kind];
-        img.src = artwork(item.kind, k);
+        img.alt =
+          container !== null
+            ? "Fouiller la caisse"
+            : item.gun
+              ? guns[k][0]
+              : {
+                  pack: "Récupérer le sac",
+                  armor: "Armure",
+                  ammo: k === 4 ? "Grenades rouges" : "Chargeur",
+                  med: "Soins",
+                  card: "Carte magnétique",
+                  fragment: "Fragment de clé",
+                }[item.kind];
+        img.src = container !== null ? artwork("case") : artwork(item.kind, k);
         button.replaceChildren(img);
         button.dataset.icon = key;
       }
