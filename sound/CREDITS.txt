@@ -18,13 +18,13 @@ Extraits issus de VoxeLibre, mods/ENTITIES/mobs_mc/sounds (préfixe mobs_mc_).
 Sources et attributions : https://github.com/VoxeLibre/VoxeLibre/blob/4492ce6ff8d856daa4567abe2ea689f4e7a39842/mods/ENTITIES/mobs_mc/LICENSE-media.md
 Adaptations pour Veille : découpe, fondus, normalisation, mono 32 kHz, assemblage, variation de hauteur et spatialisation en jeu.
 CC0 — https://creativecommons.org/publicdomain/zero/1.0/
-• Hybrid Dog, dogblocks, wolf_bark.1 à .3 et wolf_growl, modifiés par VoxeLibre. https://github.com/HybridDog/dogblocks/
+• Hybrid Dog, dogblocks, wolf_growl, modifiés par VoxeLibre. https://github.com/HybridDog/dogblocks/
 • cliftoncarlson, wolf_take_bone. https://freesound.org/people/cliftonmcarlson/sounds/392883/
 CC BY 3.0 — https://creativecommons.org/licenses/by/3.0/
 • suonho, bat_idle. https://freesound.org/people/suonho/sounds/59344/
 • tbsounddesigns, bear_growl.1 et .2, utilisés pour le loup-garou. https://freesound.org/people/tbsounddesigns/sounds/416861/ et https://freesound.org/people/tbsounddesigns/sounds/416859/
 • cmusounddesign, cat_hiss, utilisé pour le serpent. https://freesound.org/people/cmusounddesign/sounds/71899/
-Veille 2.8 — combat.ogg regroupe quatre cris de gardes créés par synthèse de formants et deux effets originaux de transformation de deux secondes.
+Veille 2.8 — combat.ogg regroupe quatre réactions vocales masculines (remplacées en 4.10) et deux effets originaux de transformation de deux secondes.
 dread.ogg — Création originale pour Veille. Synthèse de pas dans l’eau et sur le métal, verre, frottements, respirations, décharges, vapeur, plainte et chœur du Sanctuaire.
 village.ogg — Création originale pour Veille. Cloche inharmonique, coups sur le bois, grincement, radio parasite et envol synthétisés.
 
@@ -43,7 +43,7 @@ CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/
 Veille 3.5 — abbey.ogg
 Tirs pistol.wav, shotgun.wav et mg.wav, Ario, normalisation et renfort des basses.
 https://github.com/Ariocodes/gun-sounds/tree/2995da4eea017b46547af65ac907c8b9329659c3/public/sounds
-Mécanisme de pompe créé par synthèse. Appel au secours synthétisé avec le modèle SIWIS cité ci-dessus.
+Mécanisme de pompe créé par synthèse. Les deux appels au secours de la 4.10 utilisent le modèle Tom ci-dessous.
 MIT License
 
 Copyright (c) 2026 Ario
@@ -70,18 +70,19 @@ Chiens de patrouille · k90 à k95
 Karol J. Piczak, ESC-50, sous-ensemble ESC-10 sous licence CC BY 3.0
 https://github.com/karolpiczak/ESC-50/blob/master/LICENSE
 https://creativecommons.org/licenses/by/3.0/
-Sources Freesound sous CC0, extraits de la catégorie Dog
-- [1-100032-A.ogg]: clip derived from rose_bark.wav (http://www.freesound.org/people/nfrae/sounds/100032/) by nfrae [CC0]
-- [1-32318-A.ogg]: clip derived from MABEL 1.aif (http://www.freesound.org/people/Bobby%20Beck/sounds/32318/) by Bobby Beck [CC0]
-- [1-59513-A.ogg]: clip derived from Blaffende hond2.wav (http://www.freesound.org/people/zeshoog/sounds/59513/) by zeshoog [CC0]
-- [2-114587-A.ogg]: clip derived from Buddy Bark.wav (http://www.freesound.org/people/InDaHouse20/sounds/114587/) by InDaHouse20 [CC0]
-Adaptation pour Veille (découpage en six extraits, filtre passe-haut, fondus, normalisation, mono 32 kHz, Vorbis, spatialisation en jeu).
+Sources Freesound, extraits de la catégorie Dog, ESC-10
+- Big_dog_bark_01.aiff de pgonsilva, 4-182395-A-0, CC BY 3.0
+  https://freesound.org/people/pgonsilva/sounds/182395/
+- angry_dogs.wav de polipa, 2-117271-A-0, CC0
+  https://freesound.org/people/polipa/sounds/117271/
+Adaptation pour Veille en 4.10. Sélection, découpage, changement de hauteur,
+mixage avec wolf_growl (voir ci-dessus), fondus, normalisation et encodage Vorbis.
 
-Veille 4.8 — squad.ogg
-81 répliques françaises originales (dialogue.json), chacune synthétisée en
-deux versions par sherpa-onnx et Piper. Montage, filtrage, normalisation et
-conversion Vorbis à 22 050 Hz pour Veille. Les modèles ne sont pas embarqués.
-- fr_FR-siwis-medium, corpus SIWIS (CC BY 4.0, références ci-dessus).
+Veille 4.10 — squad.ogg, combat.ogg et abbey.ogg
+81 répliques françaises en deux interprétations de synthèse, quatre réactions
+aux blessures et deux appels au secours. Synthèse sherpa-onnx et Piper,
+intonation, formants et rythme retravaillés avec Praat via Parselmouth,
+souffles, traitement dynamique et montage. Le modèle reste hors du jeu.
 - fr_FR-tom-medium, Tjiho, projet French TTS model Piper (AGPL v3).
   https://git.bksp.space/Tjiho/French-tts-model-piper
   https://www.gnu.org/licenses/agpl-3.0.html

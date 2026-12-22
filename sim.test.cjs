@@ -1598,7 +1598,7 @@ for (const situation of ["alone", "pair", "wall", "tiny"]) {
   for (const [key, options] of Object.entries(lines)) {
     for (const [i, line] of options.entries()) {
       assert(!/calme|rien à signaler/i.test(line));
-      for (const v of ["tom", "siwis"]) assert(cues[v + key + i][1] > 0.2);
+      for (const v of ["bruno", "marc"]) assert(cues[v + key + i][1] > 0.2);
     }
   }
 }
@@ -2013,4 +2013,20 @@ console.log("Visée, gravité, flash, son étouffé, abri et fin d'alerte OK");
   assert.equal(resumed.players.b.armor, 2);
   assert.equal(resumed.items.filter((v) => v.caseId === caseId).length, 2);
   console.log("Caisses, sauvegarde et partage du butin OK");
+}
+
+{
+  const dogs = require("./sound/wildlife.json"),
+    calls = require("./sound/abbey.json");
+  for (const name of [
+    "wolf_growl",
+    "snarl",
+    ...Array.from({ length: 6 }, (_, i) => "k9" + i),
+  ])
+    assert(dogs[name][1] > 0.3);
+  assert(
+    calls.helpA[1] > 2 &&
+      calls.helpB[1] > 2 &&
+      calls.helpA[0] !== calls.helpB[0],
+  );
 }

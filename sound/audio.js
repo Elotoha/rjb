@@ -349,33 +349,37 @@ function stopSpeech() {
   fadeMusic();
 }
 function speak(e) {
+  const help = e.kind === "help";
   if (
-    !squad ||
+    !(help ? abbey : squad) ||
     !playing ||
     hidden ||
     !levels.voice ||
-    ctx.currentTime < nextCall
+    (!help && ctx.currentTime < nextCall)
   )
     return;
   const info = locate(e);
   const remote = e.link && info.distance > 9;
-  if (info.distance > (remote ? 23 : e.soft ? 8 : 12)) return;
+  if (info.distance > (help ? 18 : remote ? 23 : e.soft ? 8 : 12)) return;
   // Stable timbre per guard. Only operational exchanges go over the radio.
   let hash = 0;
   for (const char of e.id) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
-  const voice = hash % 3 === 0 ? "siwis" : "tom";
-  const cue = lines[voice + e.line];
+  const voice = hash % 2 ? "bruno" : "marc";
+  const cue = help
+    ? abbeyCues[hash % 2 ? "helpA" : "helpB"]
+    : lines[voice + e.line];
   if (!cue) return;
+  if (help) stopSpeech();
   const [offset, length] = cue;
   const src = ctx.createBufferSource(),
     volume = ctx.createGain(),
     pan = ctx.createStereoPanner();
   const low = ctx.createBiquadFilter(),
     high = ctx.createBiquadFilter();
-  src.buffer = squad;
-  src.playbackRate.value = (0.93 + (hash % 9) * 0.014) * pitchFactor(e);
+  src.buffer = help ? abbey : squad;
+  src.playbackRate.value = (0.94 + (hash % 7) * 0.011) * pitchFactor(e);
   high.type = "highpass";
-  high.frequency.value = remote ? 420 : 110;
+  high.frequency.value = remote ? 320 : 72;
   low.type = "lowpass";
   low.frequency.value = remote
     ? 2450
@@ -387,6 +391,7 @@ function speak(e) {
   volume.gain.value = remote
     ? (0.55 * (24 - info.distance)) / 15
     : (1.04 * (info.wall ? 0.46 : 1)) / (1 + 0.085 * info.distance);
+  if (help) volume.gain.value *= 1.24;
   if (e.soft) volume.gain.value *= 0.82 * Math.min(1, (8 - info.distance) / 2);
   pan.pan.value = info.pan * (remote ? 0.24 : 1);
   src
@@ -818,6 +823,11 @@ export const sound = {
     );
   },
   cry(p) {
+    // A hit and a spoken warning may arrive in the same frame.
+    if (speaker?.id === p.id) {
+      if (!p.k) return;
+      stopSpeech();
+    }
     play(
       "pain" + (2 * p.k + Math.floor(Math.random() * 2)),
       0.94,
@@ -834,7 +844,7 @@ export const sound = {
     play("fall", 0.55, null, 0.66);
   },
   help(p) {
-    play("newhelp35", 1.14, p, 0.88 + Math.random() * 0.065, 0, "voice");
+    speak(p);
   },
   stealth(e) {
     if (e.kind === "handle") {
@@ -989,21 +999,23 @@ export const sound = {
       return;
     }
     if (!ctx || !bank || !levels.fx) return;
-    if (wildlife && p.k === 1) {
+    if (p.k === 1) {
+      if (!wildlife) return;
       if (kind === "bark")
         play("k9" + p.bark, 1.35 * gain, p, 0.96 + Math.random() * 0.08);
       else if (kind === "bite") {
-        play("wolf_take_bone", 0.81, p, 0.94);
+        play("snarl", 0.93, p, 0.95);
+        play("wolf_take_bone", 0.45, p, 0.8);
         play("hit", 0.31, p, 0.72, 0.045);
       } else if (kind === "warning") {
         play("wolf_growl", 0.88 * gain, p, 0.93);
       } else {
-        lastBark = (lastBark % 3) + 1;
+        lastBark = (lastBark + 1) % 6;
         play(
-          "wolf_bark." + lastBark,
+          "k9" + lastBark,
           gain * (kind === "roar" ? 0.58 : 0.93),
           p,
-          0.9 + Math.random() * 0.16,
+          0.91 + Math.random() * 0.08,
         );
       }
       return;
